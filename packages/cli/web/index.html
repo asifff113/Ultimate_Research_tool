@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ultimate Research Tool</title>
+<style>
+:root{--bg:#f6f5f2;--panel:#fff;--ink:#1d1d1f;--muted:#6b6b70;--line:#e3e1dc;--accent:#2f5bd3;--accent-ink:#fff;--warn:#b86e00;--err:#c62828;--ok:#2e7d32}
+@media (prefers-color-scheme: dark){:root{--bg:#121212;--panel:#1b1b1d;--ink:#ececec;--muted:#9a9aa0;--line:#2c2c30;--accent:#7b9cff;--accent-ink:#0d0d0d}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:12px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:650}
+header .sub{color:var(--muted);font-size:13px}
+.badge{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.badge.local{color:var(--ok);border-color:currentColor}.badge.remote{color:var(--warn);border-color:currentColor}
+.spacer{flex:1}
+button{font:inherit;font-size:14px;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+button.small{font-size:12px;padding:3px 9px}
+nav{display:flex;gap:4px;padding:0 24px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
+nav a{padding:10px 14px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+@media (max-width:700px){header{position:static;padding:12px 16px}nav{padding:0 8px}main{padding:16px 12px}}
+nav a.on{color:var(--ink);border-color:var(--accent)}
+main{max-width:1100px;margin:0 auto;padding:24px}
+.status{font-size:13px;color:var(--muted);padding:8px 24px;background:var(--panel);border-bottom:1px solid var(--line);display:none}
+.status.on{display:block}.status.err{color:var(--err)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+.card h2{margin:0 0 12px;font-size:15px}
+.muted{color:var(--muted)}
+.paper{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 40px 32px}
+.paper{font-family:Georgia,'Times New Roman',serif;font-size:17px;line-height:1.65}
+/*PAPER_CSS*/
+.paper body,.paper{max-width:none}
+.paper h2 .small{margin-left:10px;font-family:system-ui,sans-serif;vertical-align:middle}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+td.n{font-variant-numeric:tabular-nums}
+textarea,select,input{font:inherit;font-size:14px;width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+textarea{min-height:60px;resize:vertical}
+.notes{min-height:420px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.claim-type{width:130px}.claim-strength{width:110px}
+.tag{display:inline-block;font-size:12px;font-family:ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin:2px 3px 2px 0}
+.problem{color:var(--warn);font-size:13px}
+.flag{margin:.5em 0;padding:.6em .8em;border-left:4px solid #bbb;background:var(--bg);border-radius:0 6px 6px 0;font-size:14px}
+.flag.error{border-color:var(--err)}.flag.warning{border-color:var(--warn)}
+.flag code{font-size:12.5px;color:var(--muted)}
+.empty{text-align:center;padding:60px 20px;color:var(--muted)}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:800px){.grid2{grid-template-columns:1fr}.paper{padding:8px 18px 24px}}
+a.dl{display:inline-block;margin:4px 8px 4px 0;padding:8px 14px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none}
+a.dl:hover{border-color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="title">Ultimate Research Tool</h1><div class="sub" id="sub"></div></div>
+  <span class="badge" id="model"></span>
+  <div class="spacer"></div>
+  <button id="btn-check">Re-check</button>
+  <button id="btn-export">Export</button>
+  <button class="primary" id="btn-write">Write paper</button>
+</header>
+<div class="status" id="status"></div>
+<nav id="tabs">
+  <a data-tab="paper" class="on">Paper</a>
+  <a data-tab="claims">Claims</a>
+  <a data-tab="inputs">Notes &amp; data</a>
+  <a data-tab="check">Check</a>
+  <a data-tab="export">Export</a>
+</nav>
+<main id="view"></main>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+let S = null, tab = "paper", polling = null;
+
+async function load() {
+  S = await (await fetch("/api/state")).json();
+  $("#title").textContent = S.config.title;
+  $("#sub").textContent = `${S.dir} · ${S.config.field} · ${S.config.paperType}`;
+  const remote = !["ollama"].includes(S.config.model.provider) && !/localhost|127\.0\.0\.1/.test(S.config.model.baseUrl || "");
+  const m = $("#model");
+  m.textContent = `${S.config.model.provider} · ${S.config.model.name}${remote ? " · remote" : " · local"}`;
+  m.className = `badge ${remote ? "remote" : "local"}`;
+  $("#btn-write").textContent = S.draft ? "Rewrite paper" : "Write paper";
+  $("#btn-check").disabled = $("#btn-export").disabled = !S.draft;
+  showJob(S.job);
+  render();
+}
+
+function showJob(job) {
+  const el = $("#status");
+  const busy = job.running;
+  for (const b of document.querySelectorAll("header button, .paper h2 button")) b.disabled = busy || (!S.draft && b.id !== "btn-write");
+  if (busy) {
+    el.className = "status on";
+    el.textContent = `Working: ${job.messages.at(-1) ?? job.step}…`;
+    if (!polling) polling = setInterval(poll, 1500);
+  } else if (job.error) {
+    el.className = "status on err";
+    el.textContent = `Stopped: ${job.error}`;
+  } else if (job.finishedAt && job.messages.length) {
+    el.className = "status on";
+    el.textContent = `Done: ${job.messages.at(-1)}`;
+    setTimeout(() => (el.className = "status"), 4000);
+  } else el.className = "status";
+}
+
+async function poll() {
+  const job = await (await fetch("/api/job")).json();
+  if (!job.running) {
+    clearInterval(polling);
+    polling = null;
+    await load();
+  } else showJob(job);
+}
+
+async function run(step, extra = {}) {
+  const r = await fetch("/api/run", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ step, ...extra }) });
+  if (!r.ok) return alert((await r.json()).error);
+  S.job = { running: true, step, messages: [] };
+  showJob(S.job);
+}
+
+const views = {
+  paper() {
+    if (!S.draft) return `<div class="card empty"><p><strong>No draft yet.</strong></p><p>Fill in your notes, add result tables and references (Notes &amp; data tab), then press <strong>Write paper</strong>.</p><p class="muted">${plural(S.tables.length, "table")} · ${plural(S.bib.length, "reference")} · ${plural(S.samples.length, "writing sample")}</p></div>`;
+    const s = S.flagSummary;
+    return `<p class="muted">Hover a highlighted number to see the table cell it came from. Check: ${s.errors} errors, ${s.warnings} warnings, ${s.info} notes.</p><div class="paper" id="paper">${S.paperHtml}</div>`;
+  },
+  claims() {
+    if (!S.ledger) return `<div class="card empty"><p>No claims yet. They are built from your notes and tables when you write the paper.</p><button onclick="run('ledger')">Build claims only</button></div>`;
+    const probs = {};
+    for (const p of S.ledgerProblems) (probs[p.claim] ??= []).push(p.problem);
+    const types = ["background", "method", "observation", "interpretation", "limitation", "contribution"];
+    const strengths = ["direct", "supported", "tentative"];
+    const rows = S.ledger.claims.map((c, i) => `<tr data-i="${i}">
+      <td>${esc(c.id)}</td>
+      <td><select class="claim-type">${types.map((t) => `<option ${t === c.type ? "selected" : ""}>${t}</option>`).join("")}</select>
+          <select class="claim-strength" style="margin-top:4px">${strengths.map((t) => `<option ${t === c.strength ? "selected" : ""}>${t}</option>`).join("")}</select></td>
+      <td><textarea class="claim-text">${esc(c.text)}</textarea>
+          <div>${c.cells.map((r) => `<span class="tag" title="data">${esc(r)}</span>`).join("")}${c.citations.map((k) => `<span class="tag" title="citation">@${esc(k)}</span>`).join("")}</div>
+          ${(probs[c.id] ?? []).map((p) => `<div class="problem">⚠ ${esc(p)}</div>`).join("")}</td>
+      <td><button class="small" onclick="delClaim(${i})">Remove</button></td></tr>`).join("");
+    return `<div class="card"><div class="row"><h2 style="margin:0">Claims the paper makes</h2><div class="spacer"></div>
+      <button onclick="saveClaims()">Save edits</button><button onclick="saveClaims().then(()=>run('draft'))">Save and rewrite paper</button></div>
+      <p class="muted">This is your thinking, in structured form. Edit the wording, type, or strength; remove anything wrong. The paper is written only from these claims.</p>
+      <table><thead><tr><th>ID</th><th>Type / strength</th><th>Claim and its evidence</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${S.outline ? `<div class="card"><h2>Outline</h2>${S.outline.sections.map((s) => `<p><strong>${esc(s.heading)}</strong><br>${s.paragraphs.map((p, i) => `<span class="muted">${i + 1}.</span> ${esc(p.point)} ${p.claims.map((c) => `<span class="tag">${esc(c)}</span>`).join("")}`).join("<br>")}</p>`).join("")}</div>` : ""}`;
+  },
+  inputs() {
+    const tables = S.tables.map((t) => `<div class="card"><h2>Table "${esc(t.name)}" <span class="muted" style="font-weight:400">${esc(t.file)}${t.caption ? ` · ${esc(t.caption)}` : ""}</span></h2>
+      <table><thead><tr><th>${esc(t.rowHeader)}</th>${t.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>
+      ${t.rows.map((r) => `<tr><td>${esc(r.label)}</td>${r.cells.map((v, ci) => { const cell = t.cells.find((x) => x.row === r.label && x.col === t.columns[ci]); return `<td class="n" title="${esc(cell ? `{{${cell.ref}}}` : "")}">${esc(v)}</td>`; }).join("")}</tr>`).join("")}
+      </tbody></table></div>`).join("");
+    return `<div class="grid2"><div class="card"><div class="row"><h2 style="margin:0">notes.md</h2><div class="spacer"></div><button onclick="saveNotes()">Save notes</button></div>
+      <p class="muted">Bullet points are fine. The paper will contain nothing that is not here, in your tables, or in your references.</p>
+      <textarea class="notes" id="notes">${esc(S.notes)}</textarea></div>
+      <div><div class="card"><h2>References (refs.bib): ${S.bib.length}</h2>${S.bib.map((b) => `<div style="margin:6px 0"><span class="tag">@${esc(b.key)}</span> ${esc(b.title)} <span class="muted">${esc(b.year)}</span></div>`).join("") || '<p class="muted">Empty: claims that need sources will be marked [citation needed].</p>'}</div>
+      <div class="card"><h2>Writing samples (samples/)</h2>${S.samples.map((f) => `<div>${esc(f)}</div>`).join("") || '<p class="muted">None. Add 2–5 pieces of your own writing to match your voice.</p>'}</div></div></div>
+      ${tables || '<div class="card empty">No result tables in results/ yet.</div>'}`;
+  },
+  check() {
+    if (!S.draft) return `<div class="card empty">Write the paper first.</div>`;
+    const order = { error: 0, warning: 1, info: 2 };
+    const flags = [...S.flags].sort((a, b) => order[a.severity] - order[b.severity]);
+    return `<div class="card"><h2>${S.flagSummary.errors} errors · ${S.flagSummary.warnings} warnings · ${S.flagSummary.info} notes</h2>
+      <p class="muted">Errors break the link to your data or library. Warnings are things reviewers notice. Notes are style suggestions.</p>
+      ${flags.map((f) => `<div class="flag ${f.severity}"><strong>${esc(S.rules[f.rule]?.title ?? f.rule)}</strong> <span class="muted">${f.rule} · ${esc(f.section)} ¶${f.paragraph}</span><br>${esc(f.message)}<br><code>${esc(f.excerpt)}</code>${f.fix ? `<br><em>${esc(f.fix)}</em>` : ""}</div>`).join("") || "<p>No issues found.</p>"}</div>`;
+  },
+  export() {
+    if (!S.draft) return `<div class="card empty">Write the paper first.</div>`;
+    const labels = { "paper.docx": "Word (.docx)", "paper.tex": "LaTeX (.tex)", "refs.bib": "refs.bib (for LaTeX)", "paper.md": "Markdown", "report.html": "HTML report" };
+    return `<div class="card"><h2>Files</h2>${S.outputs.map((f) => `<a class="dl" href="/out/${f}" target="_blank">${labels[f] ?? f}</a>`).join("") || '<p class="muted">Press Export to create them.</p>'}
+      <p class="muted">Saved in the project's out/ folder. Press Export again after editing claims or rewriting sections.</p></div>
+      <div class="card"><h2>AI use statement</h2><p>${esc(S.disclosure)}</p><p class="muted">Included at the end of every export. Many journals ask for one; edit it to match your venue's wording.</p></div>
+      <div class="card"><h2>What was sent where</h2>${S.log.length ? `<table><thead><tr><th>When</th><th>Step</th><th>Model</th><th>Where</th><th>Characters sent</th></tr></thead><tbody>${S.log.slice().reverse().map((e) => `<tr><td>${esc(e.time.replace("T", " ").slice(0, 19))}</td><td>${esc(e.action)}</td><td>${esc(e.model)}</td><td>${e.remote ? "remote" : "this computer"}</td><td class="n">${e.inputChars.toLocaleString()}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">Nothing yet.</p>'}</div>`;
+  },
+};
+
+function render() {
+  $("#view").innerHTML = views[tab]();
+  if (tab === "paper" && S.draft) {
+    for (const h of document.querySelectorAll("#paper h2[id^=sec-]")) {
+      const id = h.id.slice(4);
+      const b = document.createElement("button");
+      b.className = "small";
+      b.textContent = "Rewrite";
+      b.disabled = S.job.running;
+      b.onclick = () => run("draft", { section: id });
+      h.appendChild(b);
+    }
+  }
+}
+
+function collectClaims() {
+  const claims = S.ledger.claims.map((c, i) => {
+    const tr = document.querySelector(`tr[data-i="${i}"]`);
+    return tr ? { ...c, text: $(".claim-text", tr).value.trim(), type: $(".claim-type", tr).value, strength: $(".claim-strength", tr).value } : c;
+  });
+  return { claims };
+}
+async function saveClaims() {
+  const body = collectClaims();
+  const r = await fetch("/api/ledger", { method: "PUT", body: JSON.stringify(body) });
+  if (!r.ok) return alert((await r.json()).error);
+  await load();
+}
+function delClaim(i) {
+  S.ledger = collectClaims();
+  S.ledger.claims.splice(i, 1);
+  render();
+}
+async function saveNotes() {
+  await fetch("/api/notes", { method: "PUT", body: $("#notes").value });
+  await load();
+}
+
+$("#tabs").onclick = (e) => {
+  const t = e.target.closest("a")?.dataset.tab;
+  if (!t) return;
+  tab = t;
+  for (const a of document.querySelectorAll("#tabs a")) a.classList.toggle("on", a.dataset.tab === t);
+  render();
+};
+$("#btn-write").onclick = () => run(S.draft ? "draft" : "write");
+$("#btn-check").onclick = async () => { await load(); tab = "check"; document.querySelector('[data-tab="check"]').click(); };
+$("#btn-export").onclick = () => run("export");
+load();
+</script>
+</body>
+</html>

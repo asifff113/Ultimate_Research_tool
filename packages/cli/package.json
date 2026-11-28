@@ -1,0 +1,13 @@
+{
+  "name": "@urt/cli",
+  "version": "0.0.1",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "urt": "./src/main.ts"
+  },
+  "dependencies": {
+    "@urt/core": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

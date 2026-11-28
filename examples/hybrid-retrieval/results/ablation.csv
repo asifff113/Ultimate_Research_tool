@@ -1,0 +1,5 @@
+Variant,Recall@20,nDCG@10
+Full system,71.4,46.8
+No reranker,68.9,43.1
+No BM25,60.3,39.7
+No dense retriever,63.0,40.2

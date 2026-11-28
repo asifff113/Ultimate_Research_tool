@@ -1,0 +1,15 @@
+title: Hybrid Lexical-Dense Retrieval for Question Answering in Low-Resource Languages
+authors: [A. Researcher, B. Collaborator]
+field: cs-engineering
+paperType: conference-paper
+spelling: US
+model:
+  provider: ollama
+  name: gemma4-coder:latest
+tables:
+  main:
+    caption: Retrieval quality and latency on the combined test set of three languages.
+  ablation:
+    caption: Ablation of the full system.
+  per_language:
+    caption: Recall@20 per language.

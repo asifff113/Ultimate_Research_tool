@@ -1,0 +1,239 @@
+// Exports: Markdown, LaTeX, Word (.docx), and an HTML report where every number links to its source cell.
+
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
+import { type Project, paths, readLog } from "./project.ts";
+import type { Draft } from "./writer.ts";
+import type { Flag } from "./check.ts";
+import { CITE_RE, REF_RE, CITATION_NEEDED, evaluateRef, renderRefs } from "./refs.ts";
+import { fullReference } from "./bib.ts";
+import { cellText } from "./tables.ts";
+
+export function disclosureStatement(p: Project, draft?: Draft): string {
+  const models = new Set(readLog(p.dir).map((e) => `${e.model}${e.remote ? "" : ", run locally"}`));
+  if (draft && models.size === 0) models.add(draft.model);
+  const list = [...models].join("; ") || "a language model";
+  return `This manuscript was drafted with the assistance of an AI writing tool (Ultimate Research Tool, using ${list}). The authors provided the research notes, data, results, and references. The tool generated prose from the authors' claim list, and every reported value was inserted automatically from the authors' result tables. The authors reviewed and edited the text and take full responsibility for its content.`;
+}
+
+/** Numbers citations in order of first appearance across the whole paper. */
+function citationOrder(draft: Draft, known: Set<string>): string[] {
+  const order: string[] = [];
+  for (const text of [draft.abstract, ...draft.sections.map((s) => s.text)]) {
+    for (const m of text.matchAll(CITE_RE)) {
+      for (const k of m[1]!.split(";").map((x) => x.trim().replace(/^@/, ""))) if (k && known.has(k) && !order.includes(k)) order.push(k);
+    }
+  }
+  return order;
+}
+
+const paragraphs = (text: string) => text.split(/\n\s*\n/).map((x) => x.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean);
+
+function numbered(text: string, order: string[]): string {
+  return text.replace(CITE_RE, (_m, inner: string) => {
+    const nums = inner.split(";").map((k) => order.indexOf(k.trim().replace(/^@/, "")) + 1).filter((n) => n > 0).sort((a, b) => a - b);
+    return nums.length ? `[${nums.join(", ")}]` : CITATION_NEEDED;
+  });
+}
+
+function references(p: Project, order: string[]): string[] {
+  const byKey = new Map(p.bib.map((b) => [b.key, b]));
+  return order.map((k, i) => `[${i + 1}] ${byKey.get(k) ? fullReference(byKey.get(k)!) : k}`);
+}
+
+// ---------- Markdown ----------
+
+export function toMarkdown(p: Project, draft: Draft): string {
+  const order = citationOrder(draft, p.bibKeys);
+  const r = (t: string) => numbered(renderRefs(t, p.cells).text, order);
+  const out = [`# ${draft.title}`, ""];
+  if (p.config.authors.length) out.push(p.config.authors.join(", "), "");
+  out.push("## Abstract", "", r(draft.abstract), "");
+  for (const s of draft.sections) out.push(`## ${s.heading}`, "", ...paragraphs(s.text).flatMap((x) => [r(x), ""]));
+  if (order.length) out.push("## References", "", ...references(p, order).flatMap((x) => [x, ""]));
+  out.push("## AI Use Statement", "", disclosureStatement(p, draft), "");
+  return out.join("\n");
+}
+
+// ---------- LaTeX ----------
+
+const texEscape = (s: string) =>
+  s
+    .replace(/\\/g, "\\textbackslash{}")
+    .replace(/([&%$#_{}])/g, "\\$1")
+    .replace(/~/g, "\\textasciitilde{}")
+    .replace(/\^/g, "\\textasciicircum{}")
+    .replace(/±/g, "$\\pm$")
+    .replace(/×/g, "$\\times$")
+    .replace(/≤/g, "$\\le$")
+    .replace(/≥/g, "$\\ge$");
+
+function texParagraph(p: Project, text: string): string {
+  const rendered = renderRefs(text, p.cells).text;
+  const cites: string[] = [];
+  const withMarks = rendered
+    .replace(CITE_RE, (_m, inner: string) => {
+      const keys = inner.split(";").map((k) => k.trim().replace(/^@/, "")).filter((k) => p.bibKeys.has(k));
+      if (keys.length === 0) return "\u0001";
+      cites.push(`\\cite{${keys.join(",")}}`);
+      return `\u0000${cites.length - 1}\u0000`;
+    })
+    .replace(/\[citation needed\]/g, "\u0001");
+  return texEscape(withMarks)
+    .replace(/\u0000(\d+)\u0000/g, (_m, i: string) => `~${cites[Number(i)]}`)
+    .replace(/\u0001/g, "\\textbf{[citation needed]}")
+    .replace(/\s+~/g, "~");
+}
+
+export function toLatex(p: Project, draft: Draft): string {
+  const lines = [
+    "\\documentclass[11pt]{article}",
+    "\\usepackage[utf8]{inputenc}",
+    "\\usepackage[T1]{fontenc}",
+    "\\usepackage{amsmath}",
+    "\\usepackage[numbers]{natbib}",
+    "\\usepackage[margin=1in]{geometry}",
+    `\\title{${texEscape(draft.title)}}`,
+    `\\author{${p.config.authors.map(texEscape).join(" \\and ") || "Author"}}`,
+    "\\date{}",
+    "\\begin{document}",
+    "\\maketitle",
+    "\\begin{abstract}",
+    texParagraph(p, draft.abstract),
+    "\\end{abstract}",
+    "",
+  ];
+  for (const s of draft.sections) {
+    lines.push(`\\section{${texEscape(s.heading)}}`, `\\label{sec:${s.id}}`, "");
+    for (const para of paragraphs(s.text)) lines.push(texParagraph(p, para), "");
+  }
+  lines.push("\\section*{AI Use Statement}", texEscape(disclosureStatement(p, draft)), "");
+  if (p.bib.length) lines.push("\\bibliographystyle{plainnat}", "\\bibliography{refs}");
+  lines.push("\\end{document}", "");
+  return lines.join("\n");
+}
+
+// ---------- Word ----------
+
+export async function toDocx(p: Project, draft: Draft): Promise<Buffer> {
+  const order = citationOrder(draft, p.bibKeys);
+  const r = (t: string) => numbered(renderRefs(t, p.cells).text, order);
+  const body = (text: string) =>
+    new Paragraph({ spacing: { after: 160, line: 300 }, alignment: AlignmentType.JUSTIFIED, children: [new TextRun({ text, size: 22 })] });
+  const children: Paragraph[] = [new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(draft.title)] })];
+  if (p.config.authors.length) children.push(new Paragraph({ spacing: { after: 240 }, children: [new TextRun({ text: p.config.authors.join(", "), italics: true })] }));
+  children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("Abstract")] }), body(r(draft.abstract)));
+  for (const s of draft.sections) {
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun(s.heading)] }));
+    for (const para of paragraphs(s.text)) children.push(body(r(para)));
+  }
+  if (order.length) {
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("References")] }));
+    for (const ref of references(p, order)) children.push(new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: ref, size: 20 })] }));
+  }
+  children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("AI Use Statement")] }), body(disclosureStatement(p, draft)));
+  const doc = new Document({ creator: "Ultimate Research Tool", title: draft.title, styles: { default: { document: { run: { font: "Times New Roman" } } } }, sections: [{ children }] });
+  return Packer.toBuffer(doc);
+}
+
+// ---------- HTML (report and web view) ----------
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export function paragraphHtml(p: Project, text: string, order: string[]): string {
+  const byKey = new Map(p.bib.map((b) => [b.key, b]));
+  const pieces: string[] = [];
+  let last = 0;
+  const tokenRe = new RegExp(`${REF_RE.source}|${CITE_RE.source}|\\[citation needed\\]`, "g");
+  for (const m of text.matchAll(tokenRe)) {
+    pieces.push(esc(text.slice(last, m.index)));
+    last = (m.index ?? 0) + m[0].length;
+    if (m[0].startsWith("{{")) {
+      try {
+        const r = evaluateRef(m[1]!, p.cells);
+        const src = r.refs.map((ref) => {
+          const c = p.cells.get(ref)!;
+          return `${c.table} › ${c.row} › ${c.col} = ${cellText(c)}`;
+        });
+        const title = r.refs.length === 1 && m[1]!.trim() === r.refs[0] ? src[0]! : `${m[1]!.trim()}\n${src.join("\n")}`;
+        pieces.push(`<span class="num" data-refs="${esc(r.refs.join(" "))}" title="${esc(title)}">${esc(r.text)}</span>`);
+      } catch (e) {
+        pieces.push(`<span class="num bad" title="${esc((e as Error).message)}">[?${esc(m[1]!.trim())}]</span>`);
+      }
+    } else if (m[0] === CITATION_NEEDED) {
+      pieces.push(`<mark class="needed">[citation needed]</mark>`);
+    } else {
+      const keys = m[2]!.split(";").map((k) => k.trim().replace(/^@/, ""));
+      const nums = keys.map((k) => order.indexOf(k) + 1).filter((n) => n > 0);
+      const title = keys.map((k) => (byKey.get(k) ? fullReference(byKey.get(k)!) : `${k} (not in refs.bib)`)).join("\n");
+      pieces.push(`<span class="cite" title="${esc(title)}">[${nums.join(", ") || "?"}]</span>`);
+    }
+  }
+  pieces.push(esc(text.slice(last)));
+  return pieces.join("");
+}
+
+export function paperHtml(p: Project, draft: Draft): string {
+  const order = citationOrder(draft, p.bibKeys);
+  const parts = [`<h1>${esc(draft.title)}</h1>`];
+  if (p.config.authors.length) parts.push(`<p class="authors">${esc(p.config.authors.join(", "))}</p>`);
+  parts.push(`<h2>Abstract</h2><p>${paragraphHtml(p, draft.abstract, order)}</p>`);
+  for (const s of draft.sections) {
+    parts.push(`<h2 id="sec-${esc(s.id)}">${esc(s.heading)}</h2>`);
+    for (const para of paragraphs(s.text)) parts.push(`<p>${paragraphHtml(p, para, order)}</p>`);
+  }
+  if (order.length) parts.push(`<h2>References</h2><ol class="refs">${references(p, order).map((x) => `<li>${esc(x.replace(/^\[\d+\]\s*/, ""))}</li>`).join("")}</ol>`);
+  parts.push(`<h2>AI Use Statement</h2><p>${esc(disclosureStatement(p, draft))}</p>`);
+  return parts.join("\n");
+}
+
+export const PAPER_CSS = `
+body{font-family:Georgia,'Times New Roman',serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.6;color:#1d1d1f;background:#fff}
+h1{font-size:1.8em;line-height:1.25}h2{margin-top:1.8em;font-size:1.25em}
+.authors{font-style:italic;color:#555}
+.num{background:#e8f2ff;border-bottom:1px dotted #2a6fdb;border-radius:3px;padding:0 2px;cursor:help}
+.num.bad{background:#ffe5e5;border-color:#c62828}
+.cite{color:#2a6fdb;cursor:help}
+mark.needed{background:#fff3c4;padding:0 2px}
+.refs li{margin-bottom:6px;font-size:.92em}
+.flags{font-family:system-ui,sans-serif;font-size:.9em;border-top:1px solid #ddd;margin-top:3em;padding-top:1em}
+.flag{margin:.6em 0;padding:.5em .7em;border-left:4px solid #bbb;background:#fafafa}
+.flag.error{border-color:#c62828}.flag.warning{border-color:#ef8f00}.flag.info{border-color:#7a8ca3}
+.flag code{font-size:.85em}
+@media (prefers-color-scheme: dark){body{background:#151515;color:#e8e8e8}.num{background:#1d3557;border-color:#7fb0ff}.flag{background:#1f1f1f}mark.needed{background:#5a4a00;color:#fff}.authors{color:#aaa}}
+`;
+
+export function reportHtml(p: Project, draft: Draft, flags: Flag[]): string {
+  const counts = { error: 0, warning: 0, info: 0 } as Record<string, number>;
+  for (const f of flags) counts[f.severity] = (counts[f.severity] ?? 0) + 1;
+  const flagHtml = flags
+    .map((f) => `<div class="flag ${f.severity}"><strong>${f.rule}</strong> · ${esc(f.section)} ¶${f.paragraph} · ${esc(f.message)}<br><code>${esc(f.excerpt)}</code>${f.fix ? `<br><em>${esc(f.fix)}</em>` : ""}</div>`)
+    .join("\n");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(draft.title)}: report</title><style>${PAPER_CSS}</style></head><body>
+<p style="font-family:system-ui,sans-serif;font-size:.85em;color:#777">Hover any highlighted number to see the table cell it came from. Drafted ${esc(draft.generatedAt.slice(0, 10))} with ${esc(draft.model)}.</p>
+${paperHtml(p, draft)}
+<div class="flags"><h2>Check: ${counts.error} errors, ${counts.warning} warnings, ${counts.info} notes</h2>${flagHtml || "<p>No issues found.</p>"}</div>
+</body></html>`;
+}
+
+export async function exportAll(p: Project, draft: Draft, flags: Flag[], formats: ("md" | "tex" | "docx" | "html")[] = ["md", "tex", "docx", "html"]): Promise<string[]> {
+  const out = paths(p.dir).out;
+  mkdirSync(out, { recursive: true });
+  const written: string[] = [];
+  const put = (name: string, data: string | Buffer) => {
+    writeFileSync(join(out, name), data);
+    written.push(join("out", name));
+  };
+  if (formats.includes("md")) put("paper.md", toMarkdown(p, draft));
+  if (formats.includes("tex")) {
+    put("paper.tex", toLatex(p, draft));
+    if (existsSync(paths(p.dir).bib)) {
+      copyFileSync(paths(p.dir).bib, join(out, "refs.bib"));
+      written.push(join("out", "refs.bib"));
+    }
+  }
+  if (formats.includes("docx")) put("paper.docx", await toDocx(p, draft));
+  if (formats.includes("html")) put("report.html", reportHtml(p, draft, flags));
+  return written;
+}

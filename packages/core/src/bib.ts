@@ -1,0 +1,100 @@
+// Minimal BibTeX reader. Enough to know which keys exist and how to cite them.
+
+export interface BibEntry {
+  key: string;
+  type: string;
+  title: string;
+  authors: string[];
+  year: string;
+  venue: string;
+  doi?: string;
+  url?: string;
+  fields: Record<string, string>;
+}
+
+function readValue(src: string, i: number): { value: string; end: number } {
+  while (/\s/.test(src[i] ?? "")) i++;
+  const ch = src[i];
+  if (ch === "{") {
+    let depth = 0;
+    let j = i;
+    for (; j < src.length; j++) {
+      if (src[j] === "{") depth++;
+      else if (src[j] === "}") {
+        depth--;
+        if (depth === 0) break;
+      }
+    }
+    return { value: src.slice(i + 1, j), end: j + 1 };
+  }
+  if (ch === '"') {
+    let j = i + 1;
+    let depth = 0;
+    for (; j < src.length; j++) {
+      if (src[j] === "{") depth++;
+      else if (src[j] === "}") depth--;
+      else if (src[j] === '"' && depth === 0) break;
+    }
+    return { value: src.slice(i + 1, j), end: j + 1 };
+  }
+  let j = i;
+  while (j < src.length && !/[,}\s]/.test(src[j]!)) j++;
+  return { value: src.slice(i, j), end: j };
+}
+
+const clean = (s: string) => s.replace(/[{}]/g, "").replace(/\\["'`^~=.]/g, "").replace(/\s+/g, " ").trim();
+
+export function parseBib(text: string): BibEntry[] {
+  const entries: BibEntry[] = [];
+  const re = /@(\w+)\s*\{\s*([^,\s]+)\s*,/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const type = m[1]!.toLowerCase();
+    if (type === "comment" || type === "string" || type === "preamble") continue;
+    const key = m[2]!;
+    const fields: Record<string, string> = {};
+    let i = re.lastIndex;
+    while (i < text.length) {
+      while (/[\s,]/.test(text[i] ?? "")) i++;
+      if (text[i] === "}" || i >= text.length) break;
+      const nameMatch = /^([A-Za-z][\w-]*)\s*=/.exec(text.slice(i));
+      if (!nameMatch) break;
+      i += nameMatch[0].length;
+      const { value, end } = readValue(text, i);
+      fields[nameMatch[1]!.toLowerCase()] = clean(value);
+      i = end;
+    }
+    re.lastIndex = i;
+    entries.push({
+      key,
+      type,
+      title: fields.title ?? "",
+      authors: (fields.author ?? "").split(/\s+and\s+/).map((a) => a.trim()).filter(Boolean),
+      year: fields.year ?? "",
+      venue: fields.journal ?? fields.booktitle ?? fields.publisher ?? "",
+      doi: fields.doi,
+      url: fields.url,
+      fields,
+    });
+  }
+  return entries;
+}
+
+export function lastName(author: string): string {
+  if (author.includes(",")) return author.split(",")[0]!.trim();
+  const parts = author.split(/\s+/);
+  return parts[parts.length - 1] ?? author;
+}
+
+/** "Smith, 2020", "Smith & Lee, 2020", "Smith et al., 2020" */
+export function shortCite(e: BibEntry): string {
+  const names = e.authors.map(lastName);
+  const who = names.length === 0 ? e.key : names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} & ${names[1]}` : `${names[0]} et al.`;
+  return e.year ? `${who}, ${e.year}` : `${who}`;
+}
+
+export function fullReference(e: BibEntry): string {
+  const authors = e.authors.length > 6 ? `${e.authors.slice(0, 6).join(", ")}, et al.` : e.authors.join(", ");
+  const bits = [authors, e.year ? `(${e.year})` : "", e.title ? `${e.title}.` : "", e.venue ? `${e.venue}.` : "", e.doi ? `https://doi.org/${e.doi}` : e.url ?? ""];
+  return bits.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+}

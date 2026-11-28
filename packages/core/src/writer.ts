@@ -1,0 +1,501 @@
+// The writer: your research in, a structured paper out.
+//   1. ledger  — the claims the paper makes, each tied to table cells, citations, or your notes
+//   2. outline — sections and paragraphs, each paragraph built from ledger claims
+//   3. draft   — prose per section, numbers by reference ({{cell}}) and citations by key ([@key])
+//   4. abstract — written last, from the drafted sections
+
+import { z } from "zod";
+import { type ChatModel, structured, stripThinking } from "./llm.ts";
+import { type Project, paths, readState, writeState } from "./project.ts";
+import { fieldPack, paperType, type SectionSpec } from "./packs.ts";
+import { cellText } from "./tables.ts";
+import { renderRefs, sanitizeCitations, findStrayNumbers, REF_RE } from "./refs.ts";
+import { shortCite } from "./bib.ts";
+
+// ---------- schemas ----------
+
+export const Claim = z.object({
+  id: z.string(),
+  type: z.enum(["background", "method", "observation", "interpretation", "limitation", "contribution"]),
+  text: z.string(),
+  cells: z.array(z.string()),
+  citations: z.array(z.string()),
+  strength: z.enum(["direct", "supported", "tentative"]),
+});
+export type Claim = z.infer<typeof Claim>;
+
+export const Ledger = z.object({ claims: z.array(Claim) });
+export type Ledger = z.infer<typeof Ledger>;
+
+export const Outline = z.object({
+  sections: z.array(
+    z.object({
+      id: z.string(),
+      heading: z.string(),
+      paragraphs: z.array(z.object({ point: z.string(), claims: z.array(z.string()) })),
+    }),
+  ),
+});
+export type Outline = z.infer<typeof Outline>;
+
+export const DraftSection = z.object({ id: z.string(), heading: z.string(), text: z.string() });
+export const Draft = z.object({
+  title: z.string(),
+  abstract: z.string(),
+  sections: z.array(DraftSection),
+  model: z.string(),
+  generatedAt: z.string(),
+});
+export type Draft = z.infer<typeof Draft>;
+
+export interface ClaimProblem {
+  claim: string;
+  problem: string;
+}
+
+// ---------- shared context ----------
+
+const STYLE_RULES = `Writing rules:
+- Write like an experienced researcher in this field: specific, direct, and plain. Prefer the concrete result over its significance.
+- Every comparison names the metric, the dataset or condition, and what it is compared against.
+- Match hedging to the claim's strength: "direct" = no hedge, "supported" = plain statement, "tentative" = exactly one hedge (e.g. "suggests", "may").
+- Vary sentence length. Do not end paragraphs with a sentence that restates the paragraph.
+- Never use: delve, pivotal, crucial, underscore, showcase, tapestry, realm, intricate, multifaceted, meticulous, groundbreaking, transformative, "it is worth noting", "plays a crucial/vital role", "in today's rapidly evolving", "not only ... but also", "sheds light on", "paves the way", stacked hedges such as "may potentially".`;
+
+const NUMBER_RULES = `Numbers and citations (strict):
+- Never mention claim ids such as C3 in the text.
+- Never type a result value yourself. Insert values from the data ONLY as references in double braces, exactly as listed, e.g. {{main.ours.accuracy}}. Write the unit after it yourself, e.g. {{main.ours.accuracy}}%.
+- For a difference write {{a - b}}; for a relative change in percent write {{pct(a, b)}}; a and b are references from the list.
+- Counts and settings that appear in the researcher's notes may be written as plain numbers.
+- Cite only with [@key] using keys from the library list, e.g. [@smith2020] or [@smith2020; @lee2021]. If a statement needs a source that is not in the library, write [citation needed]. Never invent a reference.`;
+
+/** The data references the writer may use; `only` limits it to the cells a section needs (smaller, faster prompts). */
+export function dataCatalog(p: Project, only?: Set<string>): string {
+  if (p.tables.length === 0) return "(no result tables)";
+  if (only && only.size === 0) return "(this section needs no result values)";
+  return p.tables
+    .map((t) => {
+      const lines = [...p.cells.values()]
+        .filter((c) => c.table === t.name && (!only || only.has(c.ref)))
+        .map((c) => `  {{${c.ref}}} = ${cellText(c)}   [row "${c.row}", column "${c.col}"]`);
+      return lines.length ? `Table "${t.name}"${t.caption ? ` — ${t.caption}` : ""} (rows: ${t.rowHeader || "label"}):\n${lines.join("\n")}` : "";
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+export function libraryCatalog(p: Project): string {
+  if (p.bib.length === 0) return "(library is empty: write [citation needed] wherever a source is required)";
+  return p.bib.map((b) => `  @${b.key} — ${shortCite(b)}: ${b.title}${b.venue ? ` (${b.venue})` : ""}`).join("\n");
+}
+
+function paperContext(p: Project): string {
+  const pack = fieldPack(p.config.field);
+  const type = paperType(p.config.paperType);
+  return [
+    `Paper title: ${p.config.title}`,
+    `Field: ${pack.label}. Paper type: ${type.label}.${p.config.venue ? ` Target venue: ${p.config.venue}.` : ""} Spelling: ${p.config.spelling} English.`,
+    `Field conventions:\n${pack.conventions.map((c) => `- ${c}`).join("\n")}`,
+  ].join("\n");
+}
+
+function voiceExamples(p: Project, sectionHeading: string, maxChars = 1800): string {
+  if (p.samples.length === 0) return "";
+  const paras = p.samples.flatMap((s) => s.text.split(/\n\s*\n/).map((x) => x.replace(/\s+/g, " ").trim())).filter((x) => x.length > 200 && !/^#|^\\/.test(x));
+  const key = sectionHeading.toLowerCase().split(" ")[0] ?? "";
+  const ranked = [...paras].sort((a, b) => Number(b.toLowerCase().includes(key)) - Number(a.toLowerCase().includes(key)));
+  const picked: string[] = [];
+  let used = 0;
+  for (const para of ranked) {
+    if (used + para.length > maxChars) continue;
+    picked.push(para);
+    used += para.length;
+    if (picked.length >= 3) break;
+  }
+  return picked.length ? `\nThe author's own writing, for voice (match its tone, sentence rhythm, and word choice; do not copy its content):\n${picked.map((x) => `"""${x}"""`).join("\n")}\n` : "";
+}
+
+// ---------- 1. ledger ----------
+
+export function validateLedger(p: Project, ledger: Ledger): ClaimProblem[] {
+  const problems: ClaimProblem[] = [];
+  for (const c of ledger.claims) {
+    for (const ref of c.cells) if (!p.cells.has(ref)) problems.push({ claim: c.id, problem: `unknown table cell "${ref}"` });
+    for (const key of c.citations) if (!p.bibKeys.has(key)) problems.push({ claim: c.id, problem: `citation "${key}" is not in refs.bib` });
+    if (c.type === "observation" && c.cells.length === 0) problems.push({ claim: c.id, problem: "observation with no table cell behind it (fine only if the number is in your notes)" });
+    if (c.type === "background" && c.citations.length === 0) problems.push({ claim: c.id, problem: "background claim with no citation: it will be marked [citation needed]" });
+  }
+  return problems;
+}
+
+export async function buildLedger(p: Project, model: ChatModel): Promise<Ledger> {
+  const raw = await structured(model, Ledger, {
+    system: "You turn a researcher's notes and results into the list of claims their paper will make. You never add information that is not in the notes, the tables, or the library.",
+    user: `${paperContext(p)}
+
+Researcher's notes:
+"""
+${p.notes.trim() || "(no notes)"}
+"""
+
+Result data (cell references):
+${dataCatalog(p)}
+
+Library (citation keys):
+${libraryCatalog(p)}
+
+List every claim the paper should make, in a sensible order:
+- background: what is already known (cite library keys that support it; leave citations empty if none fits)
+- method: what the researchers did (from the notes)
+- observation: a result; list the exact cell references it rests on in "cells"
+- interpretation: what the researchers think the results mean (from the notes)
+- limitation: weaknesses the notes mention
+- contribution: what this paper offers
+Use ids C1, C2, ... Write each claim as one plain sentence without numbers (the numbers live in "cells").
+strength: "direct" for measured results, "supported" for well-supported statements, "tentative" for interpretations or speculation.
+Keep every claim exactly as strong as the notes put it. Never add words such as "first", "novel", "significant", "state-of-the-art", or "comprehensive" unless the notes use them.
+Only use cell references and citation keys from the lists above.`,
+  });
+  // Normalise ids and drop references that do not exist, rather than trusting the model.
+  const claims = raw.claims.map((c, i) => ({
+    ...c,
+    id: `C${i + 1}`,
+    cells: c.cells.map((r) => r.replace(/[{}\s]/g, "")).filter((r) => p.cells.has(r)),
+    citations: c.citations.map((k) => k.replace(/^@/, "")).filter((k) => p.bibKeys.has(k)),
+  }));
+  const ledger = { claims };
+  writeState(paths(p.dir).ledger, ledger);
+  return ledger;
+}
+
+// ---------- 2. outline ----------
+
+/** Replaces values typed in a claim's text with references to the claim's own cells, so the writer is not tempted to copy them. */
+export function linkClaimText(p: Project, c: Claim): string {
+  let text = c.text;
+  for (const ref of c.cells) {
+    const cell = p.cells.get(ref);
+    if (!cell) continue;
+    const value = cellText(cell).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    text = text.replace(new RegExp(`(?<![\\w.{])${value}(?![\\w}]|\\.\\d)`), `{{${ref}}}`);
+  }
+  return text;
+}
+
+function describeClaims(p: Project, claims: Claim[]): string {
+  return claims
+    .map((c) => {
+      const cells = c.cells.map((r) => `{{${r}}} = ${p.cells.get(r) ? cellText(p.cells.get(r)!) : "?"}`).join(", ");
+      const cites = c.citations.map((k) => `[@${k}]`).join(" ");
+      return `${c.id} (${c.type}, ${c.strength}): ${linkClaimText(p, c)}${cells ? `\n    data: ${cells}` : ""}${cites ? `\n    cite: ${cites}` : ""}`;
+    })
+    .join("\n");
+}
+
+export async function buildOutline(p: Project, ledger: Ledger, model: ChatModel): Promise<Outline> {
+  const type = paperType(p.config.paperType);
+  const pack = fieldPack(p.config.field);
+  const sectionList = type.sections
+    .map((s) => `- id "${s.id}", heading "${s.heading}": ${s.purpose}${pack.sectionGuidance[s.id] ? ` ${pack.sectionGuidance[s.id]}` : ""}`)
+    .join("\n");
+  const raw = await structured(model, Outline, {
+    system: "You plan the structure of research papers. You organise the given claims; you never add new ones.",
+    user: `${paperContext(p)}
+
+Sections (use exactly these ids and headings, in this order):
+${sectionList}
+
+Claims:
+${describeClaims(p, ledger.claims)}
+
+Plan EVERY section listed above as a list of paragraphs. For each paragraph give:
+- point: the paragraph's job in at most 15 words, e.g. "Compare the hybrid system with both single retrievers". No facts, numbers, settings, or tool names: facts come only from the claims.
+- claims: the ids of the claims it uses.
+Put method claims in the method/methods/experiments sections, observations in results, interpretations and limitations in discussion, background and contributions in the introduction (and related work if present). The conclusion restates the main contribution and next steps briefly. Every claim should appear at least once. Two to five paragraphs per section is typical; fewer for short sections.`,
+  });
+  const outline = repairOutline(p, ledger, raw);
+  writeState(paths(p.dir).outline, outline);
+  return outline;
+}
+
+// Which claim types belong in which section, used to repair outlines from weak models.
+const SECTION_CLAIM_TYPES: Record<string, Claim["type"][]> = {
+  introduction: ["background", "contribution"],
+  related_work: ["background"],
+  methods: ["method"],
+  method: ["method"],
+  experiments: ["method"],
+  results: ["observation"],
+  discussion: ["interpretation", "limitation"],
+  conclusion: ["contribution"],
+};
+
+// Claim types that never belong in a section (results are reported in Results, not in Methods).
+const SECTION_EXCLUDES: Record<string, Claim["type"][]> = {
+  methods: ["observation", "interpretation"],
+  method: ["observation", "interpretation"],
+  experiments: ["observation", "interpretation"],
+  related_work: ["observation"],
+};
+
+const DEFAULT_POINT: Record<Claim["type"], string> = {
+  background: "Set out what is already known.",
+  method: "Describe what was done.",
+  observation: "Report the result.",
+  interpretation: "Explain what the results mean.",
+  limitation: "State the limitation.",
+  contribution: "State what this paper contributes.",
+};
+
+/**
+ * Makes any model's outline usable: keeps the paper type's sections in order, removes facts from
+ * paragraph descriptions (they must come from claims), fills empty sections, and places unused claims.
+ */
+export function repairOutline(p: Project, ledger: Ledger, raw: Outline): Outline {
+  const byId = new Map(ledger.claims.map((c) => [c.id, c]));
+  const cleanPoint = (point: string, claimIds: string[]) => {
+    const kept = point.split(/(?<=[.!?])\s+/).filter((s) => !/\d/.test(s) && s.trim());
+    const first = byId.get(claimIds[0] ?? "");
+    return kept.slice(0, 2).join(" ").trim() || (first ? DEFAULT_POINT[first.type] : "Present the claims listed.");
+  };
+  const sections = paperType(p.config.paperType).sections.map((spec) => {
+    const got = raw.sections.find((s) => s.id === spec.id) ?? raw.sections.find((s) => s.heading.toLowerCase() === spec.heading.toLowerCase());
+    const notHere = SECTION_EXCLUDES[spec.id] ?? [];
+    const paragraphs = (got?.paragraphs ?? [])
+      .map((para) => {
+        const claims = [...new Set(para.claims.filter((id) => byId.has(id) && !notHere.includes(byId.get(id)!.type)))];
+        return { point: cleanPoint(para.point, claims), claims };
+      })
+      .filter((para) => para.claims.length > 0);
+    // Drop paragraphs that only repeat claims already covered earlier in the same section.
+    const covered = new Set<string>();
+    const unique = paragraphs.filter((para) => {
+      const adds = para.claims.some((id) => !covered.has(id));
+      for (const id of para.claims) covered.add(id);
+      return adds;
+    });
+    return { id: spec.id, heading: spec.heading, paragraphs: unique };
+  });
+
+  const chunk = (ids: string[], size: number) => Array.from({ length: Math.ceil(ids.length / size) }, (_, i) => ids.slice(i * size, i * size + size));
+  const claimsOfTypes = (types: Claim["type"][]) => ledger.claims.filter((c) => types.includes(c.type)).map((c) => c.id);
+
+  // Fill sections the model left empty.
+  for (const s of sections) {
+    if (s.paragraphs.length) continue;
+    const ids = claimsOfTypes(SECTION_CLAIM_TYPES[s.id] ?? []);
+    s.paragraphs = chunk(ids, s.id === "results" ? 2 : 3).map((group) => ({ point: DEFAULT_POINT[byId.get(group[0]!)!.type], claims: group }));
+  }
+
+  // Place claims the outline never used in the first section that fits their type.
+  const used = new Set(sections.flatMap((s) => s.paragraphs.flatMap((x) => x.claims)));
+  for (const c of ledger.claims) {
+    if (used.has(c.id)) continue;
+    const target = sections.find((s) => (SECTION_CLAIM_TYPES[s.id] ?? []).includes(c.type));
+    if (!target) continue;
+    const last = target.paragraphs.at(-1);
+    if (last && last.claims.length < 3 && byId.get(last.claims[0]!)?.type === c.type) last.claims.push(c.id);
+    else target.paragraphs.push({ point: DEFAULT_POINT[c.type], claims: [c.id] });
+    used.add(c.id);
+  }
+  return { sections };
+}
+
+// ---------- 3. draft ----------
+
+export interface SectionIssues {
+  unknownRefs: string[];
+  typedNumbers: string[];
+  unknownCitations: string[];
+}
+
+export function sectionIssues(p: Project, text: string): SectionIssues {
+  const rendered = renderRefs(text, p.cells);
+  const stray = findStrayNumbers(text, p.notesNumbers).filter((s) => !s.inNotes);
+  const unknown = sanitizeCitations(text, p.bibKeys).unknown;
+  return { unknownRefs: rendered.errors.map((e) => `${e.token} (${e.message})`), typedNumbers: stray.map((s) => `${s.number} in "…${s.context}…"`), unknownCitations: unknown };
+}
+
+/** Internal claim ids such as [C19] or (C3, C4) must never reach the paper. */
+export const CLAIM_ID_RE = /\s*[[(]\s*C\d+(?:\s*[,;]\s*C\d+)*\s*[\])]/g;
+
+function cleanProse(s: string): string {
+  return stripThinking(s)
+    .replace(CLAIM_ID_RE, "")
+    .replace(/^```[a-z]*\s*|```\s*$/gi, "")
+    .split("\n")
+    .filter((line) => !/^\s*#{1,6}\s/.test(line) && !/^\s*\*\*[^*]+\*\*\s*$/.test(line))
+    .join("\n")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export async function draftSection(p: Project, ledger: Ledger, outline: Outline, sectionId: string, model: ChatModel): Promise<{ id: string; heading: string; text: string }> {
+  const section = outline.sections.find((s) => s.id === sectionId);
+  if (!section) throw new Error(`No section "${sectionId}" in the outline.`);
+  const spec: SectionSpec | undefined = paperType(p.config.paperType).sections.find((s) => s.id === sectionId);
+  const pack = fieldPack(p.config.field);
+  const byId = new Map(ledger.claims.map((c) => [c.id, c]));
+  const plan = section.paragraphs
+    .map((para, i) => {
+      const claims = para.claims.map((id) => byId.get(id)).filter((c): c is Claim => !!c);
+      return `Paragraph ${i + 1} (job: ${para.point})\n${describeClaims(p, claims) || "(no specific claims: keep it short)"}`;
+    })
+    .join("\n\n");
+  const paperMap = outline.sections.map((s) => `${s.heading}: ${s.paragraphs.map((x) => x.point).join(" / ")}`).join("\n");
+  // Results-type sections see every table; the others see only the cells their claims rest on.
+  const usesAllData = /result|experiment|evaluation/.test(sectionId);
+  const sectionRefs = usesAllData ? undefined : new Set(section.paragraphs.flatMap((para) => para.claims.flatMap((id) => byId.get(id)?.cells ?? [])));
+  const catalog = dataCatalog(p, sectionRefs);
+
+  const system = `You write sections of research papers from a researcher's claim plan. You write only what the plan supports.\n\nFacts may come only from the listed claims, data references, and library. Never add settings, hyperparameters, hardware, tool names, sample sizes, or other details that are not stated there; if a detail a reader would expect is missing, leave it out.\n\n${NUMBER_RULES}\n\n${STYLE_RULES}`;
+  const user = `${paperContext(p)}
+
+Whole paper, for context:
+${paperMap}
+
+Write the "${section.heading}" section.${spec ? ` Purpose: ${spec.purpose}` : ""}${pack.sectionGuidance[sectionId] ? ` ${pack.sectionGuidance[sectionId]}` : ""}
+${voiceExamples(p, section.heading)}
+Paragraph plan:
+${plan}
+
+Available data references (use only these):
+${catalog}
+
+Library:
+${libraryCatalog(p)}
+
+Output only the section's paragraphs as plain text separated by blank lines: no heading, no bullet points, no bold, no commentary.`;
+
+  if (model.draftUnit === "paragraph") return draftByParagraph(p, section, spec, byId, model);
+
+  // About 350 tokens per paragraph is generous; the cap stops a runaway model early.
+  const maxTokens = 350 * Math.max(1, section.paragraphs.length) + 400;
+  let text = cleanProse(await model.complete({ system, user, maxTokens }));
+  // One repair pass for problems we can detect deterministically.
+  const issues = sectionIssues(p, text);
+  if (issues.unknownRefs.length || issues.typedNumbers.length) {
+    const problems = [
+      ...issues.unknownRefs.map((x) => `- invalid data reference ${x}`),
+      ...issues.typedNumbers.map((x) => `- typed number ${x}: replace it with a {{reference}} from the list, or remove it if it is not in the data or notes`),
+    ].join("\n");
+    text = cleanProse(
+      await model.complete({
+        system,
+        maxTokens,
+        user: `${user}\n\nYour draft:\n"""\n${text}\n"""\n\nFix these problems and return the full corrected section, plain text only:\n${problems}`,
+      }),
+    );
+  }
+  text = sanitizeCitations(text, p.bibKeys).text;
+  return { id: section.id, heading: section.heading, text };
+}
+
+const FACT_RULE =
+  "Facts may come only from the listed claims, data references, and library. Never add settings, hyperparameters, hardware, tool names, sample sizes, or other details that are not stated there; if a detail a reader would expect is missing, leave it out.";
+
+/**
+ * Small local models lose the thread on long prompts, so they write one paragraph at a time:
+ * each request holds only that paragraph's job, its claims, its data, and the paragraph before it.
+ */
+async function draftByParagraph(
+  p: Project,
+  section: Outline["sections"][number],
+  spec: SectionSpec | undefined,
+  byId: Map<string, Claim>,
+  model: ChatModel,
+): Promise<{ id: string; heading: string; text: string }> {
+  const system = `You write one paragraph of a research paper from the researcher's claims.\n\n${FACT_RULE}\n\n${NUMBER_RULES}\n\n${STYLE_RULES}`;
+  const written: string[] = [];
+  for (const [i, para] of section.paragraphs.entries()) {
+    const claims = para.claims.map((id) => byId.get(id)).filter((c): c is Claim => !!c);
+    const keys = new Set(claims.flatMap((c) => c.citations));
+    const library = keys.size
+      ? p.bib.filter((b) => keys.has(b.key)).map((b) => `  @${b.key} — ${shortCite(b)}: ${b.title}`).join("\n")
+      : "(no citations in this paragraph)";
+    const prev = written.at(-1);
+    const user = `${paperContext(p)}
+
+Section: ${section.heading}.${spec ? ` ${spec.purpose}` : ""}
+This paragraph's job: ${para.point}
+
+Claims to write (all of them, and nothing else):
+${describeClaims(p, claims)}
+
+Data references:
+${dataCatalog(p, new Set(claims.flatMap((c) => c.cells)))}
+
+Library:
+${library}
+${prev ? `\nPrevious paragraph (continue from it; do not repeat it):\n"""${prev}"""\n` : voiceExamples(p, section.heading, 900)}
+Write this single paragraph, 3 to 6 sentences. Output only the paragraph text.`;
+
+    let text = cleanProse(await model.complete({ system, user, maxTokens: 900 })).replace(/\s*\n\s*/g, " ");
+    const issues = sectionIssues(p, text);
+    if (issues.unknownRefs.length || issues.typedNumbers.length) {
+      const problems = [
+        ...issues.unknownRefs.map((x) => `- invalid data reference ${x}`),
+        ...issues.typedNumbers.map((x) => `- typed number ${x}: replace it with a {{reference}} from the list, or remove it`),
+      ].join("\n");
+      text = cleanProse(await model.complete({ system, maxTokens: 900, user: `${user}\n\nYour paragraph:\n"""${text}"""\n\nFix these problems and return the corrected paragraph only:\n${problems}` })).replace(/\s*\n\s*/g, " ");
+    }
+    if (text) written.push(sanitizeCitations(text, p.bibKeys).text);
+  }
+  return { id: section.id, heading: section.heading, text: written.join("\n\n") };
+}
+
+export async function draftAbstract(p: Project, sections: { heading: string; text: string }[], model: ChatModel): Promise<string> {
+  const body = sections.map((s) => `${s.heading}\n${s.text}`).join("\n\n");
+  const text = await model.complete({
+    maxTokens: 700,
+    system: `You write abstracts for research papers from the paper's own text. You add nothing that is not in the paper.\n\n${NUMBER_RULES}\n\n${STYLE_RULES}`,
+    user: `${paperContext(p)}
+
+The paper (values appear as {{references}}; keep using them):
+"""
+${body}
+"""
+
+Available data references:
+${dataCatalog(p)}
+
+Write a single-paragraph abstract of 150–250 words: the problem, what was done, the main results with their key numbers (as references), and what they mean. No citations in the abstract. Output only the abstract.`,
+  });
+  return sanitizeCitations(cleanProse(text).replace(/\n+/g, " "), new Set()).text.replace(/\s*\[citation needed\]/g, "");
+}
+
+export interface DraftProgress {
+  (step: string): void;
+}
+
+export async function writePaper(p: Project, model: ChatModel, opts: { fresh?: boolean; onStep?: DraftProgress } = {}): Promise<Draft> {
+  const say = opts.onStep ?? (() => {});
+  const st = paths(p.dir);
+  let ledger = opts.fresh ? null : readState(st.ledger, Ledger);
+  if (!ledger) {
+    say("Building the claim ledger from your notes and tables");
+    ledger = await buildLedger(p, model);
+  }
+  let outline = opts.fresh ? null : readState(st.outline, Outline);
+  if (!outline) {
+    say("Planning sections and paragraphs");
+    outline = await buildOutline(p, ledger, model);
+  }
+  const sections: { id: string; heading: string; text: string }[] = [];
+  for (const s of outline.sections) {
+    say(`Writing ${s.heading}`);
+    sections.push(await draftSection(p, ledger, outline, s.id, model));
+  }
+  say("Writing the abstract");
+  const abstract = await draftAbstract(p, sections, model);
+  const draft: Draft = { title: p.config.title, abstract, sections, model: `${model.provider}:${model.model}`, generatedAt: new Date().toISOString() };
+  writeState(st.draft, draft);
+  return draft;
+}
+
+/** Count of {{refs}} in a draft: how many numbers are tied to the data. */
+export function refCount(draft: Draft): number {
+  const all = [draft.abstract, ...draft.sections.map((s) => s.text)].join("\n");
+  return [...all.matchAll(REF_RE)].length;
+}

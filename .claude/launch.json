@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "urt-example",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["packages/cli/src/main.ts", "serve", "examples/hybrid-retrieval"],
+      "port": 4477
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+// A paper project is a plain folder. Inputs are files you edit; generated state lives in .urt/.
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { join, basename, extname } from "node:path";
+import YAML from "yaml";
+import { z } from "zod";
+import { type BibEntry, parseBib } from "./bib.ts";
+import { type Cell, type Table, cellsOf, tableFromCsv } from "./tables.ts";
+import { numbersIn } from "./refs.ts";
+
+export const ModelConfig = z.object({
+  provider: z.enum(["ollama", "anthropic", "openai", "gemini", "openrouter", "openai-compatible"]).default("ollama"),
+  name: z.string().default("qwen3.8:27b"),
+  baseUrl: z.string().optional(),
+  apiKeyEnv: z.string().optional(),
+  /** Ignored by Anthropic models, which do not accept sampling parameters. */
+  temperature: z.number().min(0).max(2).default(0.4),
+  maxTokens: z.number().int().positive().default(8192),
+  /** Anthropic only: how much effort the model puts in. */
+  effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional(),
+  timeoutSeconds: z.number().int().positive().default(1800),
+  /** Ollama only: context window to load the model with, and whether thinking models should think. */
+  contextTokens: z.number().int().positive().default(16384),
+  think: z.boolean().default(false),
+  /** auto = one paragraph per request for local models (steadier), whole sections for hosted models (better flow). */
+  draftUnit: z.enum(["auto", "section", "paragraph"]).default("auto"),
+});
+export type ModelConfig = z.infer<typeof ModelConfig>;
+
+export const ProjectConfig = z.object({
+  title: z.string().default("Untitled paper"),
+  authors: z.array(z.string()).default([]),
+  field: z.string().default("general"),
+  paperType: z.string().default("research-article"),
+  venue: z.string().optional(),
+  spelling: z.enum(["US", "UK"]).default("US"),
+  model: ModelConfig.default(ModelConfig.parse({})),
+  tables: z.record(z.string(), z.object({ caption: z.string().optional() })).default({}),
+});
+export type ProjectConfig = z.infer<typeof ProjectConfig>;
+
+export interface Sample {
+  file: string;
+  text: string;
+}
+
+export interface Project {
+  dir: string;
+  config: ProjectConfig;
+  notes: string;
+  tables: Table[];
+  cells: Map<string, Cell>;
+  bib: BibEntry[];
+  bibKeys: Set<string>;
+  samples: Sample[];
+  notesNumbers: Set<string>;
+}
+
+export const paths = (dir: string) => ({
+  config: join(dir, "urt.yaml"),
+  notes: join(dir, "notes.md"),
+  results: join(dir, "results"),
+  bib: join(dir, "refs.bib"),
+  samples: join(dir, "samples"),
+  state: join(dir, ".urt"),
+  ledger: join(dir, ".urt", "ledger.json"),
+  outline: join(dir, ".urt", "outline.json"),
+  draft: join(dir, ".urt", "draft.json"),
+  log: join(dir, ".urt", "log.jsonl"),
+  out: join(dir, "out"),
+});
+
+const readIf = (p: string) => (existsSync(p) ? readFileSync(p, "utf8") : "");
+
+export function loadProject(dir: string): Project {
+  const p = paths(dir);
+  if (!existsSync(p.config)) throw new Error(`No urt.yaml in ${dir}. Run "urt init" there first.`);
+  const raw = YAML.parse(readFileSync(p.config, "utf8")) ?? {};
+  const parsed = ProjectConfig.safeParse(raw);
+  if (!parsed.success) throw new Error(`urt.yaml is invalid:\n${z.prettifyError(parsed.error)}`);
+  const config = parsed.data;
+
+  const tables: Table[] = [];
+  if (existsSync(p.results)) {
+    for (const f of readdirSync(p.results).filter((f) => extname(f).toLowerCase() === ".csv").sort()) {
+      const name = basename(f, extname(f));
+      tables.push(tableFromCsv(name, join("results", f), readFileSync(join(p.results, f), "utf8"), config.tables[name]?.caption));
+    }
+  }
+  const cells = new Map<string, Cell>();
+  for (const t of tables) for (const c of cellsOf(t)) cells.set(c.ref, c);
+
+  const bib = parseBib(readIf(p.bib));
+  const samples: Sample[] = existsSync(p.samples)
+    ? readdirSync(p.samples)
+        .filter((f) => [".md", ".txt", ".tex"].includes(extname(f).toLowerCase()))
+        .sort()
+        .map((f) => ({ file: join("samples", f), text: readFileSync(join(p.samples, f), "utf8") }))
+    : [];
+  const notes = readIf(p.notes);
+
+  return { dir, config, notes, tables, cells, bib, bibKeys: new Set(bib.map((b) => b.key)), samples, notesNumbers: numbersIn(notes) };
+}
+
+export function readState<T>(file: string, schema: z.ZodType<T>): T | null {
+  if (!existsSync(file)) return null;
+  const parsed = schema.safeParse(JSON.parse(readFileSync(file, "utf8")));
+  return parsed.success ? parsed.data : null;
+}
+
+export function writeState(file: string, data: unknown) {
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, JSON.stringify(data, null, 2) + "\n", "utf8");
+}
+
+/** Append-only record of what was sent to which model. Feeds the disclosure statement. */
+export interface LogEntry {
+  time: string;
+  action: string;
+  provider: string;
+  model: string;
+  remote: boolean;
+  inputChars: number;
+  outputChars: number;
+  detail?: string;
+}
+
+export function appendLog(dir: string, entry: Omit<LogEntry, "time">) {
+  const p = paths(dir);
+  mkdirSync(p.state, { recursive: true });
+  appendFileSync(p.log, JSON.stringify({ time: new Date().toISOString(), ...entry }) + "\n", "utf8");
+}
+
+export function readLog(dir: string): LogEntry[] {
+  return readIf(paths(dir).log)
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as LogEntry);
+}

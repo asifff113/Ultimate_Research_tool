@@ -1,0 +1,306 @@
+// Model layer. Three adapters cover every provider we support:
+//   - Anthropic, through the official SDK
+//   - Ollama, through its native API (context size and thinking control)
+//   - anything OpenAI-compatible (OpenAI, Gemini, OpenRouter, LM Studio, vLLM)
+// Keys come from environment variables and never leave this machine except to the chosen provider.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { Agent, fetch as undiciFetch } from "undici";
+import { z } from "zod";
+import type { ModelConfig } from "./project.ts";
+
+// Local models can take many minutes before the first token (long prompts, a queued request, CPU offload).
+// Node's built-in fetch gives up after 5 minutes without response headers, so model calls use an agent
+// whose limits follow model.timeoutSeconds instead.
+const agents = new Map<number, Agent>();
+const agentFor = (timeoutMs: number) => {
+  let a = agents.get(timeoutMs);
+  if (!a) agents.set(timeoutMs, (a = new Agent({ headersTimeout: timeoutMs, bodyTimeout: timeoutMs, connectTimeout: 30_000 })));
+  return a;
+};
+
+export interface ChatRequest {
+  system: string;
+  user: string;
+  /** JSON schema the reply must follow (already normalised by `jsonSchemaFor`). */
+  jsonSchema?: Record<string, unknown>;
+  maxTokens?: number;
+}
+
+export interface ChatModel {
+  provider: string;
+  model: string;
+  remote: boolean;
+  /** Whether the writer should send whole sections or one paragraph at a time. */
+  draftUnit?: "section" | "paragraph";
+  complete(req: ChatRequest): Promise<string>;
+}
+
+export type CallHook = (info: { provider: string; model: string; remote: boolean; inputChars: number; outputChars: number }) => void;
+
+const OPENAI_COMPATIBLE: Record<string, { baseUrl: string; keyEnv?: string }> = {
+  ollama: { baseUrl: "http://localhost:11434/v1" },
+  openai: { baseUrl: "https://api.openai.com/v1", keyEnv: "OPENAI_API_KEY" },
+  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY" },
+  openrouter: { baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY" },
+};
+
+const isLocal = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url);
+
+// Models that accept server-side refusal fallbacks with `fallbacks: "default"`.
+const FALLBACK_MODELS = new Set(["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"]);
+
+export function createModel(cfg: ModelConfig, onCall?: CallHook): ChatModel {
+  const base = cfg.provider === "anthropic" ? anthropicModel(cfg) : cfg.provider === "ollama" ? ollamaModel(cfg) : openAiCompatibleModel(cfg);
+  const model: ChatModel = { ...base, draftUnit: cfg.draftUnit === "auto" ? (base.remote ? "section" : "paragraph") : cfg.draftUnit };
+  if (!onCall) return model;
+  return {
+    ...model,
+    async complete(req) {
+      const out = await model.complete(req);
+      onCall({ provider: model.provider, model: model.model, remote: model.remote, inputChars: req.system.length + req.user.length, outputChars: out.length });
+      return out;
+    },
+  };
+}
+
+function anthropicModel(cfg: ModelConfig): ChatModel {
+  const name = cfg.name.startsWith("claude-") ? cfg.name : "claude-opus-5-5";
+  const apiKey = cfg.apiKeyEnv ? process.env[cfg.apiKeyEnv] : undefined;
+  if (cfg.apiKeyEnv && !apiKey) throw new Error(`Environment variable ${cfg.apiKeyEnv} is not set.`);
+  // With no explicit key the SDK resolves ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile.
+  const client = new Anthropic(apiKey ? { apiKey, baseURL: cfg.baseUrl } : { baseURL: cfg.baseUrl });
+  const useFallbacks = FALLBACK_MODELS.has(name);
+  return {
+    provider: "anthropic",
+    model: name,
+    remote: true,
+    async complete(req) {
+      const stream = client.beta.messages.stream({
+        model: name,
+        // Thinking counts toward max_tokens on current Claude models, so per-step caps only raise the floor.
+        max_tokens: Math.max(req.maxTokens ?? 0, cfg.maxTokens, 16000),
+        system: req.system,
+        messages: [{ role: "user", content: req.user }],
+        output_config: {
+          effort: cfg.effort ?? "high",
+          ...(req.jsonSchema ? { format: { type: "json_schema" as const, schema: req.jsonSchema } } : {}),
+        },
+        ...(useFallbacks ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+      });
+      const msg = await stream.finalMessage();
+      if (msg.stop_reason === "refusal") {
+        const cat = msg.stop_details?.category ?? "unspecified";
+        throw new Error(`The model declined this request (category: ${cat}).`);
+      }
+      const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+      if (msg.stop_reason === "max_tokens") throw new Error("The model hit its output limit; raise model.maxTokens in urt.yaml.");
+      return text;
+    },
+  };
+}
+
+// Ollama's native API lets us set the context window (its default can be huge and spill onto the CPU)
+// and switch thinking off for speed.
+function ollamaModel(cfg: ModelConfig): ChatModel {
+  const baseUrl = (cfg.baseUrl ?? "http://localhost:11434").replace(/\/+$/, "").replace(/\/v1$/, "");
+  return {
+    provider: "ollama",
+    model: cfg.name,
+    remote: !isLocal(baseUrl),
+    async complete(req) {
+      // Streamed, so slow local generations never hit fetch's 5-minute wait-for-headers limit.
+      const res = await post(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: cfg.name,
+          stream: true,
+          think: cfg.think,
+          ...(req.jsonSchema ? { format: req.jsonSchema } : {}),
+          messages: [
+            { role: "system", content: req.system },
+            // Qwen3 models keep reasoning even with think:false; their own soft switch cuts it to a short preamble.
+            { role: "user", content: !cfg.think && /^qwen3/i.test(cfg.name) ? `${req.user}\n\n/no_think` : req.user },
+          ],
+          options: { temperature: cfg.temperature, num_ctx: cfg.contextTokens, num_predict: Math.min(req.maxTokens ?? cfg.maxTokens, cfg.maxTokens), repeat_penalty: 1.15 },
+        }),
+        timeoutSeconds: cfg.timeoutSeconds,
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        const hint = /out of memory/i.test(text) ? " (not enough GPU/RAM: try a smaller model or lower model.contextTokens)" : "";
+        throw new Error(`ollama returned HTTP ${res.status}${hint}: ${text.slice(0, 300)}`);
+      }
+      let content = "";
+      let thinking = "";
+      let doneReason = "";
+      for await (const line of lines(res)) {
+        const chunk = JSON.parse(line) as { message?: { content?: string; thinking?: string }; done?: boolean; done_reason?: string; error?: string };
+        if (chunk.error) throw new Error(`ollama: ${chunk.error}`);
+        content += chunk.message?.content ?? "";
+        thinking += chunk.message?.thinking ?? "";
+        if (chunk.done) doneReason = chunk.done_reason ?? "";
+      }
+      if (doneReason === "length") {
+        const stuckThinking = !stripThinking(content);
+        throw new Error(
+          stuckThinking
+            ? `The model spent its whole output budget (${req.maxTokens ?? cfg.maxTokens} tokens) reasoning before answering. Try a model without a thinking mode, or a larger one.`
+            : `The model hit its output limit (${req.maxTokens ?? cfg.maxTokens} tokens). Its output ended with: "…${content.slice(-300).replace(/\s+/g, " ")}"`,
+        );
+      }
+      const answer = stripThinking(content);
+      // With a JSON format and thinking off, some model/server combinations put the answer in `thinking`.
+      // For prose that field holds reasoning, never the answer.
+      return answer || (req.jsonSchema && !cfg.think ? stripThinking(thinking) : "");
+    },
+  };
+}
+
+/** fetch with the underlying network error spelled out instead of a bare "fetch failed". */
+type PostInit = { method: string; headers: Record<string, string>; body: string; timeoutSeconds: number };
+type StreamResponse = { ok: boolean; status: number; text(): Promise<string>; body: unknown };
+
+async function post(url: string, init: PostInit): Promise<StreamResponse> {
+  const ms = init.timeoutSeconds * 1000;
+  try {
+    return await undiciFetch(url, { method: init.method, headers: init.headers, body: init.body, dispatcher: agentFor(ms), signal: AbortSignal.timeout(ms) });
+  } catch (e) {
+    const err = e as Error & { cause?: { code?: string; message?: string } };
+    if (err.name === "TimeoutError" || err.name === "AbortError") throw new Error(`The model did not finish within model.timeoutSeconds (${url}).`);
+    const why = err.cause?.code ?? err.cause?.message ?? err.message;
+    const hint = why === "ECONNREFUSED" ? " Is the model server running?" : "";
+    throw new Error(`Could not reach ${new URL(url).host}: ${why}.${hint}`);
+  }
+}
+
+/** Splits a streamed response body into lines. */
+async function* lines(res: StreamResponse): AsyncGenerator<string> {
+  if (!res.body) return;
+  const decoder = new TextDecoder();
+  let buf = "";
+  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+    buf += decoder.decode(chunk, { stream: true });
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (line) yield line;
+    }
+  }
+  if (buf.trim()) yield buf.trim();
+}
+
+function openAiCompatibleModel(cfg: ModelConfig): ChatModel {
+  const preset = OPENAI_COMPATIBLE[cfg.provider];
+  const baseUrl = (cfg.baseUrl ?? preset?.baseUrl ?? "").replace(/\/+$/, "");
+  if (!baseUrl) throw new Error(`model.baseUrl is required for provider "${cfg.provider}".`);
+  const keyEnv = cfg.apiKeyEnv ?? preset?.keyEnv;
+  const apiKey = keyEnv ? process.env[keyEnv] : undefined;
+  if (keyEnv && !apiKey && !isLocal(baseUrl)) throw new Error(`Set the ${keyEnv} environment variable to use ${cfg.provider}.`);
+  let jsonMode: "schema" | "object" | "none" = "schema";
+
+  const call = async (req: ChatRequest): Promise<string> => {
+    const body: Record<string, unknown> = {
+      model: cfg.name,
+      messages: [
+        { role: "system", content: req.system },
+        { role: "user", content: req.user },
+      ],
+      temperature: cfg.temperature,
+      max_tokens: req.maxTokens ?? cfg.maxTokens,
+      stream: true,
+    };
+    if (req.jsonSchema && jsonMode === "schema") body.response_format = { type: "json_schema", json_schema: { name: "output", schema: req.jsonSchema, strict: true } };
+    if (req.jsonSchema && jsonMode === "object") body.response_format = { type: "json_object" };
+    const res = await post(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
+      body: JSON.stringify(body),
+      timeoutSeconds: cfg.timeoutSeconds,
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      // Some servers reject json_schema; step down once to json_object, then to plain text.
+      if (res.status === 400 && req.jsonSchema && jsonMode !== "none" && /response_format|json_schema|schema/i.test(text)) {
+        jsonMode = jsonMode === "schema" ? "object" : "none";
+        return call(req);
+      }
+      throw new Error(`${cfg.provider} returned HTTP ${res.status}: ${text.slice(0, 400)}`);
+    }
+    // Server-sent events: "data: {...}" lines, ending with "data: [DONE]".
+    let content = "";
+    let finish = "";
+    for await (const line of lines(res)) {
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (payload === "[DONE]") break;
+      const chunk = JSON.parse(payload) as { choices?: { delta?: { content?: string }; finish_reason?: string | null }[]; error?: { message?: string } };
+      if (chunk.error) throw new Error(`${cfg.provider}: ${chunk.error.message ?? "stream error"}`);
+      const choice = chunk.choices?.[0];
+      content += choice?.delta?.content ?? "";
+      if (choice?.finish_reason) finish = choice.finish_reason;
+    }
+    if (finish === "length") throw new Error("The model hit its output limit; raise model.maxTokens in urt.yaml.");
+    return stripThinking(content);
+  };
+
+  return { provider: cfg.provider, model: cfg.name, remote: !isLocal(baseUrl), complete: call };
+}
+
+export function stripThinking(s: string): string {
+  return s.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/^[\s\S]*?<\/think>/, "").trim();
+}
+
+/** JSON schema from a zod schema, normalised for strict structured-output modes. */
+export function jsonSchemaFor(schema: z.ZodType): Record<string, unknown> {
+  const js = z.toJSONSchema(schema, { target: "draft-2020-12" }) as Record<string, unknown>;
+  delete js.$schema;
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    const n = node as Record<string, unknown>;
+    if (n.type === "object" && n.properties && typeof n.properties === "object") {
+      n.additionalProperties = false;
+      n.required = Object.keys(n.properties as object);
+    }
+    for (const v of Object.values(n)) {
+      if (Array.isArray(v)) v.forEach(walk);
+      else walk(v);
+    }
+  };
+  walk(js);
+  return js;
+}
+
+export function extractJson(text: string): unknown {
+  const t = stripThinking(text).replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+  try {
+    return JSON.parse(t);
+  } catch {
+    const start = t.search(/[[{]/);
+    const end = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
+    if (start === -1 || end <= start) throw new Error("no JSON found in the model's reply");
+    return JSON.parse(t.slice(start, end + 1));
+  }
+}
+
+/** Ask for JSON, validate it, and on failure ask again with the validation error (up to `retries` times). */
+export async function structured<T>(model: ChatModel, schema: z.ZodType<T>, req: Omit<ChatRequest, "jsonSchema">, retries = 2): Promise<T> {
+  const jsonSchema = jsonSchemaFor(schema);
+  const schemaHint = `\n\nReply with JSON only, matching this JSON schema:\n${JSON.stringify(jsonSchema)}`;
+  let user = req.user + schemaHint;
+  let lastError = "";
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const reply = await model.complete({ ...req, user, jsonSchema });
+    try {
+      const parsed = schema.safeParse(extractJson(reply));
+      if (parsed.success) return parsed.data;
+      lastError = z.prettifyError(parsed.error);
+    } catch (e) {
+      lastError = (e as Error).message;
+    }
+    user = `${req.user}${schemaHint}\n\nYour previous reply was not valid: ${lastError}\nReturn corrected JSON only.`;
+  }
+  throw new Error(`The model did not return valid JSON after ${retries + 1} attempts: ${lastError}`);
+}

@@ -1,0 +1,3 @@
+Search engines for small languages are usually built by people who do not speak them. That is not a criticism; it is a resource problem. When we started this line of work, we wanted to know how far one could get with tools that already exist, before anyone collects new training data.
+
+The short answer is: further than we expected. A ranking function from the 1990s still does most of the work. What we add is modest, and we try to be clear about where it helps and where it does not. We report every configuration we tried, including the ones that failed, because the failures say as much about the languages as the successes do.
