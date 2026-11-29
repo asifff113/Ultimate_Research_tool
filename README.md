@@ -16,7 +16,7 @@ The app is a set of tools that share the same models and the same learning. The 
 | **Reviewer simulation**: the objections reviewers are likely to raise, before they do | ready |
 | **Response to reviewers**: every comment numbered, answered, tracked and turned into the letter | ready |
 | **Literature search**: OpenAlex and arXiv, grouped by theme, a reading list, one click into `refs.bib` | ready |
-| Paper reader | planned |
+| **Paper reader**: PDF summaries and answers where every sentence quotes its passage | ready |
 
 Shared by every tool:
 - **Models**: any AI you connect.
@@ -61,6 +61,14 @@ pnpm urt search "remote work burnout teachers"
 pnpm urt search papers/my-paper --claims
 pnpm urt search --add 1,4 --to papers/my-paper
 ```
+
+## Paper reader
+
+Open a PDF (or Markdown, text, LaTeX) in the web page, or `urt read paper.pdf`.
+
+- **Summary**: every sentence comes with the quote and the passage (section and page) it comes from. The quote is checked against the paper's text, and sentences that cannot be traced, or carry a number their passage does not have, are dropped.
+- **Questions**: answered from the passages that match, again with checked quotes. If the paper does not answer, it says so and shows the closest passages.
+- Without a model (`--no-model`) you get the paper's own key sentences and best-matching passages. The file is read on your computer; a remote model, if you choose one, receives passages of it. Scanned PDFs need OCR first.
 
 ## Keeps improving
 
@@ -211,6 +219,7 @@ Genres, fields and publisher AI policies are Markdown files with a short YAML he
 | `urt review <paper> [--no-model]` | Likely reviewer objections, tied to sentences |
 | `urt respond <paper> [reviews-file]` | Point-by-point response: split, track, draft, write the letter |
 | `urt search <topic>` · `<paper> --claims` | Search OpenAlex and arXiv; `--keep` to the reading list, `--add … --to` a paper |
+| `urt read <file.pdf> [--ask "…"]` | Grounded summary of a paper, or an answer with quoted passages |
 | `urt refs <dir> [--offline] [--apply]` | Check references, look up DOIs and retractions at Crossref, apply changes after confirming |
 | `urt venues` | Publisher AI-use policies, with source and date checked |
 | `urt genres` · `urt providers` · `urt keys set <provider>` | Genres and fields · providers and key status · save a key |

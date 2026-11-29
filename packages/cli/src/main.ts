@@ -12,6 +12,7 @@ import {
   renderRefs, claimSpecificity, readState, paths, Ledger, type Project,
   checkReferences, applyRefChanges, type RefReport,
   reviewPaper, reviewMarkdown, saveReview,
+  openDocument, summarizeDocument, askDocument, readingMarkdown,
   searchLiterature, addToReadingList, readReadingList, addToBib, Search, writeState, SOURCES, type Source,
   isProjectFolder, createSession, openSession, updatePoint, mergeUp, draftResponses, savePlan, sessionFile, letterFolder, writeLetter, progress, targetStatus, type Session,
 } from "@urt/core";
@@ -57,6 +58,8 @@ Step by step:
                     --source openalex,arxiv   --group (a model names the themes)
                     --keep 1,3  add results of the last search to your reading list   --reading  show it
                     --add 1,3 --to <paper>    add them to that paper's refs.bib
+  read <file>       Summary of a PDF (or text file) where every sentence quotes its passage
+                    --ask "question"   --no-model   --provider --model   --out <file.md>
   refs [dir]        Check refs.bib: duplicates, incomplete entries, and at api.crossref.org (titles and DOIs
                     are sent there) missing DOIs and fields and retractions. Proposed changes are shown first.
                     --offline  local checks only   --apply  make the changes after asking   --yes  without asking
@@ -105,6 +108,7 @@ async function main() {
       add: { type: "string" },
       to: { type: "string" },
       reading: { type: "boolean" },
+      ask: { type: "string" },
       rules: { type: "boolean" },
       section: { type: "string" },
       format: { type: "string" },
@@ -203,6 +207,7 @@ async function main() {
   if (cmd === "refs") return refsCommand(dir, values);
   if (cmd === "review") return reviewCommand(dirArg, values);
   if (cmd === "respond") return respondCommand(positionals.slice(1), values);
+  if (cmd === "read") return readCommand(dirArg, values);
   if (cmd === "search") return searchCommand(positionals.slice(1).join(" "), values);
   if (cmd === "serve") return serve(dir, Number(values.port ?? 4477));
   if (cmd === "models") return probe(dir);
@@ -288,6 +293,25 @@ function printRefReport(r: RefReport) {
   for (const c of r.changes) {
     const what = c.kind === "remove-duplicate" ? `remove (cite ${c.to} instead)` : c.kind === "add" ? `${green("+")} ${c.field} = {${c.to}}` : `${c.field}: {${c.from}} → {${c.to}}`;
     console.log(`  ${bold(c.key)}  ${what}  ${dim(`from ${c.source}`)}`);
+  }
+}
+
+async function readCommand(file: string | undefined, values: { ask?: string; provider?: string; model?: string; "no-model"?: boolean; out?: string }) {
+  if (!file) throw new Error('Usage: urt read <file.pdf> [--ask "question"] [--no-model] [--out <file.md>]');
+  const say = (m: string) => console.log(`${cyan("›")} ${m}`);
+  const doc = await openDocument(resolve(file));
+  const model = values["no-model"] ? undefined : await toolModel(values, undefined, "reading");
+  if (model) say(whereItRuns(model).replace("the paper's text", "passages of the paper"));
+  const answer = values.ask ? await askDocument(doc, values.ask, model, say) : null;
+  const reading = answer ?? (await summarizeDocument(doc, model, say));
+  console.log(`\n${bold(doc.title)} ${dim(`(${doc.passages.length} passages)`)}`);
+  if (answer) console.log(`${bold("Question:")} ${answer.question}`);
+  for (const p of reading.points) console.log(`\n• ${p.sentence}\n  ${dim(`"${p.quote}"\n  — ${p.section}${p.page ? `, page ${p.page}` : ""} [${p.passage}]`)}`);
+  if (answer && !answer.found) for (const p of answer.passages) console.log(`\n  ${dim(`[${p.id}] ${p.section}${p.page ? `, page ${p.page}` : ""}`)}\n  ${p.text}`);
+  for (const n of reading.notes) console.log(yellow(`\n${n}`));
+  if (values.out) {
+    writeFileSync(resolve(values.out), readingMarkdown(doc, reading, values.ask), "utf8");
+    console.log(`\n${green("Saved:")} ${resolve(values.out)}`);
   }
 }
 

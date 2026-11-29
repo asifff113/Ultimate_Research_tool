@@ -2,10 +2,12 @@
 // pasted text, runs as the page's one job when it needs a model or the network, and keeps its result here.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { z } from "zod";
-import { join } from "node:path";
-import { appendLog, createModel, loadProject, ModelConfig, paperFromProject, paperFromText, reviewPaper, saveReview, readReview, reviewMarkdown, searchLiterature, readReadingList, addToReadingList, updateReadingItem, addToBib, toBibtex, citeKey, readState, writeState, resolveKey, Search, type Source,
+import { basename, join } from "node:path";
+import { appendLog, createModel, loadProject, ModelConfig, paperFromProject, paperFromText, reviewPaper, saveReview, readReview, reviewMarkdown, openDocument, summarizeDocument, askDocument, readingMarkdown, type ReadableDocument, type Reading, type Answer,
+  searchLiterature, readReadingList, addToReadingList, updateReadingItem, addToBib, toBibtex, citeKey, readState, writeState, resolveKey, Search, type Source,
   createSession, openSession, updatePoint, mergeUp, draftResponses, savePlan, sessionFile, letterMarkdown, letterDocx, progress, targetStatus, type Paper, type Review } from "@urt/core";
 import { whereItRuns, newProjectDir } from "./run.ts";
 
@@ -49,6 +51,16 @@ export function toolRoutes(s: ToolServer) {
 
   const state: { review?: { review: Review; dir?: string }; response?: string } = {};
 
+  /** The document open in the reader; it lives in memory only. */
+  const reader: { doc?: ReadableDocument; summary?: Reading; answers: Answer[] } = { answers: [] };
+  const readerView = () => ({
+    document: reader.doc ? { name: reader.doc.name, title: reader.doc.title, count: reader.doc.passages.length, pages: Math.max(0, ...reader.doc.passages.map((p) => p.page)) } : null,
+    summary: reader.summary ?? null,
+    answers: reader.answers,
+    // Only the passages that are quoted, so a long book does not travel to the page on every refresh.
+    passages: Object.fromEntries([...(reader.summary?.points ?? []), ...reader.answers.flatMap((a) => a.points)].map((x) => [x.passage, reader.doc?.passages.find((p) => p.id === x.passage)?.text ?? ""])),
+  });
+
   const responsesDir = join(s.workspace, "responses");
   /** Every response to reviewers: saved with a paper, or in its own folder. */
   const sessions = () =>
@@ -75,7 +87,7 @@ export function toolRoutes(s: ToolServer) {
   /** Returns true when the request was for a tool. */
   return async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const [, api, tool, ...rest] = url.pathname.split("/");
-    if (api !== "api" || !["reviewer", "rebuttal", "literature"].includes(tool ?? "")) return false;
+    if (api !== "api" || !["reviewer", "rebuttal", "literature", "reader"].includes(tool ?? "")) return false;
     const route = `${req.method} ${rest.join("/")}`;
     const json = async <T>() => JSON.parse((await s.readBody(req)) || "{}") as T;
     const busy = () => {
@@ -244,6 +256,54 @@ export function toolRoutes(s: ToolServer) {
           return toBibtex(work, key);
         });
         download("reading-list.bib", "text/plain; charset=utf-8", `${entries.join("\n\n")}\n`);
+        return true;
+      }
+    }
+
+    // ---------- paper reader ----------
+    if (tool === "reader") {
+      if (route === "GET state") {
+        s.send(res, 200, readerView());
+        return true;
+      }
+      if (route === "POST open") {
+        if (busy()) return true;
+        const name = basename(url.searchParams.get("name") || "paper.pdf");
+        if (!/\.(pdf|md|txt|tex)$/i.test(name)) throw new Error("Use a PDF, Markdown, text or LaTeX file.");
+        const tmp = mkdtempSync(join(tmpdir(), "urt-read-"));
+        try {
+          const file = join(tmp, name);
+          writeFileSync(file, await s.readRaw(req));
+          const doc = await openDocument(file, name);
+          Object.assign(reader, { doc, summary: undefined, answers: [] });
+        } finally {
+          rmSync(tmp, { recursive: true, force: true });
+        }
+        s.send(res, 200, readerView());
+        return true;
+      }
+      if (route === "POST summary" || route === "POST ask") {
+        if (busy()) return true;
+        const b = await json<{ question?: string; useModel?: boolean; model?: ModelChoice }>();
+        const doc = reader.doc;
+        if (!doc) throw new Error("Open a paper first.");
+        if (route === "POST ask" && !b.question?.trim()) throw new Error("Type a question.");
+        const model = b.useModel ? modelFrom(b.model!, undefined, "reading") : undefined;
+        s.startJob("reading", async (say) => {
+          if (model) say(whereItRuns(model).replace("the paper's text", "passages of the paper"));
+          if (route === "POST ask") {
+            const answer = await askDocument(doc, b.question!, model, say);
+            if (reader.doc === doc) reader.answers.unshift(answer);
+          } else {
+            const summary = await summarizeDocument(doc, model, say);
+            if (reader.doc === doc) reader.summary = summary;
+          }
+        });
+        s.send(res, 202, { ok: true });
+        return true;
+      }
+      if (route === "GET summary.md" && reader.doc && reader.summary) {
+        download("summary.md", "text/markdown; charset=utf-8", readingMarkdown(reader.doc, reader.summary));
         return true;
       }
     }
