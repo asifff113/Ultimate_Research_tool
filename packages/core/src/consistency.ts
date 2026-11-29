@@ -40,7 +40,11 @@ function sentencesOf(p: Project, part: Part): Sentence[] {
       paragraph: i + 1,
       raw,
       text: renderRefs(raw, p.cells).text,
-      refs: [...raw.matchAll(REF_RE)].flatMap((m) => m[1]!.match(/[A-Za-z_]\w*(?:\.\w+)+/g) ?? []),
+      // The values a sentence is about: its data references, or the decimal numbers typed in it.
+      refs: [
+        ...[...raw.matchAll(REF_RE)].flatMap((m) => m[1]!.match(/[A-Za-z_]\w*(?:\.\w+)+/g) ?? []),
+        ...(raw.replace(REF_RE, " ").replace(/\bp\s*[<>=≤≥]\s*0?\.\d+/gi, " ").match(/(?<![\w.@])\d+\.\d+(?![\w@]|\.\d)/g) ?? []),
+      ],
     })),
   );
 }

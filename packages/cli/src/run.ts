@@ -7,10 +7,10 @@ import {
   buildLedger, buildOutline, draftSection, draftAbstract, writePaper,
   checkDraft, exportAll, validateLedger, writeState, attachSuggestion,
   ModelConfig, importPaste, createRevisionProject, revisePaper, slug,
-  type ImportReport,
+  type ImportReport, type Paper, paperFromProject, paperFromText, readDocument, PROVIDERS,
 } from "@urt/core";
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, basename } from "node:path";
 
 export type Step = "ledger" | "outline" | "draft" | "write" | "check" | "export";
 
@@ -134,6 +134,46 @@ async function checkAndExport(p: Project, draft: Draft, formats: ("md" | "tex" |
   const written = await exportAll(p, draft, flags, formats);
   return { flags, written };
 }
+
+// ---------- shared by the research tools ----------
+
+/** A paper named on the command line: a project folder, or a file (PDF, Markdown, text, LaTeX). */
+export async function openPaperArg(target: string): Promise<{ paper: Paper; dir?: string }> {
+  const path = resolve(target);
+  if (existsSync(paths(path).config)) return { paper: paperFromProject(path), dir: path };
+  if (!existsSync(path)) throw new Error(`${path} does not exist.`);
+  return { paper: paperFromText(await readDocument(path), /\.pdf$/i.test(path) ? basename(path).replace(/\.pdf$/i, "") : undefined) };
+}
+
+/** Picks an installed Ollama model, preferring ones without a thinking mode (they draft much faster). */
+export async function pickLocalModel(): Promise<string> {
+  try {
+    const res = await fetch("http://localhost:11434/api/tags", { signal: AbortSignal.timeout(2000) });
+    const { models = [] } = (await res.json()) as { models?: { name: string; size: number }[] };
+    const thinking = /qwen3|deepseek-r1|qwq|think|reason|magistral/i;
+    const usable = models.filter((m) => !/embed/i.test(m.name)).sort((a, b) => a.size - b.size);
+    return (usable.find((m) => !thinking.test(m.name)) ?? usable[0])?.name ?? "llama3.1:8b";
+  } catch {
+    return "llama3.1:8b";
+  }
+}
+
+/**
+ * The model a tool uses: the one asked for, else the paper's own, else a local one. Calls made for a paper
+ * are logged with it, marked as reading rather than writing, so they stay out of its AI-use statement.
+ */
+export async function toolModel(choice: { provider?: string; model?: string; baseUrl?: string }, dir: string | undefined, action: string): Promise<ChatModel> {
+  const own = dir ? loadProject(dir).config.model : undefined;
+  let cfg;
+  if (!choice.provider && own) cfg = ModelConfig.parse({ ...own, ...(choice.model ? { name: choice.model } : {}) });
+  else {
+    const provider = choice.provider ?? "ollama";
+    cfg = ModelConfig.parse({ provider, name: choice.model || (provider === "ollama" ? await pickLocalModel() : (PROVIDERS[provider]?.example ?? "")), ...(choice.baseUrl ? { baseUrl: choice.baseUrl } : {}) });
+  }
+  return createModel(cfg, dir ? (info) => appendLog(dir, { action, ...info, kind: "review" }) : undefined);
+}
+
+export const whereItRuns = (m: ChatModel) => `Model: ${m.provider} / ${m.model}${m.remote ? " (remote: the paper's text is sent to this provider)" : " (local)"}`;
 
 // ---------- one-shot flows: paste in, paper out ----------
 

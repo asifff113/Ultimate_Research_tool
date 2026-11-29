@@ -10,6 +10,8 @@ export * from "./scholar.ts";
 export * from "./refcheck.ts";
 export * from "./coach.ts";
 export { consistencyFindings, longFormBefore } from "./consistency.ts";
+export * from "./paper.ts";
+export * from "./review.ts";
 export * from "./export.ts";
 export * from "./scaffold.ts";
 export * from "./importer.ts";

@@ -155,8 +155,8 @@ export interface LogEntry {
   inputChars: number;
   outputChars: number;
   detail?: string;
-  /** "lookup": a database search, not a model that wrote anything. */
-  kind?: "lookup";
+  /** "lookup": a database search. "review": a model that read the paper but wrote none of it. */
+  kind?: "lookup" | "review";
 }
 
 export function appendLog(dir: string, entry: Omit<LogEntry, "time">) {

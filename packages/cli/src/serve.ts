@@ -18,6 +18,7 @@ import {
   listPacks, loadPack, savePack, emptyPack, learnFromTexts, mergePacks, readDocument, trainingData, readFeedback, appendFeedback, packPath, KnowledgePack, type BenchResult, type Revision,
 } from "@urt/core";
 import { runStep, quickWrite, quickRevise, newProjectDir, type Step } from "./run.ts";
+import { toolRoutes } from "./toolroutes.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const INDEX = join(here, "..", "web", "index.html");
@@ -208,6 +209,8 @@ export function serve(target: string, port: number) {
     writeFileSync(file, YAML.stringify(cfg), "utf8");
   };
 
+  const tools = toolRoutes({ workspace, job, startJob, send, readBody, readRaw, projects: () => listProjects() });
+
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
@@ -295,6 +298,8 @@ export function serve(target: string, port: number) {
         res.writeHead(200, { "content-type": "application/json", "content-disposition": `attachment; filename="urt-pack-${field}.json"` });
         return res.end(readFileSync(packPath(field)));
       }
+
+      if (await tools(req, res, url)) return;
 
       // Everything below works on the open paper.
       if (!current) return send(res, 409, { error: "No paper is open." });

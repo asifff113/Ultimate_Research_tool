@@ -25,7 +25,7 @@ export interface Disclosure {
 export function disclosure(p: Project, draft?: Draft): Disclosure {
   const venue = p.venue;
   if (!venue) return { heading: "AI Use Statement", text: generalStatement(p, draft), placement: "end" };
-  const log = readLog(p.dir).filter((e) => e.kind !== "lookup");
+  const log = readLog(p.dir).filter((e) => !e.kind);
   const models = new Set(log.map((e) => `${e.model}${e.remote ? ` (` + e.provider + `)` : ", run locally"}`));
   if (draft && models.size === 0) models.add(draft.model);
   const when = new Date(log.at(-1)?.time ?? draft?.generatedAt ?? Date.now());
@@ -58,7 +58,7 @@ function withDisclosure(p: Project, draft: Draft): { draft: Draft; before?: Disc
 }
 
 function generalStatement(p: Project, draft?: Draft): string {
-  const models = new Set(readLog(p.dir).filter((e) => e.kind !== "lookup").map((e) => `${e.model}${e.remote ? "" : ", run locally"}`));
+  const models = new Set(readLog(p.dir).filter((e) => !e.kind).map((e) => `${e.model}${e.remote ? "" : ", run locally"}`));
   if (draft && models.size === 0) models.add(draft.model);
   const list = [...models].join("; ") || "a language model";
   if (p.config.mode === "revise")

@@ -11,8 +11,9 @@ import {
   PROVIDERS, PROVIDER_GROUPS, cliInstalled, resolveKey, saveKey, ModelConfig, runBench, saveLocalBench, readLocalBench, leaderboard, type BenchResult,
   renderRefs, claimSpecificity, readState, paths, Ledger, type Project,
   checkReferences, applyRefChanges, type RefReport,
+  reviewPaper, reviewMarkdown, saveReview,
 } from "@urt/core";
-import { runStep, type Step, quickWrite, quickRevise, newProjectDir } from "./run.ts";
+import { runStep, type Step, quickWrite, quickRevise, newProjectDir, pickLocalModel, openPaperArg, toolModel, whereItRuns } from "./run.ts";
 import { serve } from "./serve.ts";
 
 const tty = process.stdout.isTTY;
@@ -42,6 +43,8 @@ Step by step:
                     The specificity coach finds comparisons without a number and looks them up in your tables.
                     --attach   add the values it found to those sentences
                     --rules    list every rule and what it looks for
+  review <paper>    Likely reviewer objections, each tied to the sentences that invite it (a paper folder or file)
+                    --no-model  built-in checks only   --provider --model   --out <file.md>
   refs [dir]        Check refs.bib: duplicates, incomplete entries, and at api.crossref.org (titles and DOIs
                     are sent there) missing DOIs and fields and retractions. Proposed changes are shown first.
                     --offline  local checks only   --apply  make the changes after asking   --yes  without asking
@@ -77,6 +80,7 @@ async function main() {
       offline: { type: "boolean" },
       apply: { type: "boolean" },
       yes: { type: "boolean" },
+      "no-model": { type: "boolean" },
       rules: { type: "boolean" },
       section: { type: "string" },
       format: { type: "string" },
@@ -173,6 +177,7 @@ async function main() {
     return;
   }
   if (cmd === "refs") return refsCommand(dir, values);
+  if (cmd === "review") return reviewCommand(dirArg, values);
   if (cmd === "serve") return serve(dir, Number(values.port ?? 4477));
   if (cmd === "models") return probe(dir);
 
@@ -260,17 +265,26 @@ function printRefReport(r: RefReport) {
   }
 }
 
-/** Picks an installed Ollama model, preferring ones without a thinking mode (they draft much faster). */
-async function pickLocalModel(): Promise<string> {
-  try {
-    const res = await fetch("http://localhost:11434/api/tags", { signal: AbortSignal.timeout(2000) });
-    const { models = [] } = (await res.json()) as { models?: { name: string; size: number }[] };
-    const thinking = /qwen3|deepseek-r1|qwq|think|reason|magistral/i;
-    const usable = models.filter((m) => !/embed/i.test(m.name)).sort((a, b) => a.size - b.size);
-    return (usable.find((m) => !thinking.test(m.name)) ?? usable[0])?.name ?? "llama3.1:8b";
-  } catch {
-    return "llama3.1:8b";
+async function reviewCommand(target: string | undefined, values: { provider?: string; model?: string; "no-model"?: boolean; out?: string }) {
+  if (!target) throw new Error("Usage: urt review <paper-folder | paper-file> [--no-model] [--provider <p> --model <name>] [--out <file.md>]");
+  const say = (m: string) => console.log(`${cyan("›")} ${m}`);
+  const { paper, dir } = await openPaperArg(target);
+  const model = values["no-model"] ? undefined : await toolModel(values, dir, "review");
+  if (model) say(whereItRuns(model));
+  const review = await reviewPaper(paper, model, say);
+  console.log(`\n${bold("Likely reviewer objections")}: ${review.title}`);
+  for (const o of review.objections) {
+    console.log(`\n${bold(o.id)} ${o.severity === "major" ? red("major") : yellow("minor")} ${dim(`${o.category}${o.source === "model" ? " · model" : ""}`)}  ${o.objection}`);
+    for (const s of o.sentences) console.log(`   ${dim(`${s.section} ¶${s.paragraph}:`)} "${s.text}"`);
+    console.log(`   ${green("fix:")} ${o.fix}`);
   }
+  for (const n of review.notes) console.log(dim(`\n${n}`));
+  const files = [...(dir ? saveReview(dir, review) : [])];
+  if (values.out) {
+    writeFileSync(resolve(values.out), reviewMarkdown(review), "utf8");
+    files.push(resolve(values.out));
+  }
+  if (files.length) console.log(`\n${green("Saved:")} ${files.join(", ")}`);
 }
 
 async function learnCommand(inputs: string[], values: { field?: string; list?: boolean; out?: string; import?: string; export?: string }) {

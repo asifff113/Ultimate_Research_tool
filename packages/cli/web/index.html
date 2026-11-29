@@ -56,6 +56,8 @@ label.f{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
 .tag{display:inline-block;font-size:12px;font-family:ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin:2px 3px 2px 0}
 .problem{color:var(--warn);font-size:13px}
 h3.rule{font-size:14px;margin:14px 0 2px}h3.rule+p{margin:0 0 6px;font-size:13px}
+blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--line);font-family:Georgia,serif}
+blockquote .muted{font-family:system-ui,sans-serif;font-size:12px}
 .coach{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:4px}
 .flag{margin:.5em 0;padding:.6em .8em;border-left:4px solid #bbb;background:var(--bg);border-radius:0 6px 6px 0;font-size:14px}
 .flag.error{border-color:var(--err)}.flag.warning{border-color:var(--warn)}
@@ -100,6 +102,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 let H = null, S = null, view = "home", tab = "paper", mode = "write", polling = null;
+/** What each tool screen loaded from the server, and what has been typed into it. */
+const T = {}, toolForm = {};
 const draftForm = { text: "", title: "", genre: "", field: "", samples: "" };
 
 async function api(path, body, method) {
@@ -114,6 +118,7 @@ async function load() {
   S = H.current ? await api("/api/state") : null;
   if (S && S.home) S = null;
   showJob(H.job);
+  await loadTool();
   render();
 }
 
@@ -124,6 +129,7 @@ function go(v) {
   const hash = "#/" + (ROUTES[v] ?? v.replace(/^tool:/, ""));
   if (location.hash !== hash) history.pushState(null, "", hash);
   render();
+  if (view.startsWith("tool:")) loadTool().then(render);
 }
 function viewFromHash() {
   const h = location.hash.replace(/^#\/?/, "");
@@ -132,7 +138,7 @@ function viewFromHash() {
   if (H?.tools?.some((t) => t.id === h)) return h === "writing" ? "home" : `tool:${h}`;
   return "launcher";
 }
-window.addEventListener("popstate", () => { view = viewFromHash(); render(); });
+window.addEventListener("popstate", async () => { view = viewFromHash(); render(); await loadTool(); render(); });
 
 function showJob(job) {
   const el = $("#status");
@@ -167,7 +173,7 @@ async function run(step, extra = {}) {
 function renderChrome() {
   for (const a of document.querySelectorAll("#mainnav a")) a.classList.toggle("on", a.dataset.v === view || (a.dataset.v === "launcher" && (WRITING_VIEWS.has(view) || view.startsWith("tool:"))));
   const toolnav = $("#toolnav");
-  toolnav.innerHTML = WRITING_VIEWS.has(view) ? `<span class="crumb">Writing</span><a data-v="home" class="${view === "home" ? "on" : ""}">New paper</a><a data-v="papers" class="${view === "papers" || view === "paper" ? "on" : ""}">My papers</a>` : "";
+  toolnav.innerHTML = WRITING_VIEWS.has(view) ? `<span class="crumb">Writing</span><a data-v="home" class="${view === "home" ? "on" : ""}">New paper</a><a data-v="papers" class="${view === "papers" || view === "paper" ? "on" : ""}">My papers</a>` : view.startsWith("tool:") ? `<span class="crumb">${esc(H.tools.find((x) => `tool:${x.id}` === view)?.name ?? "")}</span>` : "";
   const bar = $("#paperbar"), tabs = $("#tabs");
   if (view === "paper" && S) {
     const remote = !["ollama", "lmstudio"].includes(S.config.model.provider) && !/localhost|127\.0\.0\.1/.test(S.config.model.baseUrl || "");
@@ -529,7 +535,71 @@ async function saveClaims() { await api("/api/ledger", collectClaims(), "PUT"); 
 function delClaim(i) { S.ledger = collectClaims(); S.ledger.claims.splice(i, 1); render(); }
 async function saveNotes() { await api("/api/notes", $("#notes").value, "PUT"); await load(); }
 
+// ---------- shared by the research tools: which paper, which model ----------
+const TOOL_LOADERS = {};
+async function loadTool() {
+  try { await TOOL_LOADERS[view]?.(); } catch (e) { alert(e.message); }
+}
+const formFor = (p) => (toolForm[p] ??= { source: H.projects.some((x) => x.hasDraft) ? "mine" : "paste", dir: "", text: "", title: "", useModel: true });
+/** Keeps what was typed when the screen is drawn again. */
+function saveToolForms() {
+  for (const [p, f] of Object.entries(toolForm)) {
+    for (const key of Object.keys(f)) {
+      const el = $(`#${p}-${key}`);
+      if (el) f[key] = el.type === "checkbox" ? el.checked : el.value;
+    }
+    if ($(`#${p}-model-prov`)) f.model = pickedModel(`${p}-model`);
+  }
+}
+function setToolForm(p, key, value) { saveToolForms(); formFor(p)[key] = value; render(); }
+function paperPicker(p) {
+  const f = formFor(p);
+  const mine = H.projects.filter((x) => x.hasDraft);
+  return `<div class="seg"><button class="${f.source === "mine" ? "on" : ""}" onclick="setToolForm('${p}','source','mine')" ${mine.length ? "" : "disabled"}>One of my papers</button><button class="${f.source === "paste" ? "on" : ""}" onclick="setToolForm('${p}','source','paste')">Paste text</button></div>
+    ${f.source === "mine" && mine.length ? `<select id="${p}-dir">${mine.map((x) => `<option value="${esc(x.dir)}" ${x.dir === f.dir ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>`
+      : `<input id="${p}-title" placeholder="Title (optional)" value="${esc(f.title)}"><textarea class="paste" id="${p}-text" style="margin-top:8px;min-height:220px" placeholder="Paste the whole paper, with its headings.">${esc(f.text)}</textarea>`}`;
+}
+function paperChoice(p) {
+  saveToolForms();
+  const f = formFor(p);
+  return f.source === "mine" && H.projects.some((x) => x.hasDraft) ? { dir: f.dir } : { text: f.text, title: f.title };
+}
+function toolModelPicker(p) {
+  return `<div data-model="${p}-model">${modelPicker(`${p}-model`, formFor(p).model ?? H.model)}</div>`;
+}
+async function startTool(path, body, message) {
+  try { await api(path, body); } catch (e) { return alert(e.message); }
+  showJob({ running: true, kind: "tool", messages: [message] });
+}
+
+// ---------- reviewer simulation ----------
+TOOL_LOADERS["tool:reviewer"] = async () => { T.review = await api("/api/reviewer/result"); };
+views["tool:reviewer"] = () => {
+  const f = formFor("rev");
+  const r = T.review?.review;
+  const n = (s) => r.objections.filter((o) => o.severity === s).length;
+  const result = !r ? "" : `<div class="card"><div class="row"><h2 style="margin:0">${esc(r.title)}</h2><div class="spacer"></div><a class="dl" href="/api/reviewer/review.md">Download (.md)</a></div>
+    <p class="muted">${n("major")} major and ${n("minor")} minor objections. ${r.model ? `From the built-in checks and ${esc(r.model)}.` : "From the built-in checks only."}</p>
+    ${r.notes.map((x) => `<div class="hint">${esc(x)}</div>`).join("")}
+    ${r.objections.map((o) => `<div class="flag ${o.severity === "major" ? "error" : "warning"}"><span class="badge">${o.severity}</span> <span class="muted">${esc(o.category)}${o.source === "model" ? " · from the model" : ""}</span><br><strong>${esc(o.objection)}</strong>
+      ${o.sentences.map((s) => `<blockquote>${esc(s.text)}<div class="muted">${esc(s.section)} ¶${s.paragraph}</div></blockquote>`).join("")}
+      <div><em>Suggested fix:</em> ${esc(o.fix)}</div></div>`).join("") || "<p>No objections found by the checks.</p>"}</div>`;
+  return `<div class="card"><h2>See the objections before reviewers do</h2>
+    <p class="muted">Built-in checks look for unsupported claims, missing limitations, overclaiming, missing baselines and statistics. A model can then read the paper for the rest; each objection points at the sentences that invite it.</p>
+    ${paperPicker("rev")}
+    <label style="display:flex;gap:8px;align-items:center;margin:14px 0;cursor:pointer"><input type="checkbox" id="rev-useModel" style="width:auto" ${f.useModel ? "checked" : ""} onchange="setToolForm('rev','useModel',this.checked)"> Also ask a model to read the paper</label>
+    ${f.useModel ? toolModelPicker("rev") : ""}
+    <div class="row" style="margin-top:14px"><button data-busy class="primary big" onclick="runReview()">Find likely objections</button></div></div>${result}`;
+};
+async function runReview() {
+  const paper = paperChoice("rev"), f = formFor("rev");
+  T.review = null;
+  await startTool("/api/reviewer/run", { ...paper, useModel: f.useModel, model: f.useModel ? f.model : undefined }, "Reading the paper…");
+  render();
+}
+
 function render() {
+  saveToolForms();
   if (view === "paper" && !S) view = "home";
   renderChrome();
   if (view === "paper") {
@@ -540,14 +610,15 @@ function render() {
       b.onclick = () => run("draft", { section: h.id.slice(4) });
       h.appendChild(b);
     }
-  } else $("#view").innerHTML = (view.startsWith("tool:") ? views.tool : views[view] ?? views.launcher)();
+  } else $("#view").innerHTML = (views[view] ?? (view.startsWith("tool:") ? views.tool : views.launcher))();
+  for (const el of document.querySelectorAll("[data-model]")) if (!$(`#${el.dataset.model}-name`).value) onProvider(el.dataset.model);
   if (view === "home" && !$("#new-name").value) onProvider("new");
   showJob(H.job);
 }
 
 for (const nav of document.querySelectorAll(".topnav")) nav.onclick = (e) => { const v = e.target.closest("a")?.dataset.v; if (v) { saveForm(); go(v); } };
 $("#tabs").onclick = (e) => { const t = e.target.closest("a")?.dataset.tab; if (t) { tab = t; render(); } };
-load().then(() => { view = viewFromHash(); if (view === "paper" && !S) view = "home"; render(); });
+load().then(async () => { view = viewFromHash(); if (view === "paper" && !S) view = "home"; await loadTool(); render(); });
 </script>
 </body>
 </html>
