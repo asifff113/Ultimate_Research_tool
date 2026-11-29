@@ -72,6 +72,8 @@ my-paper/
 
 ## 5. Roadmap
 
+**Built as of 2026-11-30:** the specificity coach, disclosure per venue (sourced and dated), the manuscript-wide consistency check, reference hygiene (DOIs and retractions), reviewer simulation, the response-to-reviewers workbench, literature search, the paper reader, the MCP connector and a dependency-free Windows launcher. Still open from the table below: testing with real researchers, the anonymisation scan beyond case reports, first-language drafting, a packaged installer and the mobile reading companion.
+
 | Phase | What | Done when |
 |---|---|---|
 | **0: Foundation** *(now)* | Project format, table/bib parsing, numbers-by-reference, model layer, CLI, local web page, basic checks, exports | A sample project goes from notes to a .docx/.tex draft with every number verified, using a local model |

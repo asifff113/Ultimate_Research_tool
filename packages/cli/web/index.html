@@ -307,7 +307,7 @@ views.launcher = () => {
       <div class="muted">${esc(t.tagline)}</div></div></div>`;
   const ready = H.tools.filter((t) => t.status !== "planned"), planned = H.tools.filter((t) => t.status === "planned");
   return `<div class="card"><h2>Tools</h2><div class="tools">${ready.map(card).join("")}</div>
-    <h3 class="muted" style="font-size:13px;margin:18px 0 8px;font-weight:600">Coming</h3><div class="tools">${planned.map(card).join("")}</div></div>
+    ${planned.length ? `<h3 class="muted" style="font-size:13px;margin:18px 0 8px;font-weight:600">Coming</h3><div class="tools">${planned.map(card).join("")}</div>` : ""}</div>
     <div class="grid g2"><div class="card"><h2>Models</h2><p class="muted">Every tool can use any AI you connect: your subscription, a local model, or an API key.</p><button onclick="go('models')">Set up models</button></div>
     <div class="card"><h2>Learning</h2><p class="muted">${H.learning.packs.length ? `Learned from ${H.learning.packs.reduce((n, p) => n + p.documents, 0)} papers in ${plural(H.learning.packs.length, "field")}, plus ${plural(H.learning.feedback, "decision")} of yours.` : "Teach it with real papers from your field to keep improving the writing."}</p><button onclick="go('learning')">Open Learning</button></div></div>`;
 };
