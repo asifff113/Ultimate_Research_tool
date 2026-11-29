@@ -2,6 +2,9 @@
 id: position-paper
 label: Position paper / perspective / commentary
 description: Argues for a viewpoint, supported by evidence and reasoning.
+claimFocus: "The position itself, each argument for it with its evidence, the strongest objections, and the response to each."
+checks:
+  firmStance: true
 sections:
   - id: introduction
     heading: Introduction

@@ -45,8 +45,11 @@ export interface ChatModel {
 export type CallHook = (info: { provider: string; model: string; remote: boolean; inputChars: number; outputChars: number }) => void;
 
 /** Every provider the tool knows. Anything else that speaks the OpenAI API works as "openai-compatible". */
+export type ProviderGroup = "subscription" | "local" | "cloud" | "gateway" | "custom";
+
 export interface ProviderInfo {
   label: string;
+  group: ProviderGroup;
   baseUrl?: string;
   keyEnv?: string;
   keyHeader?: string;
@@ -57,12 +60,23 @@ export interface ProviderInfo {
   modelFlag?: string;
   parse?: "text" | "json-result";
   install?: string;
+  /** Where to get a key or set it up. */
+  help?: string;
 }
+
+export const PROVIDER_GROUPS: Record<ProviderGroup, string> = {
+  subscription: "Use a subscription you already have",
+  local: "Run on this computer (free, private)",
+  cloud: "Cloud AI with an API key",
+  gateway: "One key, many models",
+  custom: "Anything else",
+};
 
 export const PROVIDERS: Record<string, ProviderInfo> = {
   // Subscriptions, through the vendors' official command-line tools on this computer.
   "claude-code": {
-    label: "Claude subscription (Pro/Max) via Claude Code",
+    label: "Claude Pro/Max (via Claude Code)",
+    group: "subscription",
     command: "claude -p --output-format json",
     modelFlag: "--model",
     parse: "json-result",
@@ -70,33 +84,64 @@ export const PROVIDERS: Record<string, ProviderInfo> = {
     install: "npm install -g @anthropic-ai/claude-code, then run: claude (and sign in)",
   },
   codex: {
-    label: "ChatGPT subscription (Plus/Pro) via Codex CLI",
+    label: "ChatGPT Plus/Pro (via Codex CLI)",
+    group: "subscription",
     command: "codex exec --skip-git-repo-check -",
     modelFlag: "-m",
     example: "default",
     install: "npm install -g @openai/codex, then run: codex (and sign in with ChatGPT)",
   },
   "gemini-cli": {
-    label: "Google account via Gemini CLI",
+    label: "Google account (via Gemini CLI)",
+    group: "subscription",
     command: 'gemini -p "Follow the instructions you receive on standard input."',
     modelFlag: "-m",
     example: "default",
     install: "npm install -g @google/gemini-cli, then run: gemini (and sign in with Google)",
   },
-  command: { label: "Any command-line AI tool (set the command)", example: "default", command: "" },
-  ollama: { label: "Ollama (local)", baseUrl: "http://localhost:11434", local: true, example: "gemma4:12b" },
-  lmstudio: { label: "LM Studio (local)", baseUrl: "http://localhost:1234/v1", local: true, example: "local-model" },
-  anthropic: { label: "Anthropic (Claude)", keyEnv: "ANTHROPIC_API_KEY", example: "claude-opus-5-5" },
-  openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", keyEnv: "OPENAI_API_KEY", example: "gpt-5" },
-  gemini: { label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY", example: "gemini-2.5-pro" },
-  openrouter: { label: "OpenRouter (hundreds of models, one key)", baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY", example: "anthropic/claude-opus-5-5" },
-  groq: { label: "Groq", baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY", example: "llama-3.3-70b-versatile" },
-  mistral: { label: "Mistral", baseUrl: "https://api.mistral.ai/v1", keyEnv: "MISTRAL_API_KEY", example: "mistral-large-latest" },
-  deepseek: { label: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", keyEnv: "DEEPSEEK_API_KEY", example: "deepseek-chat" },
-  xai: { label: "xAI (Grok)", baseUrl: "https://api.x.ai/v1", keyEnv: "XAI_API_KEY", example: "grok-4" },
-  together: { label: "Together AI", baseUrl: "https://api.together.xyz/v1", keyEnv: "TOGETHER_API_KEY", example: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
-  azure: { label: "Azure OpenAI (set baseUrl to https://<resource>.openai.azure.com/openai/v1)", keyEnv: "AZURE_OPENAI_API_KEY", keyHeader: "api-key", example: "your-deployment-name" },
-  "openai-compatible": { label: "Any OpenAI-compatible server (set baseUrl)", example: "model-name" },
+  "github-models": {
+    label: "GitHub account (GitHub Models)",
+    group: "subscription",
+    baseUrl: "https://models.github.ai/inference",
+    keyEnv: "GITHUB_TOKEN",
+    example: "openai/gpt-4.1",
+    help: "Free with rate limits; higher limits with Copilot. Use a GitHub token with the models:read permission.",
+  },
+
+  // On this computer.
+  ollama: { label: "Ollama", group: "local", baseUrl: "http://localhost:11434", local: true, example: "gemma4:12b" },
+  lmstudio: { label: "LM Studio", group: "local", baseUrl: "http://localhost:1234/v1", local: true, example: "local-model" },
+  jan: { label: "Jan", group: "local", baseUrl: "http://localhost:1337/v1", local: true, example: "local-model" },
+  llamacpp: { label: "llama.cpp server", group: "local", baseUrl: "http://localhost:8080/v1", local: true, example: "local-model" },
+  vllm: { label: "vLLM", group: "local", baseUrl: "http://localhost:8000/v1", local: true, example: "your-model" },
+
+  // Cloud AI with an API key.
+  anthropic: { label: "Anthropic (Claude)", group: "cloud", keyEnv: "ANTHROPIC_API_KEY", example: "claude-opus-5-5", help: "console.anthropic.com" },
+  openai: { label: "OpenAI", group: "cloud", baseUrl: "https://api.openai.com/v1", keyEnv: "OPENAI_API_KEY", example: "gpt-5", help: "platform.openai.com" },
+  gemini: { label: "Google Gemini", group: "cloud", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY", example: "gemini-2.5-pro", help: "aistudio.google.com (has a free tier)" },
+  mistral: { label: "Mistral", group: "cloud", baseUrl: "https://api.mistral.ai/v1", keyEnv: "MISTRAL_API_KEY", example: "mistral-large-latest" },
+  deepseek: { label: "DeepSeek", group: "cloud", baseUrl: "https://api.deepseek.com/v1", keyEnv: "DEEPSEEK_API_KEY", example: "deepseek-chat" },
+  xai: { label: "xAI (Grok)", group: "cloud", baseUrl: "https://api.x.ai/v1", keyEnv: "XAI_API_KEY", example: "grok-4" },
+  cohere: { label: "Cohere", group: "cloud", baseUrl: "https://api.cohere.ai/compatibility/v1", keyEnv: "COHERE_API_KEY", example: "command-a-03-2025" },
+  perplexity: { label: "Perplexity", group: "cloud", baseUrl: "https://api.perplexity.ai", keyEnv: "PERPLEXITY_API_KEY", example: "sonar-pro" },
+  qwen: { label: "Qwen (Alibaba Cloud)", group: "cloud", baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", keyEnv: "DASHSCOPE_API_KEY", example: "qwen-plus" },
+  moonshot: { label: "Moonshot (Kimi)", group: "cloud", baseUrl: "https://api.moonshot.ai/v1", keyEnv: "MOONSHOT_API_KEY", example: "kimi-k2-0711-preview" },
+  zhipu: { label: "Zhipu (GLM)", group: "cloud", baseUrl: "https://open.bigmodel.cn/api/paas/v4", keyEnv: "ZHIPU_API_KEY", example: "glm-4.5" },
+  azure: { label: "Azure OpenAI", group: "cloud", keyEnv: "AZURE_OPENAI_API_KEY", keyHeader: "api-key", example: "your-deployment-name", help: "Server URL: https://<resource>.openai.azure.com/openai/v1" },
+  bedrock: { label: "Amazon Bedrock", group: "cloud", keyEnv: "AWS_BEARER_TOKEN_BEDROCK", example: "your-model-id", help: "Server URL: https://bedrock-runtime.<region>.amazonaws.com/openai/v1 (Bedrock API key)" },
+
+  // One key, many models.
+  openrouter: { label: "OpenRouter", group: "gateway", baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY", example: "anthropic/claude-opus-5-5", help: "Hundreds of models from every major company with one key." },
+  groq: { label: "Groq (very fast)", group: "gateway", baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY", example: "llama-3.3-70b-versatile" },
+  together: { label: "Together AI", group: "gateway", baseUrl: "https://api.together.xyz/v1", keyEnv: "TOGETHER_API_KEY", example: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
+  fireworks: { label: "Fireworks AI", group: "gateway", baseUrl: "https://api.fireworks.ai/inference/v1", keyEnv: "FIREWORKS_API_KEY", example: "accounts/fireworks/models/llama-v3p3-70b-instruct" },
+  cerebras: { label: "Cerebras (very fast)", group: "gateway", baseUrl: "https://api.cerebras.ai/v1", keyEnv: "CEREBRAS_API_KEY", example: "llama-3.3-70b" },
+  huggingface: { label: "Hugging Face Inference", group: "gateway", baseUrl: "https://router.huggingface.co/v1", keyEnv: "HF_TOKEN", example: "meta-llama/Llama-3.3-70B-Instruct" },
+  nvidia: { label: "NVIDIA NIM", group: "gateway", baseUrl: "https://integrate.api.nvidia.com/v1", keyEnv: "NVIDIA_API_KEY", example: "meta/llama-3.3-70b-instruct" },
+
+  // Anything else.
+  "openai-compatible": { label: "Any OpenAI-compatible server (set the URL)", group: "custom", example: "model-name" },
+  command: { label: "Any command-line AI tool (set the command)", group: "custom", example: "default", command: "" },
 };
 
 // API keys: environment variables first, then the user's key file (~/.urt/keys.json), never the project folder.

@@ -2,6 +2,9 @@
 id: case-report
 label: Case report / case study
 description: A detailed account of a single case (clinical, engineering, organisational) and what it teaches.
+claimFocus: "The case in time order (what was observed, what was done, the outcome), then what it teaches. Leave out anything that could identify a person."
+checks:
+  anonymize: true
 sections:
   - id: introduction
     heading: Introduction

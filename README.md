@@ -18,7 +18,20 @@ Both end with the same checks and exports.
 
 - **Numbers by reference.** When writing from research, the model never types a result: it writes `{{table.row.column}}` and the tool fills in the value from your data. Differences and relative changes are computed, not guessed. Hover any number in the report to see its source.
 - **Citations by key.** The model can only cite references you provided. A claim that needs a missing source is marked `[citation needed]`. References are never invented.
-- **Genres.** Research article, conference paper, short paper, review article, systematic review, thesis chapter, case report, position paper, technical report, research proposal — each with its own structure, section lengths and writing style.
+- **Genres that really differ.** Each genre has its own sections and target lengths, writing style, what the claim list focuses on, and genre-specific checks:
+
+  | Genre | Sections | Special |
+  |---|---|---|
+  | Research article | Introduction · Methods · Results · Discussion · Conclusion | results tied to data |
+  | Conference paper | + Related Work · Method · Experimental Setup | expects a contributions statement |
+  | Short paper | Introduction · Methods · Results · Discussion | one finding, no padding |
+  | Review article | Introduction · Scope · Current Evidence · Open Problems · Future Directions | flags uncited claims about the literature |
+  | Systematic review | PRISMA-style Methods and Results | flags uncited claims and personal opinion |
+  | Thesis chapter | + Background · Chapter Summary, longer sections | expects signposting to the rest of the thesis |
+  | Case report | Introduction · Case Presentation · Discussion · Conclusion | flags details that could identify a person |
+  | Position paper | Introduction · The Argument · Objections and Responses · Recommendations | flags over-hedging |
+  | Technical report | Summary first · Approach · Findings · Recommendations | bottom line first |
+  | Research proposal | Background · Aims · Approach · Expected Outcomes and Risks | flags planned work written in the past tense |
 - **Fields.** General, CS & engineering, life sciences, social sciences, physical sciences, humanities.
 - **Checks reviewers would make**: numbers typed by hand, missing citations, vague comparisons ("significantly improves" with no number), stacked hedges, priority claims ("the first…"), sentences repeated across sections, generic openers, filler words.
 - **Exports** to Word (.docx), LaTeX (.tex + refs.bib), Markdown and an HTML report. An AI-use statement is included by default and can be switched off per paper.
@@ -44,13 +57,15 @@ pnpm urt write examples/hybrid-retrieval      # a full project folder (see below
 
 ## Models: connect anything
 
-| Kind | Providers |
+31 providers, in five groups (`urt providers` lists them with their status):
+
+| Group | Providers |
 |---|---|
-| On your computer | Ollama, LM Studio |
-| API keys | Anthropic (Claude), OpenAI, Google Gemini, Mistral, DeepSeek, xAI (Grok), Groq, Together AI, Azure OpenAI |
-| One key, hundreds of models | OpenRouter |
-| Your subscription | Claude Pro/Max (via Claude Code), ChatGPT Plus/Pro (via Codex CLI), Google account (via Gemini CLI), or any other command-line AI tool |
-| Anything else | Any OpenAI-compatible server (vLLM, llama.cpp server, your company's gateway) |
+| Use a subscription you already have | Claude Pro/Max (via Claude Code), ChatGPT Plus/Pro (via Codex CLI), Google account (via Gemini CLI), GitHub account (GitHub Models) |
+| Run on this computer (free, private) | Ollama, LM Studio, Jan, llama.cpp server, vLLM |
+| Cloud AI with an API key | Anthropic (Claude), OpenAI, Google Gemini, Mistral, DeepSeek, xAI (Grok), Cohere, Perplexity, Qwen, Moonshot (Kimi), Zhipu (GLM), Azure OpenAI, Amazon Bedrock |
+| One key, many models | OpenRouter, Groq, Together AI, Fireworks, Cerebras, Hugging Face, NVIDIA NIM |
+| Anything else | Any OpenAI-compatible server, or any command-line AI tool |
 
 Add keys in the web page (**Models**) or with `urt keys set <provider>`. They are stored only on your computer (`~/.urt/keys.json`) or read from environment variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, …), and sent only to their own provider.
 

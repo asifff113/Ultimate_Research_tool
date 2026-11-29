@@ -2,6 +2,7 @@
 id: research-article
 label: Research article (journal, IMRaD)
 description: The standard empirical journal article. Introduction, Methods, Results, Discussion.
+claimFocus: "Results tied to the data, the methods that produced them, and only the interpretations the authors actually state."
 sections:
   - id: introduction
     heading: Introduction

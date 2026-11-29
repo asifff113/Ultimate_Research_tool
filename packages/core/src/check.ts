@@ -33,6 +33,14 @@ export const RULES: Record<string, { title: string; severity: Severity }> = {
   URT109: { title: "Repeated sentence", severity: "warning" },
   URT005: { title: "Internal claim id in the text", severity: "error" },
   URT006: { title: "Unit not supported by your data", severity: "warning" },
+  // Genre-specific checks (switched on in each genre file).
+  URT201: { title: "Uncited claim about the literature", severity: "warning" },
+  URT202: { title: "Too hedged for this genre", severity: "warning" },
+  URT203: { title: "Planned work in the past tense", severity: "warning" },
+  URT204: { title: "Possible identifying detail", severity: "warning" },
+  URT205: { title: "No contributions statement", severity: "info" },
+  URT206: { title: "Personal opinion", severity: "warning" },
+  URT207: { title: "Chapter not signposted", severity: "info" },
 };
 
 /** A "%" written after a value whose table column is not a percentage (e.g. a score of 25.9 written as "25.9%"). */
@@ -114,6 +122,7 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
     });
   }
   flags.push(...repeatedSentences(parts));
+  flags.push(...genreFlags(p, parts));
   return flags;
 }
 
@@ -148,4 +157,68 @@ export function summarize(flags: Flag[]) {
     warnings: flags.filter((f) => f.severity === "warning").length,
     info: flags.filter((f) => f.severity === "info").length,
   };
+}
+
+// ---------- checks that depend on the genre ----------
+
+const ANY_CITATION = /\[@[^\]]+\]|\[\d+(?:\s*[-–,]\s*\d+)*\]|\([A-Z][^()]{0,80}?(?:19|20)\d{2}[a-z]?\)|\\cite\w*\{|\[citation needed\]/;
+const HEDGE = /\b(?:may|might|could|possibly|perhaps|suggests?|appears?|seems?|likely|potentially|arguably)\b/gi;
+const PAST_PLANNED = /\bwe (?:collected|recruited|measured|analy[sz]ed|conducted|surveyed|tested|observed|interviewed|sampled|ran|trained|evaluated)\b|\b(?:was|were) (?:collected|recruited|measured|analy[sz]ed|conducted|surveyed|tested|observed|interviewed|sampled|evaluated)\b/i;
+const NOT_PLANNED = /\b(?:preliminary|pilot|previous(?:ly)?|earlier|prior|already)\b/i;
+const MONTH = "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
+const IDENTIFIERS = [
+  new RegExp(String.raw`\b(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.? [A-Z][a-z]+`, "g"),
+  new RegExp(String.raw`\b\d{1,2}(?:st|nd|rd|th)? ${MONTH},? \d{4}\b|\b${MONTH} \d{1,2}(?:st|nd|rd|th)?,? \d{4}\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b`, "g"),
+  /\b(?:[A-Z][a-z]+ ){1,3}(?:Hospital|Clinic|Medical Cent(?:er|re)|Health Cent(?:er|re))\b/g,
+  /\b[\w.+-]+@[\w-]+\.[\w.]+\b|\+?\d[\d -]{8,}\d/g,
+];
+const OPINION = /\b(?:we|I) (?:believe|think|feel)\b|\bin (?:our|my) (?:view|opinion)\b/i;
+
+function genreFlags(p: Project, parts: { id: string; heading: string; text: string }[]): Flag[] {
+  const c = p.genre.checks;
+  const flags: Flag[] = [];
+  const add = (rule: string, section: string, paragraph: number, excerpt: string, message: string, fix?: string) =>
+    flags.push({ rule, severity: RULES[rule]!.severity, section, paragraph, excerpt: clip(excerpt), message, fix });
+  const specFor = (part: { id: string; heading: string }) =>
+    p.genre.sections.find((s) => s.id === part.id || s.heading.toLowerCase() === part.heading.toLowerCase());
+  const body = parts.filter((x) => x.id !== "abstract");
+
+  for (const part of body) {
+    const spec = specFor(part);
+    const paras = part.text.split(/\n\s*\n/);
+    if (c.citeLiterature && spec?.takes.includes("background") && part.id !== "conclusion") {
+      paras.forEach((para, i) => {
+        if (sentences(para).length >= 2 && !ANY_CITATION.test(para))
+          add("URT201", part.heading, i + 1, para, "This paragraph says what research shows but cites nothing.", "Cite the studies behind it, or mark it [citation needed].");
+      });
+    }
+    if (c.firmStance && !/objection|counter|limitation/i.test(part.heading)) {
+      const words = part.text.split(/\s+/).length;
+      const hedges = [...part.text.matchAll(HEDGE)].length;
+      if (hedges >= 6 && (hedges / words) * 100 > 3)
+        add("URT202", part.heading, 1, part.text.slice(0, 140), `${hedges} hedges in ${words} words: a position paper needs a clear stance.`, "Keep hedges for genuinely uncertain points; state the position plainly.");
+    }
+    if (c.futureTenseIn?.length && spec && c.futureTenseIn.includes(spec.id)) {
+      paras.forEach((para, i) => {
+        for (const s of sentences(para))
+          if (PAST_PLANNED.test(s) && !NOT_PLANNED.test(s)) add("URT203", part.heading, i + 1, s, "Planned work is written in the past tense, as if already done.", 'Use the future tense ("we will recruit"), or say it is preliminary work.');
+      });
+    }
+    if (c.anonymize) {
+      paras.forEach((para, i) => {
+        for (const re of IDENTIFIERS) for (const m of para.matchAll(re)) add("URT204", part.heading, i + 1, m[0], "This may identify a person (a name, exact date, place, or contact detail).", "Remove it or replace it with a general description (e.g. 'a woman in her 50s', 'in spring').");
+      });
+    }
+    if (c.noOpinion) {
+      paras.forEach((para, i) => {
+        for (const s of sentences(para)) if (OPINION.test(s)) add("URT206", part.heading, i + 1, s, "Personal opinion in a systematic review.", "State what the evidence shows and how certain it is.");
+      });
+    }
+  }
+  const intro = body.find((x) => specFor(x)?.id === "introduction") ?? body[0];
+  if (c.contributionsStatement && intro && !/\bcontribut/i.test(intro.text))
+    add("URT205", intro.heading, 1, intro.text.split(/\n\s*\n/).at(-1) ?? "", "The introduction does not state the paper's contributions explicitly.", 'End the introduction with "Our contributions are: …".');
+  if (c.chapterSignposts && intro && !/\b(?:this chapter|previous chapter|next chapter|chapter \d+)\b/i.test(intro.text.split(/\n\s*\n/)[0] ?? ""))
+    add("URT207", intro.heading, 1, intro.text.slice(0, 140), "The opening does not say how this chapter fits the thesis.", 'Open with what this chapter does and how it follows from the previous one ("This chapter …").');
+  return flags;
 }

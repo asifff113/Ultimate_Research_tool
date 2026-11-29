@@ -2,6 +2,10 @@
 id: systematic-review
 label: Systematic review / meta-analysis
 description: A reproducible review with a stated search strategy and inclusion criteria (PRISMA style).
+claimFocus: "The review question, the search and selection methods, the number of studies at each stage, and the pooled findings with how certain they are."
+checks:
+  citeLiterature: true
+  noOpinion: true
 sections:
   - id: introduction
     heading: Introduction

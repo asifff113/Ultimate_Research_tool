@@ -13,7 +13,7 @@ import {
   Ledger, Outline, Draft, validateLedger, checkDraft, paperHtml, summarize, RULES, PAPER_CSS,
   dataCatalog, disclosureStatement, cellText, loadSkills, PROVIDERS, resolveKey, saveKey,
   ModelConfig, createModel, runBench, saveLocalBench, readLocalBench, leaderboard, missingSections, parsePaper,
-  cliInstalled, type BenchResult, type Revision,
+  cliInstalled, PROVIDER_GROUPS, genreSpecialties, type BenchResult, type Revision,
 } from "@urt/core";
 import { runStep, quickWrite, quickRevise, newProjectDir, type Step } from "./run.ts";
 
@@ -103,8 +103,9 @@ export function serve(target: string, port: number) {
       workspace,
       current,
       projects: listProjects(),
-      genres: sk.genres.map((g) => ({ id: g.id, label: g.label, description: g.description, sections: g.sections.map((s) => s.heading) })),
+      genres: sk.genres.map((g) => ({ id: g.id, label: g.label, description: g.description, sections: g.sections.map((s) => s.heading), focus: g.claimFocus, special: genreSpecialties(g), style: g.style })),
       fields: sk.fields.map((f) => ({ id: f.id, label: f.label })),
+      providerGroups: PROVIDER_GROUPS,
       providers: Object.entries(PROVIDERS).map(([id, p]) => ({
         id,
         label: p.label,
@@ -116,6 +117,8 @@ export function serve(target: string, port: number) {
         needsUrl: !p.baseUrl && p.command === undefined,
         defaultUrl: p.baseUrl ?? "",
         subscription: p.command !== undefined,
+        group: p.group,
+        help: p.help,
         needsCommand: p.command === "",
         installed: p.command ? cliInstalled(p.command) : undefined,
         install: p.install,

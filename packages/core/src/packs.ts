@@ -24,12 +24,51 @@ const SectionSchema = z.object({
 });
 export type SectionSpec = z.infer<typeof SectionSchema>;
 
+/** Checks that only make sense for some genres. */
+const GenreChecks = z
+  .object({
+    /** Every paragraph that states what the literature shows must cite something (reviews). */
+    citeLiterature: z.boolean(),
+    /** Heavy hedging undermines the genre (position papers). */
+    firmStance: z.boolean(),
+    /** Sections where planned work must be in the future tense (proposals). */
+    futureTenseIn: z.array(z.string()),
+    /** Flag details that could identify a person (case reports). */
+    anonymize: z.boolean(),
+    /** The introduction should state the contributions explicitly (conference papers). */
+    contributionsStatement: z.boolean(),
+    /** No personal opinion (systematic reviews). */
+    noOpinion: z.boolean(),
+    /** The opening should say how the chapter fits the thesis (thesis chapters). */
+    chapterSignposts: z.boolean(),
+  })
+  .partial()
+  .default({});
+export type GenreChecks = z.infer<typeof GenreChecks>;
+
 const GenreSchema = z.object({
   id: z.string(),
   label: z.string(),
   description: z.string().default(""),
+  /** What the claim list should concentrate on in this genre. */
+  claimFocus: z.string().default(""),
+  checks: GenreChecks,
   sections: z.array(SectionSchema).min(1),
 });
+
+/** Plain-language list of what makes a genre different, for the web page and `urt genres`. */
+export function genreSpecialties(g: Genre): string[] {
+  const out: string[] = [];
+  const c = g.checks;
+  if (c.citeLiterature) out.push("flags uncited claims about the literature");
+  if (c.firmStance) out.push("flags over-hedging: takes a clear position");
+  if (c.futureTenseIn?.length) out.push("flags planned work written in the past tense");
+  if (c.anonymize) out.push("flags details that could identify a person");
+  if (c.contributionsStatement) out.push("expects an explicit contributions statement");
+  if (c.noOpinion) out.push("flags personal opinion");
+  if (c.chapterSignposts) out.push("expects signposting to the rest of the thesis");
+  return out;
+}
 export type Genre = z.infer<typeof GenreSchema> & { style: string[]; source: string };
 /** Older name for a genre. */
 export type PaperType = Genre;

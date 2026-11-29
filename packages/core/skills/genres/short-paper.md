@@ -2,6 +2,7 @@
 id: short-paper
 label: Short paper / letter / brief communication
 description: A compact report of one clear finding.
+claimFocus: "One main finding and only the claims needed to support it."
 sections:
   - id: introduction
     heading: Introduction

@@ -2,6 +2,9 @@
 id: research-proposal
 label: Research proposal / grant proposal
 description: Proposes planned research — the gap, the aims, the approach, and why it will succeed.
+claimFocus: "The gap, the specific aims, the planned method for each aim, any preliminary results, and the expected outcomes and risks."
+checks:
+  futureTenseIn: [methods, outcomes]
 sections:
   - id: introduction
     heading: Background and Significance

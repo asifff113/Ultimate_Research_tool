@@ -163,7 +163,11 @@ function renderChrome() {
 
 // ---------- home: the paste box ----------
 function providerOptions(selected) {
-  return H.providers.map((p) => `<option value="${p.id}" ${p.id === selected ? "selected" : ""}>${esc(p.label)}${p.hasKey ? "" : " — no key yet"}</option>`).join("");
+  return Object.entries(H.providerGroups).map(([g, label]) => {
+    const items = H.providers.filter((p) => p.group === g);
+    if (!items.length) return "";
+    return `<optgroup label="${esc(label)}">${items.map((p) => `<option value="${p.id}" ${p.id === selected ? "selected" : ""}>${esc(p.label)}${p.subscription || p.local || p.hasKey || !p.keyEnv ? "" : " — no key yet"}</option>`).join("")}</optgroup>`;
+  }).join("");
 }
 function modelPicker(prefix, model) {
   const prov = model?.provider ?? "ollama";
@@ -179,7 +183,8 @@ function keyHint(info) {
   if (info.local) return "Runs on this computer. Nothing leaves your machine.";
   if (info.needsCommand) return "Enter the command below. It receives the prompt on standard input and prints the reply.";
   if (info.subscription) return info.installed ? "Uses your subscription through the official command-line tool on this computer (installed). Model name \"default\" uses the tool's own default." : `Not installed on this computer. ${esc(info.install ?? "")}`;
-  return info.hasKey ? "Key saved. Your text is sent to this provider when writing." : `No key yet — add one in <a href="#" onclick="go('models');return false">Models</a>.`;
+  const help = info.help ? ` ${esc(info.help)}` : "";
+  return info.hasKey ? `Key saved. Your text is sent to this provider when writing.${help}` : `No key yet — add one in <a href="#" onclick="go('models');return false">Models</a>.${help}`;
 }
 function onProvider(prefix) {
   const info = H.providers.find((p) => p.id === $(`#${prefix}-prov`).value);
@@ -199,7 +204,13 @@ function pickedModel(prefix) {
 }
 function genreOptions(sel) { return H.genres.map((g) => `<option value="${g.id}" ${g.id === sel ? "selected" : ""}>${esc(g.label)}</option>`).join(""); }
 function fieldOptions(sel) { return H.fields.map((f) => `<option value="${f.id}" ${f.id === sel ? "selected" : ""}>${esc(f.label)}</option>`).join(""); }
-function genreHint(id) { const g = H.genres.find((x) => x.id === id); return g ? `${esc(g.description)}<br><span class="muted">Sections: ${g.sections.map(esc).join(" · ")}</span>` : ""; }
+function genreHint(id) {
+  const g = H.genres.find((x) => x.id === id);
+  if (!g) return "";
+  return `${esc(g.description)}<br><span class="muted">Sections: ${g.sections.map(esc).join(" · ")}</span>` +
+    (g.style?.length ? `<br><span class="muted">Style: ${esc(g.style[0])}</span>` : "") +
+    (g.special?.length ? `<br><span class="muted">Special checks: ${g.special.map(esc).join("; ")}</span>` : "");
+}
 
 const views = {};
 views.home = () => {

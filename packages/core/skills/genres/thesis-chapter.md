@@ -2,6 +2,9 @@
 id: thesis-chapter
 label: Thesis / dissertation chapter
 description: A full empirical chapter of a thesis, with more background and explanation than a paper.
+claimFocus: "How this chapter connects to the rest of the thesis, every methodological choice with its reason, and all results including negative ones."
+checks:
+  chapterSignposts: true
 sections:
   - id: introduction
     heading: Introduction

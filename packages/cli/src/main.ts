@@ -6,8 +6,8 @@ import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import {
-  initProject, loadProject, createModel, structured, summarize, RULES, type Flag, refCount, loadSkills,
-  PROVIDERS, resolveKey, saveKey, ModelConfig, runBench, saveLocalBench, readLocalBench, leaderboard, type BenchResult,
+  initProject, loadProject, createModel, structured, summarize, RULES, type Flag, refCount, loadSkills, genreSpecialties,
+  PROVIDERS, PROVIDER_GROUPS, cliInstalled, resolveKey, saveKey, ModelConfig, runBench, saveLocalBench, readLocalBench, leaderboard, type BenchResult,
 } from "@urt/core";
 import { runStep, type Step, quickWrite, quickRevise, newProjectDir } from "./run.ts";
 import { serve } from "./serve.ts";
@@ -88,15 +88,22 @@ async function main() {
   if (cmd === "fields" || cmd === "genres") {
     const sk = loadSkills();
     console.log(bold("Genres (genre:)"));
-    for (const t of sk.genres) console.log(`  ${t.id.padEnd(20)} ${t.label}\n  ${" ".repeat(20)} ${dim(t.sections.map((s) => s.heading).join(" · "))}`);
+    for (const t of sk.genres) {
+      const sp = genreSpecialties(t);
+      const pad = " ".repeat(22);
+      console.log(`  ${t.id.padEnd(20)} ${t.label}\n${pad}${dim(t.sections.map((s) => s.heading).join(" · "))}${sp.length ? `\n${pad}${dim(`checks: ${sp.join("; ")}`)}` : ""}`);
+    }
     console.log(bold("\nFields (field:)"));
     for (const f of sk.fields) console.log(`  ${f.id.padEnd(20)} ${f.label}`);
     return;
   }
   if (cmd === "providers") {
-    for (const [id, pv] of Object.entries(PROVIDERS)) {
-      const key = pv.keyEnv ? (resolveKey(pv.keyEnv) ? green("key set") : dim(`no key (${pv.keyEnv})`)) : green("no key needed");
-      console.log(`  ${id.padEnd(18)} ${pv.label.padEnd(48)} ${key}`);
+    for (const [group, title] of Object.entries(PROVIDER_GROUPS)) {
+      console.log(bold(`\n${title}`));
+      for (const [id, pv] of Object.entries(PROVIDERS).filter(([, p]) => p.group === group)) {
+        const status = pv.command !== undefined ? (pv.command === "" ? dim("set model.command") : cliInstalled(pv.command) ? green("installed") : dim("not installed")) : pv.keyEnv ? (resolveKey(pv.keyEnv) ? green("key set") : dim(`no key (${pv.keyEnv})`)) : green("no key needed");
+        console.log(`  ${id.padEnd(18)} ${pv.label.padEnd(40)} ${status}`);
+      }
     }
     console.log(dim("\nSubscriptions: claude-code (Claude Pro/Max), codex (ChatGPT Plus/Pro) and gemini-cli (Google account) run the vendor's official CLI, signed in with your account."));
     console.log(dim("API keys: urt keys set <provider>. OpenRouter reaches hundreds of models with one key."));

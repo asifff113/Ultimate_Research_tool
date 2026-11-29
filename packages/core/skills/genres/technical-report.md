@@ -2,6 +2,7 @@
 id: technical-report
 label: Technical report
 description: A detailed, practical account of a system, study, or evaluation for readers who need to use or reproduce it.
+claimFocus: "What was built or tested, how, what was found, and the recommended actions."
 sections:
   - id: summary
     heading: Summary

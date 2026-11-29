@@ -2,6 +2,9 @@
 id: review-article
 label: Review article (narrative / literature review)
 description: Synthesises existing research on a topic, organised by theme, and identifies gaps.
+claimFocus: "Most claims summarise what the literature shows: make them background claims carrying the citation keys that support them, grouped by theme. Record where studies disagree."
+checks:
+  citeLiterature: true
 sections:
   - id: introduction
     heading: Introduction

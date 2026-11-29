@@ -2,6 +2,9 @@
 id: conference-paper
 label: Conference paper (CS / engineering)
 description: A page-limited conference paper with an explicit contributions list and an experimental section.
+claimFocus: "A clear list of contributions, the method's design choices and their reasons, and each comparison against a named baseline."
+checks:
+  contributionsStatement: true
 sections:
   - id: introduction
     heading: Introduction

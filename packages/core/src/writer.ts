@@ -157,7 +157,8 @@ List every claim the paper should make, in a sensible order:
 Use ids C1, C2, ... Write each claim as one plain sentence without numbers (the numbers live in "cells").
 strength: "direct" for measured results, "supported" for well-supported statements, "tentative" for interpretations or speculation.
 Keep every claim exactly as strong as the notes put it. Never add words such as "first", "novel", "significant", "state-of-the-art", or "comprehensive" unless the notes use them.
-Only use cell references and citation keys from the lists above.`,
+${p.genre.claimFocus ? `In this genre: ${p.genre.claimFocus}
+` : ""}Only use cell references and citation keys from the lists above.`,
   });
   // Normalise ids and drop references that do not exist, rather than trusting the model.
   const claims = raw.claims.map((c, i) => ({
