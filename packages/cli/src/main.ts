@@ -12,6 +12,7 @@ import {
   renderRefs, claimSpecificity, readState, paths, Ledger, type Project,
   checkReferences, applyRefChanges, type RefReport,
   reviewPaper, reviewMarkdown, saveReview,
+  isProjectFolder, createSession, openSession, updatePoint, mergeUp, draftResponses, savePlan, sessionFile, letterFolder, writeLetter, progress, targetStatus, type Session,
 } from "@urt/core";
 import { runStep, type Step, quickWrite, quickRevise, newProjectDir, pickLocalModel, openPaperArg, toolModel, whereItRuns } from "./run.ts";
 import { serve } from "./serve.ts";
@@ -45,6 +46,11 @@ Step by step:
                     --rules    list every rule and what it looks for
   review <paper>    Likely reviewer objections, each tied to the sentences that invite it (a paper folder or file)
                     --no-model  built-in checks only   --provider --model   --out <file.md>
+  respond <paper> <reviews-file>
+                    Split reviews into numbered points tied to the paper, then track and answer them
+                    <paper>: a paper folder, or a paper file (its response is kept in papers/responses/)
+  respond <folder>  Show the points   --done <ids>  --undo <ids>   --draft [--only <id>] (uses a model)
+                    --letter   write response-letter.md and .docx
   refs [dir]        Check refs.bib: duplicates, incomplete entries, and at api.crossref.org (titles and DOIs
                     are sent there) missing DOIs and fields and retractions. Proposed changes are shown first.
                     --offline  local checks only   --apply  make the changes after asking   --yes  without asking
@@ -81,6 +87,11 @@ async function main() {
       apply: { type: "boolean" },
       yes: { type: "boolean" },
       "no-model": { type: "boolean" },
+      done: { type: "string" },
+      undo: { type: "string" },
+      draft: { type: "boolean" },
+      only: { type: "string" },
+      letter: { type: "boolean" },
       rules: { type: "boolean" },
       section: { type: "string" },
       format: { type: "string" },
@@ -178,6 +189,7 @@ async function main() {
   }
   if (cmd === "refs") return refsCommand(dir, values);
   if (cmd === "review") return reviewCommand(dirArg, values);
+  if (cmd === "respond") return respondCommand(positionals.slice(1), values);
   if (cmd === "serve") return serve(dir, Number(values.port ?? 4477));
   if (cmd === "models") return probe(dir);
 
@@ -263,6 +275,50 @@ function printRefReport(r: RefReport) {
     const what = c.kind === "remove-duplicate" ? `remove (cite ${c.to} instead)` : c.kind === "add" ? `${green("+")} ${c.field} = {${c.to}}` : `${c.field}: {${c.from}} → {${c.to}}`;
     console.log(`  ${bold(c.key)}  ${what}  ${dim(`from ${c.source}`)}`);
   }
+}
+
+async function respondCommand(args: string[], values: { provider?: string; model?: string; done?: string; undo?: string; draft?: boolean; only?: string; letter?: boolean; fresh?: boolean }) {
+  const [target, reviewsFile] = args;
+  if (!target) throw new Error("Usage: urt respond <paper> <reviews-file>   or   urt respond <folder> [--done R1.1] [--draft] [--letter]");
+  let session: Session;
+  if (reviewsFile) {
+    const path = resolve(target);
+    const reviews = readFileSync(resolve(reviewsFile), "utf8");
+    if (statSync(path).isDirectory()) session = createSession(path, reviews, { fresh: values.fresh });
+    else {
+      const folder = newProjectDir(resolve("papers", "responses"), basename(path).replace(/\.\w+$/, ""));
+      session = createSession(folder, reviews, { pasted: await readDocument(path), fresh: values.fresh });
+    }
+  } else session = openSession(resolve(target));
+  const folder = session.folder;
+  const ids = (list: string | undefined) => (list ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  for (const id of ids(values.done)) updatePoint(folder, id, { done: true });
+  for (const id of ids(values.undo)) updatePoint(folder, id, { done: false });
+  session = openSession(folder);
+  if (values.draft) {
+    if (!session.paper) throw new Error("The paper of this response cannot be opened any more.");
+    const model = await toolModel(values, isProjectFolder(folder) ? folder : undefined, "response");
+    console.log(`${cyan("›")} ${whereItRuns(model)}`);
+    const r = await draftResponses(session.paper, session.plan, model, { only: values.only, say: (s) => console.log(`${cyan("›")} ${s}`) });
+    savePlan(sessionFile(folder), session.plan);
+    console.log(green(`Drafted ${r.drafted} answer(s). Read each one: you decide what is true and what you will change.`));
+    for (const x of r.rejected) console.log(yellow(`  not drafted — ${x}`));
+  }
+  const { plan, paper } = session;
+  const p = progress(plan);
+  console.log(`\n${bold("Response to reviewers")}: ${plan.title} — ${p.done}/${p.total} done (${p.changes} changes, ${p.rebuttals} rebuttals, ${p.undecided} undecided)`);
+  for (const point of plan.points) {
+    console.log(`\n${point.done ? green("✓") : yellow("○")} ${bold(point.id)} ${dim(`${point.reviewer} · ${point.kind} · ${point.action}`)}\n   ${point.comment}`);
+    const status = targetStatus(paper, point);
+    for (const [i, t] of point.targets.entries()) console.log(dim(`   ↳ ${t.section} ¶${t.paragraph}: "${t.text.slice(0, 110)}"${status[i] === "changed" ? " (changed since)" : ""}`));
+    if (point.change) console.log(`   ${cyan("change:")} ${point.change}`);
+    if (point.response) console.log(`   ${green("answer:")} ${point.response}`);
+  }
+  if (values.letter) {
+    const files = await writeLetter(letterFolder(folder), plan);
+    console.log(`\n${green("Letter:")} ${files.join(", ")}${p.done < p.total ? yellow(" (marked as a draft: not every point is done)") : ""}`);
+  }
+  console.log(dim(`\nSaved in ${folder}. Edit answers in the web page (urt serve) or in ${sessionFile(folder)}`));
 }
 
 async function reviewCommand(target: string | undefined, values: { provider?: string; model?: string; "no-model"?: boolean; out?: string }) {

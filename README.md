@@ -14,7 +14,8 @@ The app is a set of tools that share the same models and the same learning. The 
 |---|---|
 | **Writing**: your research in, a finished paper out | ready |
 | **Reviewer simulation**: the objections reviewers are likely to raise, before they do | ready |
-| Literature search · Paper reader · Response to reviewers | planned |
+| **Response to reviewers**: every comment numbered, answered, tracked and turned into the letter | ready |
+| Literature search · Paper reader | planned |
 
 Shared by every tool:
 - **Models**: any AI you connect.
@@ -30,6 +31,21 @@ Open a paper from your workspace or paste one (web page, or `urt review <paper f
 - **With a model** (any provider; `--no-model` switches it off) the rest is added. The model must point at sentences by their id; objections that point nowhere or bring in numbers the paper does not contain are dropped.
 
 The review is saved with the paper (`out/review.md`). A model that only reviews is not listed in the paper's AI-use statement.
+
+## Response to reviewers
+
+Paste the reviews as you received them, for a paper in your workspace or a pasted one (web page, or `urt respond <paper> reviews.txt`).
+
+- Reviews are split into numbered points per reviewer (R1.1, R1.2, …, editor comments too) without a model, and each point is tied to the sentences it is about. You can edit a point or join two that were split apart.
+- For each point you choose: change the paper, rebut, or answer; write the change and the reply, and mark it done. When a tied sentence of the paper changes, the point says so.
+- A model can draft the unanswered replies. Drafts that bring in numbers found in neither the paper nor the comment are rejected, and a reply never claims a change was made: that is yours to mark.
+- The letter (`.docx` and `.md`) quotes every comment and answers it. Until every point is done it is headed as a draft, and unfinished changes show as pending.
+
+```bash
+pnpm urt respond papers/my-paper reviews.txt          # split and match
+pnpm urt respond papers/my-paper --draft              # draft open replies with the paper's model
+pnpm urt respond papers/my-paper --done R1.1,R2.3 --letter
+```
 
 ## Keeps improving
 
@@ -178,6 +194,7 @@ Genres, fields and publisher AI policies are Markdown files with a short YAML he
 | `urt ledger` / `outline` / `draft [--section id]` | Run one step; edit `.urt/ledger.json` in between |
 | `urt check [--attach] [--rules]` / `urt export --format docx,tex` | Check again (and add the values the coach found, or list the rules) / export again |
 | `urt review <paper> [--no-model]` | Likely reviewer objections, tied to sentences |
+| `urt respond <paper> [reviews-file]` | Point-by-point response: split, track, draft, write the letter |
 | `urt refs <dir> [--offline] [--apply]` | Check references, look up DOIs and retractions at Crossref, apply changes after confirming |
 | `urt venues` | Publisher AI-use policies, with source and date checked |
 | `urt genres` · `urt providers` · `urt keys set <provider>` | Genres and fields · providers and key status · save a key |

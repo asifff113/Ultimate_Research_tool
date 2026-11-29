@@ -2,8 +2,10 @@
 // pasted text, runs as the page's one job when it needs a model or the network, and keeps its result here.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { appendLog, createModel, loadProject, ModelConfig, paperFromProject, paperFromText, reviewPaper, saveReview, readReview, reviewMarkdown, type Paper, type Review } from "@urt/core";
-import { whereItRuns } from "./run.ts";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { appendLog, createModel, loadProject, ModelConfig, paperFromProject, paperFromText, reviewPaper, saveReview, readReview, reviewMarkdown, createSession, openSession, updatePoint, mergeUp, draftResponses, savePlan, sessionFile, letterMarkdown, letterDocx, progress, targetStatus, type Paper, type Review } from "@urt/core";
+import { whereItRuns, newProjectDir } from "./run.ts";
 
 export interface ToolServer {
   workspace: string;
@@ -43,12 +45,35 @@ export function toolRoutes(s: ToolServer) {
     return createModel(cfg, dir ? (info) => appendLog(dir, { action, ...info, kind: "review" }) : undefined);
   };
 
-  const state: { review?: { review: Review; dir?: string } } = {};
+  const state: { review?: { review: Review; dir?: string }; response?: string } = {};
+
+  const responsesDir = join(s.workspace, "responses");
+  /** Every response to reviewers: saved with a paper, or in its own folder. */
+  const sessions = () =>
+    [...s.projects().map((p) => p.dir), ...(existsSync(responsesDir) ? readdirSync(responsesDir).map((n) => join(responsesDir, n)) : [])]
+      .filter((folder) => existsSync(sessionFile(folder)))
+      .flatMap((folder) => {
+        try {
+          const { plan } = openSession(folder);
+          return [{ folder, title: plan.title, updated: plan.updatedAt, ...progress(plan) }];
+        } catch {
+          return [];
+        }
+      })
+      .sort((a, b) => b.updated.localeCompare(a.updated));
+  const sessionView = (folder: string) => {
+    const { plan, paper } = openSession(folder);
+    return { folder, title: plan.title, progress: progress(plan), points: plan.points.map((p) => ({ ...p, status: targetStatus(paper, p) })), paperAvailable: !!paper };
+  };
+  const openFolder = () => {
+    if (!state.response || !sessions().some((x) => x.folder === state.response)) throw new Error("Open a response first.");
+    return state.response;
+  };
 
   /** Returns true when the request was for a tool. */
   return async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const [, api, tool, ...rest] = url.pathname.split("/");
-    if (api !== "api" || !["reviewer"].includes(tool ?? "")) return false;
+    if (api !== "api" || !["reviewer", "rebuttal"].includes(tool ?? "")) return false;
     const route = `${req.method} ${rest.join("/")}`;
     const json = async <T>() => JSON.parse((await s.readBody(req)) || "{}") as T;
     const busy = () => {
@@ -87,6 +112,75 @@ export function toolRoutes(s: ToolServer) {
       }
       if (route === "GET review.md" && state.review) {
         download("review.md", "text/markdown; charset=utf-8", reviewMarkdown(state.review.review));
+        return true;
+      }
+    }
+
+    // ---------- response to reviewers ----------
+    if (tool === "rebuttal") {
+      const current = () => ({ sessions: sessions(), open: state.response && sessions().some((x) => x.folder === state.response) ? sessionView(state.response) : null });
+      if (route === "GET state") {
+        s.send(res, 200, current());
+        return true;
+      }
+      if (route === "POST open") {
+        const { folder } = await json<{ folder: string | null }>();
+        if (folder && !sessions().some((x) => x.folder === folder)) throw new Error("Unknown response.");
+        state.response = folder ?? undefined;
+        s.send(res, 200, current());
+        return true;
+      }
+      if (route === "POST create") {
+        if (busy()) return true;
+        const b = await json<PaperChoice & { reviews: string; fresh?: boolean }>();
+        if (!b.reviews?.trim()) throw new Error("Paste the reviews first.");
+        if (known(b.dir)) {
+          createSession(b.dir!, b.reviews, { fresh: b.fresh });
+          state.response = b.dir;
+        } else {
+          openPaper(b); // a clear error before a folder is made
+          const folder = newProjectDir(responsesDir, b.title || openPaper(b).title);
+          createSession(folder, b.reviews, { pasted: b.text, title: b.title });
+          state.response = folder;
+        }
+        s.send(res, 200, current());
+        return true;
+      }
+      if (route === "PUT point") {
+        if (busy()) return true;
+        const { id, ...patch } = await json<{ id: string } & Record<string, unknown>>();
+        updatePoint(openFolder(), id, patch);
+        s.send(res, 200, current());
+        return true;
+      }
+      if (route === "POST merge") {
+        if (busy()) return true;
+        const { id } = await json<{ id: string }>();
+        mergeUp(openFolder(), id);
+        s.send(res, 200, current());
+        return true;
+      }
+      if (route === "POST draft") {
+        if (busy()) return true;
+        const b = await json<{ id?: string; model: ModelChoice }>();
+        const folder = openFolder();
+        const session = openSession(folder);
+        if (!session.paper) throw new Error("The paper of this response cannot be opened any more.");
+        const model = modelFrom(b.model, s.projects().some((p) => p.dir === folder) ? folder : undefined, "response");
+        s.startJob("response", async (say) => {
+          say(whereItRuns(model));
+          const r = await draftResponses(session.paper!, session.plan, model, { only: b.id, say });
+          savePlan(sessionFile(folder), session.plan);
+          if (r.rejected.length) say(`Not drafted: ${r.rejected.join("; ")}`);
+          if (!r.drafted && r.rejected.length) throw new Error(`No answer could be drafted. ${r.rejected.join("; ")}`);
+        });
+        s.send(res, 202, { ok: true });
+        return true;
+      }
+      if (route === "GET letter.md" || route === "GET letter.docx") {
+        const { plan } = openSession(openFolder());
+        if (route.endsWith(".md")) download("response-letter.md", "text/markdown; charset=utf-8", letterMarkdown(plan));
+        else download("response-letter.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", await letterDocx(plan));
         return true;
       }
     }

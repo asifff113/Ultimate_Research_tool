@@ -109,14 +109,42 @@ export function namePlaces(paper: Paper, text: string): string {
   });
 }
 
+/** Comments often name the part of the paper they are about without quoting it. */
+const SECTION_HINTS: [RegExp, SectionKind][] = [
+  [/\b(?:method\w*|sampl\w+|recruit\w*|procedure|measures?|instrument)\b/i, "methods"],
+  [/\bresults?\b/i, "results"],
+  [/\b(?:discussion|interpretation|implications?|limitations?)\b/i, "discussion"],
+  [/\babstract\b/i, "abstract"],
+  [/\b(?:introduction|literature|related work)\b/i, "introduction"],
+  [/\bconclusions?\b/i, "conclusion"],
+];
+const WEAK = new Set("about paper manuscript authors author study please should would could their there these those which where while because however section discussion results methods method introduction conclusion abstract report reported reports described describe explain claim claims".split(" "));
+const stems = (s: string) =>
+  new Set([
+    ...(s.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => !WEAK.has(w)).map((w) => w.slice(0, 6)),
+    // Numbers point at a sentence more sharply than words do.
+    ...(s.replace(CITE_RE, " ").match(/(?<![\w.])\d+(?:\.\d+)?(?![\w]|\.\d)/g) ?? []).filter((n) => n.length > 1),
+  ]);
+
 /** The sentences closest in wording to a statement (a claim, or a reviewer's comment). */
 export function closestSentences(paper: Paper, statement: string, n = 2, minShared = 2): Sentence[] {
-  const stems = (s: string) => new Set((s.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []).map((w) => w.slice(0, 6)));
   const want = stems(statement);
-  return paper.sentences
-    .map((s) => ({ s, shared: [...stems(s.text)].filter((w) => want.has(w)).length }))
-    .filter((x) => x.shared >= minShared)
-    .sort((a, b) => b.shared / Math.sqrt(stems(b.s.text).size + 1) - a.shared / Math.sqrt(stems(a.s.text).size + 1))
+  const all = paper.sentences.map((s) => ({ s, stems: stems(s.text) }));
+  // A word in every other sentence says little about which one is meant.
+  const uses = new Map([...want].map((w) => [w, all.filter((x) => x.stems.has(w)).length]));
+  const rarity = new Map([...want].map((w) => [w, Math.log(1 + all.length / (1 + uses.get(w)!))]));
+  const hinted = new Set(SECTION_HINTS.filter(([re]) => re.test(statement)).map(([, kind]) => kind));
+  return all
+    .map((x) => {
+      const shared = [...x.stems].filter((w) => want.has(w));
+      const hint = hinted.has(x.s.kind);
+      const score = (shared.reduce((sum, w) => sum + rarity.get(w)!, 0) * (hint ? 1.6 : 1)) / Math.sqrt(x.stems.size + 4);
+      // One word is enough when hardly any other sentence has it ("latency", "Swahili").
+      const telling = minShared <= 2 && shared.some((w) => w.length >= 5 && uses.get(w)! <= 2);
+      return { s: x.s, score, enough: shared.length >= minShared || (hint && shared.length >= 1) || telling };
+    })
+    .filter((x) => x.enough)
+    .sort((a, b) => b.score - a.score)
     .slice(0, n)
     .map((x) => x.s);
 }
