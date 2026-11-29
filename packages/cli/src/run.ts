@@ -5,7 +5,7 @@ import {
   loadProject, createModel, appendLog, paths, readState,
   Ledger, Outline, Draft as DraftSchema,
   buildLedger, buildOutline, draftSection, draftAbstract, writePaper,
-  checkDraft, exportAll, validateLedger, writeState,
+  checkDraft, exportAll, validateLedger, writeState, attachSuggestion,
   ModelConfig, importPaste, createRevisionProject, revisePaper, slug,
   type ImportReport,
 } from "@urt/core";
@@ -18,13 +18,15 @@ export interface RunResult {
   draft?: Draft | null;
   flags?: Flag[];
   written?: string[];
+  /** The project, for printing values behind the coach's suggestions. */
+  project?: Project;
 }
 
 export function modelFor(p: Project, action: { current: string }): ChatModel {
   return createModel(p.config.model, (info) => appendLog(p.dir, { action: action.current, ...info }));
 }
 
-export async function runStep(dir: string, step: Step, opts: { fresh?: boolean; section?: string; formats?: ("md" | "tex" | "docx" | "html")[]; say?: (s: string) => void } = {}): Promise<RunResult> {
+export async function runStep(dir: string, step: Step, opts: { fresh?: boolean; section?: string; attach?: boolean; formats?: ("md" | "tex" | "docx" | "html")[]; say?: (s: string) => void } = {}): Promise<RunResult> {
   const say = opts.say ?? (() => {});
   const p = loadProject(dir);
   const st = paths(dir);
@@ -108,7 +110,21 @@ export async function runStep(dir: string, step: Step, opts: { fresh?: boolean; 
   }
   const draft = readState(st.draft, DraftSchema);
   if (!draft) throw new Error('No draft yet. Run "urt write" first.');
-  if (step === "check") return { draft, flags: checkDraft(p, draft) };
+  if (step === "check") {
+    let flags = checkDraft(p, draft);
+    if (opts.attach) {
+      let attached = 0;
+      for (const f of flags) if (attachSuggestion(p, draft, f)) attached++;
+      if (attached) {
+        writeState(st.draft, draft);
+        say(`Added values from your tables to ${attached} sentence(s). Read them: each needs to say what you mean.`);
+        return { draft, project: p, ...(await checkAndExport(p, draft, opts.formats, say)) };
+      }
+      say("No suggestion could be added automatically.");
+      flags = checkDraft(p, draft);
+    }
+    return { draft, project: p, flags };
+  }
   return { draft, ...(await checkAndExport(p, draft, opts.formats, say)) };
 }
 

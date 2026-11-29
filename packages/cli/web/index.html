@@ -55,6 +55,7 @@ label.f{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
 .seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
 .tag{display:inline-block;font-size:12px;font-family:ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin:2px 3px 2px 0}
 .problem{color:var(--warn);font-size:13px}
+.coach{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:4px}
 .flag{margin:.5em 0;padding:.6em .8em;border-left:4px solid #bbb;background:var(--bg);border-radius:0 6px 6px 0;font-size:14px}
 .flag.error{border-color:var(--err)}.flag.warning{border-color:var(--warn)}
 .flag code{font-size:12.5px;color:var(--muted)}
@@ -419,12 +420,14 @@ tabs.claims = () => {
   if (!S.ledger) return `<div class="card empty"><p>No claims yet. They are built from your notes and tables when the paper is written.</p><button data-busy onclick="run('ledger')">Build claims only</button></div>`;
   const probs = {};
   for (const p of S.ledgerProblems) (probs[p.claim] ??= []).push(p.problem);
+  const asks = Object.fromEntries(S.claimQuestions.map((q) => [q.claim, q.suggestion]));
+  const ask = (id) => asks[id] ? `<div class="hint">By how much? ${esc(asks[id].questionText)} ${asks[id].attach ? `<button class="small" onclick="attachToClaim('${esc(id)}')">Use these values</button>` : ""}</div>` : "";
   const types = ["background", "method", "observation", "interpretation", "limitation", "contribution"], strengths = ["direct", "supported", "tentative"];
   const rows = S.ledger.claims.map((c, i) => `<tr data-i="${i}"><td>${esc(c.id)}</td>
     <td><select class="claim-type">${types.map((t) => `<option ${t === c.type ? "selected" : ""}>${t}</option>`).join("")}</select>
       <select class="claim-strength" style="margin-top:4px">${strengths.map((t) => `<option ${t === c.strength ? "selected" : ""}>${t}</option>`).join("")}</select></td>
     <td><textarea class="claim-text">${esc(c.text)}</textarea><div>${c.cells.map((r) => `<span class="tag">${esc(r)}</span>`).join("")}${c.citations.map((k) => `<span class="tag">@${esc(k)}</span>`).join("")}</div>
-      ${(probs[c.id] ?? []).map((p) => `<div class="problem">⚠ ${esc(p)}</div>`).join("")}</td>
+      ${(probs[c.id] ?? []).map((p) => `<div class="problem">⚠ ${esc(p)}</div>`).join("")}${ask(c.id)}</td>
     <td><button class="small" onclick="delClaim(${i})">Remove</button></td></tr>`).join("");
   return `<div class="card"><div class="row"><h2 style="margin:0">Claims the paper makes</h2><div class="spacer"></div><button onclick="saveClaims()">Save edits</button><button data-busy class="primary" onclick="saveClaims().then(()=>run('draft'))">Save and rewrite</button></div>
     <p class="muted">Your thinking, in structured form. The paper is written only from these claims.</p>
@@ -443,9 +446,14 @@ tabs.check = () => {
   if (!S.draft) return `<div class="card empty">Nothing to check yet.</div>`;
   const order = { error: 0, warning: 1, info: 2 };
   const flags = [...S.flags].sort((a, b) => order[a.severity] - order[b.severity]);
-  return `<div class="card"><h2>${S.flagSummary.errors} errors · ${S.flagSummary.warnings} warnings · ${S.flagSummary.info} notes</h2>
+  const coached = S.flags.filter((f) => f.coach);
+  const coach = coached.length ? `<div class="card"><h2>Specificity coach</h2><p class="muted">${plural(coached.length, "comparison")} without a number. Values come from your tables and are added as links to them, never typed.</p>
+    ${coached.map((f, i) => `<div class="coach"><div><span class="muted">${esc(f.section)} ¶${f.paragraph}</span><br>${esc(f.coach.sentence).replace(/\{\{[^{}]+\}\}/g, "…")}</div>
+      <div class="hint">${esc(f.coach.questionText)}</div>
+      ${f.coach.attach ? `<div class="row"><button data-busy class="small" onclick="attachValue(${i})">Add ${esc(f.coach.attachText.trim())}</button>${f.coach.refs.map((r) => `<span class="tag">${esc(r)}</span>`).join("")}</div>` : ""}</div>`).join("")}</div>` : "";
+  return `${coach}<div class="card"><h2>${S.flagSummary.errors} errors · ${S.flagSummary.warnings} warnings · ${S.flagSummary.info} notes</h2>
     <p class="muted">Errors break the link to your data or references. Warnings are things reviewers notice. Notes are style suggestions.</p>
-    ${flags.map((f) => `<div class="flag ${f.severity}"><strong>${esc(S.rules[f.rule]?.title ?? f.rule)}</strong> <span class="muted">${f.rule} · ${esc(f.section)} ¶${f.paragraph}</span><br>${esc(f.message)}<br><code>${esc(f.excerpt)}</code>${f.fix ? `<br><em>${esc(f.fix)}</em>` : ""}</div>`).join("") || "<p>No issues found.</p>"}</div>`;
+    ${flags.filter((f) => !f.coach).map((f) => `<div class="flag ${f.severity}"><strong>${esc(S.rules[f.rule]?.title ?? f.rule)}</strong> <span class="muted">${f.rule} · ${esc(f.section)} ¶${f.paragraph}</span><br>${esc(f.message)}<br><code>${esc(f.excerpt)}</code>${f.fix ? `<br><em>${esc(f.fix)}</em>` : ""}</div>`).join("") || `<p>No ${coached.length ? "other " : ""}issues found.</p>`}</div>`;
 };
 tabs.export = () => {
   if (!S.draft) return `<div class="card empty">Nothing to export yet.</div>`;
@@ -463,6 +471,16 @@ tabs.settings = () => `<div class="card"><h2>Settings for this paper</h2>
   <div style="margin-top:14px">${modelPicker("set", S.config.model)}</div>
   <div class="row" style="margin-top:16px"><button onclick="saveSettings()">Save</button><button data-busy class="primary" onclick="saveSettings().then(()=>run(S.config.mode === 'revise' ? 'draft' : 'write', { fresh: true }))">Save and ${S.config.mode === "revise" ? "improve again" : "rewrite from scratch"}</button></div>
   ${S.skillErrors?.length ? `<div class="problem" style="margin-top:10px">${S.skillErrors.map(esc).join("<br>")}</div>` : ""}</div>`;
+async function attachValue(i) {
+  const c = S.flags.filter((f) => f.coach)[i].coach;
+  try { await api("/api/coach/attach", { sectionId: c.sectionId, sentence: c.sentence }); } catch (e) { alert(e.message); }
+  await load();
+}
+async function attachToClaim(id) {
+  S.ledger = collectClaims();
+  try { await api("/api/ledger", S.ledger, "PUT"); await api("/api/coach/attach", { claim: id }); } catch (e) { alert(e.message); }
+  await load();
+}
 async function saveSettings() {
   await api("/api/settings", { title: $("#set-title").value, genre: $("#set-genre").value, field: $("#set-field").value, disclosure: $("#set-disclosure").checked, model: pickedModel("set") }, "PUT");
   await load();

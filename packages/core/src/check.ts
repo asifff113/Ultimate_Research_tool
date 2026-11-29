@@ -2,7 +2,8 @@
 // Rules are precision-first: they fire on patterns plus missing specifics, not on single words.
 
 import type { Project } from "./project.ts";
-import type { Draft } from "./writer.ts";
+import type { Draft, Ledger } from "./writer.ts";
+import { suggestFor, unquantifiedComparison, attachToSentence, type Suggestion } from "./coach.ts";
 import { renderRefs, findStrayNumbers, citationKeys, percentMismatches, sampleSizeMismatches, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, CITATION_NEEDED, REF_RE } from "./refs.ts";
 import { fieldRate } from "./learn.ts";
 
@@ -16,6 +17,8 @@ export interface Flag {
   excerpt: string;
   message: string;
   fix?: string;
+  /** Specificity coach: the value from your tables that belongs here, or the question to answer. */
+  coach?: Suggestion & { sectionId: string; sentence: string };
 }
 
 export const RULES: Record<string, { title: string; severity: Severity }> = {
@@ -32,6 +35,7 @@ export const RULES: Record<string, { title: string; severity: Severity }> = {
   URT107: { title: "Unsourced appeal to prior work", severity: "warning" },
   URT108: { title: "Priority claim", severity: "warning" },
   URT109: { title: "Repeated sentence", severity: "warning" },
+  URT110: { title: "Comparison without a number", severity: "warning" },
   URT005: { title: "Internal claim id in the text", severity: "error" },
   URT006: { title: "Unit not supported by your data", severity: "warning" },
   URT007: { title: "Sample size that is not a count", severity: "error" },
@@ -104,7 +108,15 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
 
       const sents = sentences(para);
       sents.forEach((s, si) => {
-        if (VAGUE.test(s) && !hasSpecifics(s)) add("URT101", s, "A comparison without a number or baseline. Reviewers will ask: by how much, and against what?", "e.g. 'improves F1 from {{a}} to {{b}} over <baseline> on <dataset>'.");
+        const vague = VAGUE.test(s) && !hasSpecifics(s);
+        const cue = coaching(part) ? unquantifiedComparison(s, sents[si - 1]) : null;
+        if (vague || cue) {
+          const coach = { ...suggestFor(p, s, cue ?? VAGUE.exec(s)![0]), sectionId: part.id, sentence: s };
+          const rule = vague ? "URT101" : "URT110";
+          // Outside the abstract and results a missing number is worth a look, not a warning.
+          add(rule, s, "A comparison without a number or baseline. Reviewers will ask: by how much, and against what?", coach.question, rule === "URT101" || /abstract|result|finding/i.test(part.heading) ? undefined : "info");
+          flags.at(-1)!.coach = coach;
+        }
         if (STACKED.test(s)) add("URT102", s, "More than one hedge on the same claim weakens it without adding precision.", "Keep one hedge: 'suggests' or 'may'.");
         for (const [re, fix] of FILLERS) if (re.test(s)) add("URT103", s, "Adds words without information.", fix);
         if (APPEAL.test(s) && !HAS_CITE.test(s)) add("URT107", s, "Claims prior work without citing it.", "Cite the specific papers, or remove the appeal.");
@@ -152,6 +164,32 @@ function repeatedSentences(parts: { heading: string; text: string; id?: string }
     });
   }
   return flags;
+}
+
+/** Sections whose comparisons are the authors' own findings, so they need numbers. */
+const coaching = (part: { id: string; heading: string }) => !/method|material|related|background|literature|approach|procedure|design|scope|reference/i.test(`${part.id} ${part.heading}`);
+
+/** Claims that compare without pointing at any table value: caught before a word of the paper is written. */
+export function claimSpecificity(p: Project, ledger: Ledger): { claim: string; text: string; suggestion: Suggestion }[] {
+  return ledger.claims
+    .filter((c) => (c.type === "observation" || c.type === "interpretation" || c.type === "contribution") && c.cells.length === 0)
+    .flatMap((c) => {
+      const cue = unquantifiedComparison(c.text);
+      return cue ? [{ claim: c.id, text: c.text, suggestion: suggestFor(p, c.text, cue) }] : [];
+    });
+}
+
+/** Adds one coach suggestion to the draft, in place. Returns the new sentence, or null if it no longer applies. */
+export function attachSuggestion(p: Project, draft: Draft, flag: Pick<Flag, "paragraph" | "coach">): string | null {
+  const c = flag.coach;
+  if (!c?.attach) return null;
+  const text = c.sectionId === "abstract" ? draft.abstract : draft.sections.find((s) => s.id === c.sectionId)?.text;
+  if (text === undefined || !text.includes(c.sentence)) return null;
+  const next = attachToSentence(c.sentence, c.attach);
+  const out = text.replace(c.sentence, () => next);
+  if (c.sectionId === "abstract") draft.abstract = out;
+  else draft.sections.find((s) => s.id === c.sectionId)!.text = out;
+  return next;
 }
 
 export function summarize(flags: Flag[]) {

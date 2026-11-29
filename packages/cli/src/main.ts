@@ -9,6 +9,7 @@ import {
   initProject, loadProject, createModel, structured, summarize, RULES, type Flag, refCount, loadSkills, genreSpecialties,
   TOOLS, KnowledgePack, mergePacks, loadPack, emptyPack, savePack, trainingData, listPacks, readFeedback, learnFromTexts, readDocument,
   PROVIDERS, PROVIDER_GROUPS, cliInstalled, resolveKey, saveKey, ModelConfig, runBench, saveLocalBench, readLocalBench, leaderboard, type BenchResult,
+  renderRefs, claimSpecificity, readState, paths, Ledger, type Project,
 } from "@urt/core";
 import { runStep, type Step, quickWrite, quickRevise, newProjectDir } from "./run.ts";
 import { serve } from "./serve.ts";
@@ -36,7 +37,9 @@ Step by step:
   outline [dir]     Only plan sections and paragraphs (.urt/outline.json)
   draft [dir]       Write sections from the saved ledger and outline
                     --section <id>   rewrite one section only
-  check [dir]       Check the draft: unlinked numbers, missing citations, vague claims, filler
+  check [dir]       Check the draft: unlinked numbers, missing citations, vague claims, filler.
+                    The specificity coach finds comparisons without a number and looks them up in your tables.
+                    --attach   add the values it found to those sentences
   export [dir]      Write out/paper.md, paper.tex, paper.docx, report.html
                     --format md,tex,docx,html
   models [dir]      Test the configured model with a small request
@@ -64,6 +67,7 @@ async function main() {
     allowPositionals: true,
     options: {
       fresh: { type: "boolean" },
+      attach: { type: "boolean" },
       section: { type: "string" },
       format: { type: "string" },
       port: { type: "string" },
@@ -160,24 +164,45 @@ async function main() {
   }
   const formats = values.format?.split(",").map((s) => s.trim()) as ("md" | "tex" | "docx" | "html")[] | undefined;
   const t0 = Date.now();
-  const result = await runStep(dir, cmd as Step, { fresh: values.fresh, section: values.section, formats, say: (s) => console.log(`${cyan("›")} ${s}`) });
+  const result = await runStep(dir, cmd as Step, { fresh: values.fresh, section: values.section, attach: values.attach, formats, say: (s) => console.log(`${cyan("›")} ${s}`) });
   if (result.draft && (cmd === "write" || cmd === "draft")) console.log(dim(`  ${refCount(result.draft)} values linked to your tables · ${((Date.now() - t0) / 1000).toFixed(0)}s`));
-  if (result.flags) printFlags(result.flags);
+  // `urt check` lists the coach's comparisons in their own block, with the values behind them.
+  const coached = cmd === "check" && result.flags && result.project;
+  if (result.flags) printFlags(result.flags, !!coached);
+  if (coached) printCoach(result.project!, result.flags!);
   if (result.written?.length) {
     console.log(green("\nWritten:"));
     for (const f of result.written) console.log(`  ${f}`);
   }
 }
 
-function printFlags(flags: Flag[]) {
+function printFlags(flags: Flag[], coachShownSeparately = false) {
   const s = summarize(flags);
   console.log(`\n${bold("Check")}: ${s.errors ? red(`${s.errors} errors`) : "0 errors"}, ${s.warnings ? yellow(`${s.warnings} warnings`) : "0 warnings"}, ${s.info} notes`);
-  for (const f of flags.filter((x) => x.severity !== "info").slice(0, 30)) {
+  for (const f of flags.filter((x) => x.severity !== "info" && !(coachShownSeparately && x.coach)).slice(0, 30)) {
     const tag = f.severity === "error" ? red(f.rule) : yellow(f.rule);
     console.log(`  ${tag} ${f.section} ¶${f.paragraph}: ${f.message}\n      ${dim(f.excerpt)}${f.fix ? `\n      ${dim("→ " + f.fix)}` : ""}`);
   }
   const notes = flags.filter((x) => x.severity === "info").length;
   if (notes) console.log(dim(`  …plus ${notes} style notes (${[...new Set(flags.filter((x) => x.severity === "info").map((x) => RULES[x.rule]!.title))].join(", ")}). See out/report.html.`));
+}
+
+/** The specificity coach: comparisons without a number, with the value from the tables or a question. */
+function printCoach(p: Project, flags: Flag[]) {
+  const values = (s: string) => renderRefs(s, p.cells).text;
+  const ledger = readState(paths(p.dir).ledger, Ledger);
+  const items = [
+    ...flags.filter((f) => f.coach).map((f) => ({ where: `${f.section} ¶${f.paragraph}`, text: f.coach!.sentence, s: f.coach! })),
+    ...(ledger ? claimSpecificity(p, ledger).map((x) => ({ where: `claim ${x.claim}`, text: x.text, s: x.suggestion })) : []),
+  ];
+  if (!items.length) return;
+  console.log(`\n${bold("Specificity coach")}: ${items.length} comparison(s) without a number`);
+  for (const item of items) {
+    console.log(`  ${cyan(item.where)}  ${item.text}`);
+    if (item.s.attach) console.log(`      ${green("add:")} ${item.s.attach.trim()} ${dim(`= ${values(item.s.attach).trim()}`)}`);
+    console.log(`      ${dim(values(item.s.question))}`);
+  }
+  if (items.some((i) => i.s.attach)) console.log(dim("\nAdd the suggested values to the draft with: urt check --attach"));
 }
 
 /** Picks an installed Ollama model, preferring ones without a thinking mode (they draft much faster). */

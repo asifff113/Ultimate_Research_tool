@@ -6,6 +6,7 @@ export * from "./project.ts";
 export * from "./llm.ts";
 export * from "./writer.ts";
 export * from "./check.ts";
+export * from "./coach.ts";
 export * from "./export.ts";
 export * from "./scaffold.ts";
 export * from "./importer.ts";

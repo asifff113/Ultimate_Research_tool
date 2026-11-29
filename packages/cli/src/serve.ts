@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { homedir, tmpdir } from "node:os";
 import YAML from "yaml";
 import {
-  loadProject, paths, readState, writeState, readLog,
+  loadProject, paths, readState, writeState, readLog, renderRefs, claimSpecificity, attachSuggestion, exportAll,
   Ledger, Outline, Draft, validateLedger, checkDraft, paperHtml, summarize, RULES, PAPER_CSS,
   dataCatalog, disclosureStatement, cellText, loadSkills, PROVIDERS, resolveKey, saveKey,
   ModelConfig, createModel, runBench, saveLocalBench, readLocalBench, leaderboard, missingSections, parsePaper,
@@ -150,7 +150,10 @@ export function serve(target: string, port: number) {
     const ledger = readState(st.ledger, Ledger);
     const outline = readState(st.outline, Outline);
     const draft = readState(st.draft, Draft);
-    const flags = draft ? checkDraft(p, draft) : [];
+    // Coach texts hold {{references}}; the page shows the values they stand for.
+    const shown = <T extends { question: string; attach?: string }>(s: T) => ({ ...s, questionText: renderRefs(s.question, p.cells).text, attachText: s.attach ? renderRefs(s.attach, p.cells).text : "" });
+    const flags = (draft ? checkDraft(p, draft) : []).map((f) => (f.coach ? { ...f, coach: shown(f.coach) } : f));
+    const claimQuestions = ledger ? claimSpecificity(p, ledger).map((x) => ({ ...x, suggestion: shown(x.suggestion) })) : [];
     const revisions = readJson<Revision[]>(join(st.state, "revisions.json"), []);
     const original = existsSync(join(dir, "original.md")) ? readFileSync(join(dir, "original.md"), "utf8") : "";
     return {
@@ -169,6 +172,7 @@ export function serve(target: string, port: number) {
       draft,
       paperHtml: draft ? paperHtml(p, draft) : "",
       flags,
+      claimQuestions,
       flagSummary: summarize(flags),
       rules: RULES,
       revisions,
@@ -322,6 +326,27 @@ export function serve(target: string, port: number) {
         const p = loadProject(dir);
         if (keepOriginal) appendFeedback({ kind: "rewrite-rejected", field: p.field.id, genre: p.genre.id, section: r.section, before: r.before, after: r.after, model: draft.model });
         return send(res, 200, { ok: true, status: r.status });
+      }
+      // Specificity coach: add a suggested value to a sentence of the draft, or to a claim.
+      if (req.method === "POST" && url.pathname === "/api/coach/attach") {
+        if (job.running) return send(res, 409, { error: "Something is already running." });
+        const b = await json<{ claim?: string; sectionId?: string; sentence?: string }>();
+        const p = loadProject(dir);
+        if (b.claim) {
+          const ledger = readState(paths(dir).ledger, Ledger);
+          const found = ledger && claimSpecificity(p, ledger).find((x) => x.claim === b.claim);
+          if (!ledger || !found?.suggestion.attach) return send(res, 404, { error: "That suggestion no longer applies." });
+          const claim = ledger.claims.find((c) => c.id === b.claim)!;
+          claim.cells = [...new Set([...claim.cells, ...found.suggestion.refs])];
+          writeState(paths(dir).ledger, ledger);
+          return send(res, 200, { ok: true });
+        }
+        const draft = readState(paths(dir).draft, Draft);
+        const flag = draft && checkDraft(p, draft).find((f) => f.coach?.sectionId === b.sectionId && f.coach?.sentence === b.sentence);
+        if (!draft || !flag || !attachSuggestion(p, draft, flag)) return send(res, 404, { error: "That suggestion no longer applies." });
+        writeState(paths(dir).draft, draft);
+        await exportAll(p, draft, checkDraft(p, draft));
+        return send(res, 200, { ok: true });
       }
       if (req.method === "PUT" && url.pathname === "/api/settings") {
         const b = await json<{ genre?: string; field?: string; title?: string; disclosure?: boolean; model?: { provider: string; name: string; baseUrl?: string } }>();
