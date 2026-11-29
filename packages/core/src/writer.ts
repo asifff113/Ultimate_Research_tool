@@ -11,6 +11,7 @@ import { fieldPack, paperType, type SectionSpec } from "./packs.ts";
 import { cellText } from "./tables.ts";
 import { renderRefs, sanitizeCitations, findStrayNumbers, REF_RE } from "./refs.ts";
 import { shortCite } from "./bib.ts";
+import { learnedExamples, sectionKind } from "./learn.ts";
 
 // ---------- schemas ----------
 
@@ -103,7 +104,13 @@ function paperContext(p: Project): string {
 }
 
 function voiceExamples(p: Project, sectionHeading: string, maxChars = 1800): string {
-  if (p.samples.length === 0) return "";
+  if (p.samples.length === 0) {
+    // No writing of the author's own: use what was learned from real papers in the field, if anything.
+    const learned = learnedExamples(p.field.id, sectionKind(sectionHeading), maxChars > 1000 ? 2 : 1).filter((x) => x.length <= maxChars);
+    return learned.length
+      ? `\nHow published ${p.field.label.toLowerCase()} papers write this kind of section (match the register, sentence rhythm and plainness; never copy their content or facts):\n${learned.map((x) => `"""${x}"""`).join("\n")}\n`
+      : "";
+  }
   const paras = p.samples.flatMap((s) => s.text.split(/\n\s*\n/).map((x) => x.replace(/\s+/g, " ").trim())).filter((x) => x.length > 200 && !/^#|^\\/.test(x));
   const key = sectionHeading.toLowerCase().split(" ")[0] ?? "";
   const ranked = [...paras].sort((a, b) => Number(b.toLowerCase().includes(key)) - Number(a.toLowerCase().includes(key)));

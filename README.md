@@ -6,7 +6,28 @@ Paste your notes, results and references — or a draft you already have — and
 
 > Status: early (v0.1). Writing quality depends heavily on the model you use — see the benchmark below.
 
-## Two ways to use it
+## A toolbox for research
+
+The app is a set of tools that share the same models and the same learning. The home screen (`urt serve`) shows one card per tool, and one click opens the full tool.
+
+| Tool | Status |
+|---|---|
+| **Writing**: your research in, a finished paper out | ready |
+| Literature search · Paper reader · Reviewer simulation · Response to reviewers | planned |
+
+Shared by every tool:
+- **Models**: any AI you connect.
+- **Learning**: the app keeps improving from real papers and from your decisions; see [docs/LEARNING.md](docs/LEARNING.md).
+
+Adding a tool means adding an entry in `packages/core/src/tools.ts` and its screen in the web page.
+
+## Keeps improving
+
+- **Learn from real papers:** `urt learn <folder> --field <id>`, or **Learning** in the web page. It keeps example paragraphs per section and the word frequencies of real writing in your field. The writer follows those examples, and the checker stops flagging words your field really uses.
+- **Learn from your decisions:** every **Keep original** on a rewritten paragraph is saved.
+- **Train anywhere, use here:** import knowledge packs built elsewhere, export training data (`urt learn --export`) to fine-tune a model anywhere, connect it in Models, and compare with `urt bench`.
+
+## Writing: two ways to use it
 
 **1. Write from my research.** Paste everything in one box: what you studied, what you did, your results (tables pasted from Excel or Word, or sentences with numbers), what you think it means, and your references (BibTeX or a plain list). The tool sorts it into notes, tables and references, builds the list of claims the paper makes, and writes the whole paper.
 
@@ -123,6 +144,8 @@ Genres and fields are Markdown files with a short YAML header — see `packages/
 | `urt check` / `urt export --format docx,tex` | Check again / export again |
 | `urt genres` · `urt providers` · `urt keys set <provider>` | Genres and fields · providers and key status · save a key |
 | `urt models [dir]` · `urt bench` | Test the configured model · benchmark a model |
+| `urt tools` | List the tools in the app |
+| `urt learn <folder> --field <id>` · `--list` · `--import <pack.json>` · `--export <file.jsonl>` | Learn from real papers · see what was learned · bring in a pack built elsewhere · export training data |
 
 ## Development
 

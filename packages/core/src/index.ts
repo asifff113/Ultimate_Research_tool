@@ -11,3 +11,5 @@ export * from "./scaffold.ts";
 export * from "./importer.ts";
 export * from "./revise.ts";
 export * from "./bench.ts";
+export * from "./tools.ts";
+export * from "./learn.ts";

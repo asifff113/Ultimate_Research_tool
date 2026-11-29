@@ -13,6 +13,7 @@ import { stripThinking } from "./llm.ts";
 import { paths, writeState, type ModelConfig, type Project } from "./project.ts";
 import type { Genre } from "./packs.ts";
 import { slug } from "./tables.ts";
+import { learnedExamples, sectionKind } from "./learn.ts";
 import type { Draft } from "./writer.ts";
 
 // ---------- parsing a pasted paper ----------
@@ -211,12 +212,21 @@ function voice(samples: { text: string }[], maxChars = 1200): string {
   return picked.length ? `\nThe author's own writing (match its tone, rhythm and word choice; do not copy its content):\n${picked.map((x) => `"""${x}"""`).join("\n")}\n` : "";
 }
 
+function learnedVoice(ctx: ReviseContext, section: string): string {
+  if (!ctx.fieldId) return "";
+  const ex = learnedExamples(ctx.fieldId, sectionKind(section), 1).filter((x) => x.length <= 1400);
+  if (!ex.length) return "";
+  return `\nHow a published ${ctx.fieldLabel.toLowerCase()} paper writes this kind of section (match its register and rhythm; never copy its content):\n${ex.map((x) => `"""${x}"""`).join("\n")}\n`;
+}
+
 export interface ReviseContext {
   title: string;
   genre: Genre;
   fieldLabel: string;
   conventions: string[];
   samples: { text: string }[];
+  /** Field id, to use examples learned from real papers when the author gave no samples. */
+  fieldId?: string;
 }
 
 export async function reviseParagraph(ctx: ReviseContext, section: string, paragraph: string, previous: string | undefined, model: ChatModel): Promise<{ text: string; status: "rewritten" | "kept"; reason?: string }> {
@@ -227,7 +237,7 @@ export async function reviseParagraph(ctx: ReviseContext, section: string, parag
 Genre: ${ctx.genre.label}. Field: ${ctx.fieldLabel}.
 How this genre is written:
 ${ctx.genre.style.map((s) => `- ${s}`).join("\n")}
-${ctx.conventions.length ? `Field conventions:\n${ctx.conventions.map((s) => `- ${s}`).join("\n")}\n` : ""}${voice(ctx.samples)}
+${ctx.conventions.length ? `Field conventions:\n${ctx.conventions.map((s) => `- ${s}`).join("\n")}\n` : ""}${voice(ctx.samples) || learnedVoice(ctx, section)}
 Section: ${section}
 ${previous ? `Previous paragraph, already revised (continue naturally from it; do not repeat it):\n"""${previous}"""\n` : ""}
 Paragraph to rewrite:
@@ -318,7 +328,7 @@ export function createRevisionProject(dir: string, original: string, opts: Revis
 export async function revisePaper(p: Project, original: string, model: ChatModel, opts: { section?: string; say?: (s: string) => void; previous?: Draft | null } = {}): Promise<{ draft: Draft; revisions: Revision[]; missing: string[] }> {
   const say = opts.say ?? (() => {});
   const parsed = parsePaper(original);
-  const ctx: ReviseContext = { title: p.config.title, genre: p.genre, fieldLabel: p.field.label, conventions: p.field.conventions, samples: p.samples };
+  const ctx: ReviseContext = { title: p.config.title, genre: p.genre, fieldLabel: p.field.label, conventions: p.field.conventions, samples: p.samples, fieldId: p.field.id };
   const revisions: Revision[] = [];
   const parts = [{ id: "abstract", heading: "Abstract", paragraphs: parsed.abstract }, ...parsed.sections.map((s) => ({ id: slug(s.heading) || "section", heading: s.heading, paragraphs: s.paragraphs }))];
   const results = new Map<string, string[]>();

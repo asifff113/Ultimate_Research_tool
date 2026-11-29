@@ -3,17 +3,18 @@
 // open existing ones, set up models and keys, and run the benchmark.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFileSync, existsSync, writeFileSync, readdirSync, statSync, mkdirSync } from "node:fs";
+import { readFileSync, existsSync, writeFileSync, readdirSync, statSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join, basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import YAML from "yaml";
 import {
   loadProject, paths, readState, writeState, readLog,
   Ledger, Outline, Draft, validateLedger, checkDraft, paperHtml, summarize, RULES, PAPER_CSS,
   dataCatalog, disclosureStatement, cellText, loadSkills, PROVIDERS, resolveKey, saveKey,
   ModelConfig, createModel, runBench, saveLocalBench, readLocalBench, leaderboard, missingSections, parsePaper,
-  cliInstalled, PROVIDER_GROUPS, genreSpecialties, type BenchResult, type Revision,
+  cliInstalled, PROVIDER_GROUPS, genreSpecialties, TOOLS,
+  listPacks, loadPack, savePack, emptyPack, learnFromTexts, mergePacks, readDocument, trainingData, readFeedback, appendFeedback, packPath, KnowledgePack, type BenchResult, type Revision,
 } from "@urt/core";
 import { runStep, quickWrite, quickRevise, newProjectDir, type Step } from "./run.ts";
 
@@ -51,6 +52,18 @@ export function serve(target: string, port: number) {
     res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
     res.end(type === "application/json" ? JSON.stringify(body) : (body as string | Buffer));
   };
+  const readRaw = (req: IncomingMessage) =>
+    new Promise<Buffer>((ok, fail) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      req.on("data", (d: Buffer) => {
+        size += d.length;
+        if (size > 60_000_000) fail(new Error("file too large (60 MB max)"));
+        else chunks.push(d);
+      });
+      req.on("end", () => ok(Buffer.concat(chunks)));
+      req.on("error", fail);
+    });
   const readBody = (req: IncomingMessage) =>
     new Promise<string>((ok, fail) => {
       let s = "";
@@ -100,6 +113,8 @@ export function serve(target: string, port: number) {
     const settings = readJson<{ model?: { provider: string; name: string; baseUrl?: string } }>(SETTINGS, {});
     return {
       home: true,
+      tools: TOOLS,
+      learning: { packs: listPacks(), feedback: readFeedback().length },
       workspace,
       current,
       projects: listProjects(),
@@ -237,6 +252,42 @@ export function serve(target: string, port: number) {
         return send(res, 202, { ok: true });
       }
 
+      // ---------- learning (shared by every tool) ----------
+      if (req.method === "POST" && url.pathname === "/api/learn/upload") {
+        const field = url.searchParams.get("field") || "general";
+        const name = basename(url.searchParams.get("name") || "paper.txt");
+        if (!/\.(pdf|md|txt|tex)$/i.test(name)) return send(res, 400, { error: "Use PDF, Markdown, text or LaTeX files." });
+        const tmp = mkdtempSync(join(tmpdir(), "urt-learn-"));
+        try {
+          const file = join(tmp, name);
+          writeFileSync(file, await readRaw(req));
+          const text = await readDocument(file);
+          const pack = loadPack(field) ?? emptyPack(field);
+          const report = learnFromTexts(pack, [{ name, text }]);
+          savePack(pack);
+          return send(res, 200, { ok: true, ...report, documents: pack.documents.length });
+        } finally {
+          rmSync(tmp, { recursive: true, force: true });
+        }
+      }
+      if (req.method === "POST" && url.pathname === "/api/learn/import") {
+        const parsed = KnowledgePack.safeParse(JSON.parse((await readRaw(req)).toString("utf8")));
+        if (!parsed.success) return send(res, 400, { error: "That file is not a knowledge pack." });
+        const merged = mergePacks(loadPack(parsed.data.field) ?? emptyPack(parsed.data.field), parsed.data);
+        savePack(merged);
+        return send(res, 200, { ok: true, field: merged.field, documents: merged.documents.length });
+      }
+      if (req.method === "GET" && url.pathname === "/api/learn/training.jsonl") {
+        res.writeHead(200, { "content-type": "application/jsonl; charset=utf-8", "content-disposition": 'attachment; filename="urt-training.jsonl"' });
+        return res.end(trainingData().join("\n") + "\n");
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/learn/pack/")) {
+        const field = basename(url.pathname).replace(/\.json$/, "");
+        if (!existsSync(packPath(field))) return send(res, 404, { error: "no pack for that field" });
+        res.writeHead(200, { "content-type": "application/json", "content-disposition": `attachment; filename="urt-pack-${field}.json"` });
+        return res.end(readFileSync(packPath(field)));
+      }
+
       // Everything below works on the open paper.
       if (!current) return send(res, 409, { error: "No paper is open." });
       const dir = current;
@@ -246,6 +297,31 @@ export function serve(target: string, port: number) {
         const b = await json<{ step: Step; fresh?: boolean; section?: string }>();
         startJob(b.step, (say) => runStep(dir, b.step, { fresh: b.fresh, section: b.section, say }));
         return send(res, 202, { ok: true });
+      }
+      // Keep my original / use the rewrite, for one revised paragraph. Rejections are saved as feedback.
+      if (req.method === "POST" && url.pathname === "/api/revisions/toggle") {
+        const { index } = await json<{ index: number }>();
+        const revFile = join(paths(dir).state, "revisions.json");
+        const revisions = readJson<Revision[]>(revFile, []);
+        const draft = readState(paths(dir).draft, Draft);
+        const r = revisions[index];
+        if (!r || !draft) return send(res, 404, { error: "no such paragraph" });
+        const keepOriginal = r.status === "rewritten";
+        const [from, to] = keepOriginal ? [r.after, r.before] : [r.before, r.after];
+        if (r.section === "Title") draft.title = to;
+        else if (r.section === "Abstract") draft.abstract = draft.abstract.replace(from, to);
+        else {
+          const sec = draft.sections.find((x) => x.heading === r.section);
+          if (!sec) return send(res, 404, { error: "section not found" });
+          sec.text = sec.text.replace(from, to);
+        }
+        r.status = keepOriginal ? "kept" : "rewritten";
+        r.reason = keepOriginal ? "kept by you" : undefined;
+        writeState(paths(dir).draft, draft);
+        writeState(revFile, revisions);
+        const p = loadProject(dir);
+        if (keepOriginal) appendFeedback({ kind: "rewrite-rejected", field: p.field.id, genre: p.genre.id, section: r.section, before: r.before, after: r.after, model: draft.model });
+        return send(res, 200, { ok: true, status: r.status });
       }
       if (req.method === "PUT" && url.pathname === "/api/settings") {
         const b = await json<{ genre?: string; field?: string; title?: string; disclosure?: boolean; model?: { provider: string; name: string; baseUrl?: string } }>();

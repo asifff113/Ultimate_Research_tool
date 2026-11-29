@@ -4,6 +4,7 @@
 import type { Project } from "./project.ts";
 import type { Draft } from "./writer.ts";
 import { renderRefs, findStrayNumbers, citationKeys, CITATION_NEEDED, REF_RE, CITE_RE } from "./refs.ts";
+import { fieldRate } from "./learn.ts";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -89,6 +90,8 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
   const totalWords = parts.reduce((n, s) => n + s.text.split(/\s+/).length, 0) || 1;
   const overusedTotal = parts.reduce((n, s) => n + [...s.text.matchAll(OVERUSED)].length, 0);
   const overusedDense = (overusedTotal / totalWords) * 1000 > 2;
+  const overusedCounts = new Map<string, number>();
+  for (const part of parts) for (const m of part.text.matchAll(OVERUSED)) overusedCounts.set(m[0].toLowerCase(), (overusedCounts.get(m[0].toLowerCase()) ?? 0) + 1);
 
   for (const part of parts) {
     part.text.split(/\n\s*\n/).forEach((para, pi) => {
@@ -116,6 +119,11 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
       });
       for (const m of para.matchAll(/[[(]\s*C\d+(?:\s*[,;]\s*C\d+)*\s*[\])]/g)) add("URT005", m[0], "An internal claim id leaked into the text.", "Delete it.");
       for (const m of para.matchAll(OVERUSED)) {
+        // If real papers in this field use the word at least half as often as this draft does, it is normal here.
+        const word = m[0].toLowerCase();
+        const human = fieldRate(p.field.id, word);
+        const ours = ((overusedCounts.get(word) ?? 1) / totalWords) * 1000;
+        if (human !== null && human >= ours / 2) continue;
         const i = m.index ?? 0;
         add("URT106", para.slice(Math.max(0, i - 50), i + m[0].length + 50), `"${m[0]}" is heavily overused in generated academic text.`, "Use a plainer, more specific word.", overusedDense ? "warning" : "info");
       }

@@ -2,11 +2,12 @@
 // urt: you do the research, it writes the paper.
 
 import { parseArgs } from "node:util";
-import { resolve } from "node:path";
-import { readFileSync } from "node:fs";
+import { resolve, join, basename } from "node:path";
+import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { z } from "zod";
 import {
   initProject, loadProject, createModel, structured, summarize, RULES, type Flag, refCount, loadSkills, genreSpecialties,
+  TOOLS, KnowledgePack, mergePacks, loadPack, emptyPack, savePack, trainingData, listPacks, readFeedback, learnFromTexts, readDocument,
   PROVIDERS, PROVIDER_GROUPS, cliInstalled, resolveKey, saveKey, ModelConfig, runBench, saveLocalBench, readLocalBench, leaderboard, type BenchResult,
 } from "@urt/core";
 import { runStep, type Step, quickWrite, quickRevise, newProjectDir } from "./run.ts";
@@ -47,6 +48,13 @@ Models:
   bench --list      Show the model leaderboard
 
   genres            List genres and fields (add your own as files in <project>/skills/)
+  tools             List the tools in the app (Writing, and those still planned)
+
+Learning (keeps improving the writing):
+  learn <folder> --field <id>   Learn from real papers (PDF, Markdown, text, LaTeX) in that field
+  learn --list                  What has been learned so far
+  learn --import <pack.json>    Add a knowledge pack built elsewhere
+  learn --export <file.jsonl>   Training data for fine-tuning a model elsewhere
 
 Init options: --title "..." --genre <id> --field <id> --provider <id> --model <name>
 `;
@@ -66,6 +74,8 @@ async function main() {
       out: { type: "string" },
       samples: { type: "string" },
       list: { type: "boolean" },
+      import: { type: "string" },
+      export: { type: "string" },
       provider: { type: "string" },
       model: { type: "string" },
       help: { type: "boolean", short: "h" },
@@ -109,6 +119,12 @@ async function main() {
     console.log(dim("API keys: urt keys set <provider>. OpenRouter reaches hundreds of models with one key."));
     return;
   }
+  if (cmd === "tools") {
+    for (const t of TOOLS) console.log(`  ${t.status === "ready" ? green("●") : t.status === "beta" ? yellow("●") : dim("○")} ${t.name.padEnd(22)} ${t.status === "planned" ? dim(t.tagline) : t.tagline}`);
+    console.log(dim("\nOpen them all from the web page: urt serve"));
+    return;
+  }
+  if (cmd === "learn") return learnCommand(positionals.slice(1), values);
   if (cmd === "keys") return keysCommand(positionals.slice(1));
   if (cmd === "bench") return bench(values.provider, values.model, values.list);
   if (cmd === "quick" || cmd === "revise") {
@@ -175,6 +191,52 @@ async function pickLocalModel(): Promise<string> {
   } catch {
     return "llama3.1:8b";
   }
+}
+
+async function learnCommand(inputs: string[], values: { field?: string; list?: boolean; out?: string; import?: string; export?: string }) {
+  if (values.import) {
+    const parsed = KnowledgePack.safeParse(JSON.parse(readFileSync(resolve(values.import), "utf8")));
+    if (!parsed.success) throw new Error("That file is not a knowledge pack.");
+    const merged = mergePacks(loadPack(parsed.data.field) ?? emptyPack(parsed.data.field), parsed.data);
+    savePack(merged);
+    return void console.log(green(`Imported into the ${merged.field} pack: ${merged.documents.length} papers.`));
+  }
+  if (values.export) {
+    const lines = trainingData(values.field ? [values.field] : undefined);
+    writeFileSync(resolve(values.export), lines.join("\n") + "\n", "utf8");
+    return void console.log(green(`Wrote ${lines.length} training examples to ${values.export}`) + dim("\nChat-format JSONL (style examples) plus preference pairs (rewrites you rejected)."));
+  }
+  if (values.list || inputs.length === 0) {
+    const packs = listPacks();
+    if (!packs.length) console.log(dim("Nothing learned yet. Teach it with: urt learn <folder-of-papers> --field life-sciences"));
+    for (const p of packs) console.log(`  ${p.field.padEnd(20)} ${String(p.documents).padStart(5)} papers  ${String(p.paragraphs).padStart(6)} example paragraphs  ${p.words.toLocaleString()} words  ${dim(p.updated.slice(0, 10))}`);
+    console.log(dim(`\nFeedback saved: ${readFeedback().length} decisions. Export everything for training: urt learn --export training.jsonl`));
+    return;
+  }
+  const field = values.field ?? "general";
+  const files: string[] = [];
+  for (const input of inputs.map((i) => resolve(i))) {
+    if (statSync(input).isDirectory()) for (const f of readdirSync(input)) files.push(join(input, f));
+    else files.push(input);
+  }
+  const docs = files.filter((f) => /\.(pdf|md|txt|tex)$/i.test(f));
+  if (!docs.length) throw new Error("No PDF, Markdown, text or LaTeX files found.");
+  const pack = loadPack(field) ?? emptyPack(field);
+  let added = 0;
+  let paras = 0;
+  for (const [i, f] of docs.entries()) {
+    process.stdout.write(`${cyan("›")} ${i + 1}/${docs.length} ${basename(f)} … `);
+    try {
+      const r = learnFromTexts(pack, [{ name: basename(f), text: await readDocument(f) }]);
+      added += r.added;
+      paras += r.paragraphs;
+      console.log(r.added ? green(`${r.paragraphs} example paragraphs`) : dim(r.skipped[0] ?? "skipped"));
+    } catch (e) {
+      console.log(red((e as Error).message.slice(0, 120)));
+    }
+  }
+  savePack(pack);
+  console.log(`\n${bold(`${field}`)}: learned ${added} new papers, ${paras} example paragraphs. The pack now holds ${pack.documents.length} papers (${pack.totalWords.toLocaleString()} words).`);
 }
 
 async function keysCommand(args: string[]) {

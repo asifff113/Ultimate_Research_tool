@@ -70,14 +70,22 @@ a.dl:hover{border-color:var(--accent)}
 .diff .before{border-left:3px solid #c9c4b8}.diff .after{border-left:3px solid var(--accent)}
 .score{font-weight:700;font-variant-numeric:tabular-nums}
 .hint{font-size:13px;color:var(--muted);margin-top:6px}
+.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.tool{display:flex;gap:12px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:12px;cursor:pointer;background:var(--panel)}
+.tool:hover{border-color:var(--accent)}
+.tool.planned{opacity:.75}
+.tool .tname{font-weight:650;margin-bottom:2px}
+.glyph{width:40px;height:40px;flex:none;border-radius:10px;background:var(--soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:18px}
+.toolnav .crumb{font-weight:650;margin:0 6px 0 10px;padding-left:12px;border-left:1px solid var(--line)}
 .warnbox{background:#fff6e5;border:1px solid #f0d29a;color:#6a4a00;padding:10px 12px;border-radius:8px;font-size:14px;margin-bottom:14px}
 @media (prefers-color-scheme: dark){.warnbox{background:#3a2c08;border-color:#6a5212;color:#f5dfaa}}
 </style>
 </head>
 <body>
 <header>
-  <span class="brand" onclick="go('home')">Ultimate Research Tool</span>
-  <span class="topnav"><a data-v="home">New paper</a><a data-v="papers">My papers</a><a data-v="models">Models</a></span>
+  <span class="brand" onclick="go('launcher')">Ultimate Research Tool</span>
+  <span class="topnav" id="mainnav"><a data-v="launcher">Tools</a><a data-v="models">Models</a><a data-v="learning">Learning</a></span>
+  <span class="topnav toolnav" id="toolnav"></span>
   <div class="spacer"></div>
   <span id="paperbar" class="row" style="display:none"></span>
 </header>
@@ -107,7 +115,22 @@ async function load() {
   render();
 }
 
-function go(v) { view = v; if (v !== "paper") tab = "paper"; render(); }
+const ROUTES = { launcher: "", home: "writing", papers: "writing/papers", paper: "writing/paper", models: "models", learning: "learning" };
+function go(v) {
+  view = v;
+  if (v !== "paper") tab = "paper";
+  const hash = "#/" + (ROUTES[v] ?? v.replace(/^tool:/, ""));
+  if (location.hash !== hash) history.pushState(null, "", hash);
+  render();
+}
+function viewFromHash() {
+  const h = location.hash.replace(/^#\/?/, "");
+  const found = Object.entries(ROUTES).find(([, r]) => r === h);
+  if (found) return found[0];
+  if (H?.tools?.some((t) => t.id === h)) return h === "writing" ? "home" : `tool:${h}`;
+  return "launcher";
+}
+window.addEventListener("popstate", () => { view = viewFromHash(); render(); });
 
 function showJob(job) {
   const el = $("#status");
@@ -140,7 +163,9 @@ async function run(step, extra = {}) {
 
 // ---------- header + tabs ----------
 function renderChrome() {
-  for (const a of document.querySelectorAll(".topnav a")) a.classList.toggle("on", a.dataset.v === view || (view === "paper" && a.dataset.v === "papers"));
+  for (const a of document.querySelectorAll("#mainnav a")) a.classList.toggle("on", a.dataset.v === view || (a.dataset.v === "launcher" && (WRITING_VIEWS.has(view) || view.startsWith("tool:"))));
+  const toolnav = $("#toolnav");
+  toolnav.innerHTML = WRITING_VIEWS.has(view) ? `<span class="crumb">Writing</span><a data-v="home" class="${view === "home" ? "on" : ""}">New paper</a><a data-v="papers" class="${view === "papers" || view === "paper" ? "on" : ""}">My papers</a>` : "";
   const bar = $("#paperbar"), tabs = $("#tabs");
   if (view === "paper" && S) {
     const remote = !["ollama", "lmstudio"].includes(S.config.model.provider) && !/localhost|127\.0\.0\.1/.test(S.config.model.baseUrl || "");
@@ -257,6 +282,89 @@ function paperItem(p) {
 }
 async function openPaper(dir) { await api("/api/open", { dir }); await load(); tab = "paper"; go("paper"); }
 
+// ---------- the toolbox: home screen with one card per tool ----------
+const WRITING_VIEWS = new Set(["home", "papers", "paper"]);
+views.launcher = () => {
+  const card = (t) => `<div class="tool ${t.status}" onclick="openTool('${t.id}')">
+      <div class="glyph">${esc(t.glyph)}</div>
+      <div><div class="tname">${esc(t.name)} ${t.status === "ready" ? "" : `<span class="badge">${t.status === "beta" ? "beta" : "planned"}</span>`}</div>
+      <div class="muted">${esc(t.tagline)}</div></div></div>`;
+  const ready = H.tools.filter((t) => t.status !== "planned"), planned = H.tools.filter((t) => t.status === "planned");
+  return `<div class="card"><h2>Tools</h2><div class="tools">${ready.map(card).join("")}</div>
+    <h3 class="muted" style="font-size:13px;margin:18px 0 8px;font-weight:600">Coming</h3><div class="tools">${planned.map(card).join("")}</div></div>
+    <div class="grid g2"><div class="card"><h2>Models</h2><p class="muted">Every tool can use any AI you connect: your subscription, a local model, or an API key.</p><button onclick="go('models')">Set up models</button></div>
+    <div class="card"><h2>Learning</h2><p class="muted">${H.learning.packs.length ? `Learned from ${H.learning.packs.reduce((n, p) => n + p.documents, 0)} papers in ${plural(H.learning.packs.length, "field")}, plus ${plural(H.learning.feedback, "decision")} of yours.` : "Teach it with real papers from your field to keep improving the writing."}</p><button onclick="go('learning')">Open Learning</button></div></div>`;
+};
+function openTool(id) {
+  if (id === "writing") return go("home");
+  go(`tool:${id}`);
+}
+views.tool = () => {
+  const t = H.tools.find((x) => `tool:${x.id}` === view);
+  if (!t) return `<div class="card empty">Unknown tool.</div>`;
+  return `<div class="card"><div class="row"><div class="glyph">${esc(t.glyph)}</div><h2 style="margin:0">${esc(t.name)}</h2><span class="badge">${t.status}</span></div>
+    <p>${esc(t.description)}</p>
+    <p class="muted">This tool is not built yet. It will open here with one click, use the same models and learning as Writing, and save its work alongside your papers.</p>
+    <button onclick="go('launcher')">Back to tools</button></div>`;
+};
+
+// ---------- learning: how the app keeps improving ----------
+views.learning = () => {
+  const packs = H.learning.packs;
+  return `<div class="card"><h2>How this app keeps improving</h2>
+    <ol style="margin:0;padding-left:20px;line-height:1.7">
+      <li><strong>Real papers.</strong> Give it published papers from your field. It keeps example paragraphs for each section and learns which words are normal in the field. The writer follows those examples; the checker stops flagging words your field really uses.</li>
+      <li><strong>Your decisions.</strong> When you press <em>Keep original</em> on a rewritten paragraph, that choice is saved and becomes training data.</li>
+      <li><strong>Training done anywhere else.</strong> Build a knowledge pack on another computer and import it here, or fine-tune a model with the exported training data and connect it in Models. Compare it with the benchmark there.</li>
+    </ol></div>
+  <div class="card"><h2>Teach it with real papers</h2>
+    <div class="grid g2"><div><label class="f">Field</label><select id="learn-field">${fieldOptions(H.model ? "general" : "general")}</select></div>
+    <div><label class="f">Papers (PDF, Markdown, text or LaTeX)</label><input type="file" id="learn-files" multiple accept=".pdf,.md,.txt,.tex"></div></div>
+    <div class="row" style="margin-top:12px"><button data-busy class="primary" onclick="learnFiles()">Learn from these papers</button><span class="muted" id="learn-progress"></span></div>
+    <p class="hint">Papers are read on this computer and kept in ~/.urt/learned. Use papers you have the right to read; the packs are for your own use.</p></div>
+  <div class="card"><h2>What it has learned</h2>${packs.length ? `<table><thead><tr><th>Field</th><th>Papers</th><th>Example paragraphs</th><th>Words</th><th>Updated</th><th></th></tr></thead><tbody>
+    ${packs.map((p) => `<tr><td>${esc(H.fields.find((f) => f.id === p.field)?.label ?? p.field)}</td><td class="n">${p.documents}</td><td class="n">${p.paragraphs}</td><td class="n">${p.words.toLocaleString()}</td><td class="muted">${esc(p.updated.slice(0, 10))}</td><td><a href="/api/learn/pack/${encodeURIComponent(p.field)}.json">Download pack</a></td></tr>`).join("")}</tbody></table>` : '<p class="muted">Nothing yet.</p>'}
+    <p class="muted" style="margin-top:12px">Decisions saved: ${H.learning.feedback}</p></div>
+  <div class="card"><h2>Bring in training from elsewhere</h2>
+    <div class="grid g2"><div><label class="f">Import a knowledge pack (.json)</label><input type="file" id="pack-file" accept=".json"><div class="row" style="margin-top:8px"><button onclick="importPack()">Import pack</button></div></div>
+    <div><label class="f">Training data for fine-tuning a model elsewhere</label><p style="margin:4px 0"><a class="dl" href="/api/learn/training.jsonl">Download training data (.jsonl)</a></p>
+    <p class="hint">Chat-format examples from the learned papers plus your rejected rewrites as preference pairs. After fine-tuning, connect the model in Models (e.g. through Ollama) and run the benchmark to see if it writes better.</p></div></div></div>`;
+};
+async function learnFiles() {
+  const files = [...$("#learn-files").files];
+  if (!files.length) return alert("Choose some papers first.");
+  const field = $("#learn-field").value;
+  let added = 0, paras = 0;
+  for (const [i, f] of files.entries()) {
+    $("#learn-progress").textContent = `Reading ${i + 1} of ${files.length}: ${f.name}…`;
+    try {
+      const r = await fetch(`/api/learn/upload?field=${encodeURIComponent(field)}&name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      added += j.added; paras += j.paragraphs;
+    } catch (e) { $("#learn-progress").textContent = `${f.name}: ${e.message}`; }
+  }
+  await load();
+  go("learning");
+  $("#learn-progress").textContent = `Learned ${plural(added, "new paper")}, ${plural(paras, "example paragraph")}.`;
+}
+async function importPack() {
+  const f = $("#pack-file").files[0];
+  if (!f) return;
+  const r = await fetch("/api/learn/import", { method: "POST", body: f });
+  const j = await r.json();
+  if (!r.ok) return alert(j.error);
+  await load();
+  go("learning");
+}
+async function toggleRevision(i) {
+  try { await api("/api/revisions/toggle", { index: i }); } catch (e) { return alert(e.message); }
+  await load();
+  tab = "changes";
+  render();
+}
+
+
 views.papers = () => `<div class="card"><h2>My papers</h2><p class="muted">Saved in ${esc(H.workspace)}</p>
   <div class="list">${H.projects.map(paperItem).join("") || '<p class="muted">None yet. Start one from New paper.</p>'}</div></div>`;
 
@@ -303,7 +411,7 @@ tabs.changes = () => {
   const kept = S.revisions.filter((r) => r.status === "kept" && r.reason !== "too short to rewrite");
   return `<div class="card"><h2>${S.revisions.filter((r) => r.status === "rewritten").length} paragraphs rewritten${kept.length ? `, ${kept.length} kept as they were` : ""}</h2>
     <p class="muted">Left: your draft. Right: the improved version. A paragraph is kept unchanged when every attempt to rewrite it changed a number or citation.</p>
-    ${S.revisions.map((r) => `<div><strong>${esc(r.section)}</strong> <span class="muted">¶${r.index}</span> ${r.status === "kept" ? `<span class="badge">kept${r.reason ? `: ${esc(r.reason.slice(0, 80))}` : ""}</span>` : ""}
+    ${S.revisions.map((r, i) => `<div><strong>${esc(r.section)}</strong> <span class="muted">¶${r.index}</span> ${r.status === "kept" ? `<span class="badge">kept${r.reason ? `: ${esc(r.reason.slice(0, 80))}` : ""}</span>` : ""} ${r.reason === "too short to rewrite" || (r.status === "kept" && r.reason !== "kept by you") ? "" : `<button class="small" onclick="toggleRevision(${i})">${r.status === "rewritten" ? "Keep original" : "Use rewrite"}</button>`}
       <div class="diff"><div class="before">${esc(r.before)}</div><div class="after">${esc(r.after)}</div></div></div>`).join("")}</div>`;
 };
 tabs.original = () => `<div class="card"><h2>Your original draft</h2><pre style="white-space:pre-wrap;font:inherit">${esc(S.original)}</pre></div>`;
@@ -377,14 +485,14 @@ function render() {
       b.onclick = () => run("draft", { section: h.id.slice(4) });
       h.appendChild(b);
     }
-  } else $("#view").innerHTML = views[view]();
+  } else $("#view").innerHTML = (view.startsWith("tool:") ? views.tool : views[view] ?? views.launcher)();
   if (view === "home" && !$("#new-name").value) onProvider("new");
   showJob(H.job);
 }
 
-document.querySelector(".topnav").onclick = (e) => { const v = e.target.closest("a")?.dataset.v; if (v) { saveForm(); go(v); } };
+for (const nav of document.querySelectorAll(".topnav")) nav.onclick = (e) => { const v = e.target.closest("a")?.dataset.v; if (v) { saveForm(); go(v); } };
 $("#tabs").onclick = (e) => { const t = e.target.closest("a")?.dataset.tab; if (t) { tab = t; render(); } };
-load().then(() => { if (S) go("paper"); });
+load().then(() => { view = viewFromHash(); if (view === "paper" && !S) view = "home"; render(); });
 </script>
 </body>
 </html>
