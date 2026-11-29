@@ -1,6 +1,14 @@
-# Ultimate Research Tool: Plan v0.2
+# Ultimate Research Tool: Plan v0.3
 
-*Updated 2026-11-28. v0.1 is preserved in `ai-review/paste-this.md`. The reasoning behind the changes is in `ai-review/synthesis.md` (merged feedback from 15 AIs).*
+*Updated 2026-11-29. v0.1 is preserved in `ai-review/paste-this.md`. The reasoning behind the changes is in `ai-review/synthesis.md` (merged feedback from 15 AIs).*
+
+**New in v0.3 (all built):**
+- **Paste box.** One box, chatbot-style: paste notes, results, tables and references, get a full paper. The pasted text is sorted into notes, tables and references automatically. Values a model pulls out of sentences must appear verbatim in the paste.
+- **Improve an existing draft.** Paste a paper written elsewhere (e.g. with another AI). It is rewritten paragraph by paragraph in the genre's style and the author's voice, with numbers, p-values, citations and formulas locked, plus a before/after view.
+- **Genres as skills.** Ten genres and six fields are Markdown files with a YAML header. Projects can add their own; this is the basis for more skills later.
+- **Any model.** 13 providers: local (Ollama, LM Studio), API keys (Anthropic, OpenAI, Gemini, Mistral, DeepSeek, xAI, Groq, Together, Azure), OpenRouter, and any OpenAI-compatible server. Keys are stored only on the user's computer.
+- **Our benchmark (`urt bench`).** Three deterministic paper-writing tasks scored 0–100, with a project leaderboard plus each user's own results.
+- **Fewer repeats.** Each section knows which claims earlier sections already made, and a check flags near-duplicate sentences.
 
 ---
 

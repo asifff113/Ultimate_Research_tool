@@ -32,7 +32,23 @@ export const RULES: Record<string, { title: string; severity: Severity }> = {
   URT108: { title: "Priority claim", severity: "warning" },
   URT109: { title: "Repeated sentence", severity: "warning" },
   URT005: { title: "Internal claim id in the text", severity: "error" },
+  URT006: { title: "Unit not supported by your data", severity: "warning" },
 };
+
+/** A "%" written after a value whose table column is not a percentage (e.g. a score of 25.9 written as "25.9%"). */
+function percentMismatches(p: Project, para: string): string[] {
+  const out: string[] = [];
+  for (const m of para.matchAll(/\{\{\s*([^{}]+?)\s*\}\}\s*%/g)) {
+    const expr = m[1]!;
+    if (/pct\(/.test(expr)) continue;
+    const refs = expr.match(/[A-Za-z_]\w*(?:\.\w+)+/g) ?? [];
+    const cells = refs.map((r) => p.cells.get(r)).filter((c): c is NonNullable<typeof c> => !!c);
+    // Metrics usually reported as percentages are fine even when the column header doesn't say "%".
+    const pctLike = /%|percent|rate|proportion|share|recall|precision|accuracy|\bacc\b|f1|auc|coverage|agreement/i;
+    if (cells.length && cells.every((c) => !/%/.test(c.raw) && !pctLike.test(c.col))) out.push(m[0]);
+  }
+  return out;
+}
 
 const sentences = (para: string) => para.split(/(?<=[.!?])\s+(?=[A-Z[{(])/).filter(Boolean);
 const clip = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -72,8 +88,10 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
         flags.push({ rule, severity: severity ?? RULES[rule]!.severity, section: part.heading, paragraph: pi + 1, excerpt: clip(excerpt), message, fix });
 
       for (const e of renderRefs(para, p.cells).errors) add("URT001", e.token, `${e.message}.`, "Use a reference from your tables, or fix the table.");
+      for (const t of percentMismatches(p, para)) add("URT006", t, "A percent sign follows a value whose column in your data is not a percentage.", "Remove the % or use the right unit (points, hours, …).");
       for (const s of findStrayNumbers(para, p.notesNumbers)) {
-        if (!s.inNotes) add("URT002", s.context, `"${s.number}" does not come from your tables or notes.`, "Replace it with a {{reference}} to the cell it came from, or delete it.");
+        // In revise mode numbers are locked to the original draft instead of tables.
+        if (!s.inNotes && p.config.mode !== "revise") add("URT002", s.context, `"${s.number}" does not come from your tables or notes.`, "Replace it with a {{reference}} to the cell it came from, or delete it.");
       }
       if (para.includes(CITATION_NEEDED)) add("URT003", para.slice(Math.max(0, para.indexOf(CITATION_NEEDED) - 80), para.indexOf(CITATION_NEEDED) + 18), "This statement needs a source that is not in your library.", "Add the reference to refs.bib and cite it, or cut the statement.");
       for (const key of citationKeys(para)) if (!p.bibKeys.has(key)) add("URT004", `[@${key}]`, `"${key}" is not in refs.bib.`, "Add the entry to refs.bib or fix the key.");

@@ -5,234 +5,375 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ultimate Research Tool</title>
 <style>
-:root{--bg:#f6f5f2;--panel:#fff;--ink:#1d1d1f;--muted:#6b6b70;--line:#e3e1dc;--accent:#2f5bd3;--accent-ink:#fff;--warn:#b86e00;--err:#c62828;--ok:#2e7d32}
-@media (prefers-color-scheme: dark){:root{--bg:#121212;--panel:#1b1b1d;--ink:#ececec;--muted:#9a9aa0;--line:#2c2c30;--accent:#7b9cff;--accent-ink:#0d0d0d}}
+:root{--bg:#f6f5f2;--panel:#fff;--ink:#1d1d1f;--muted:#6b6b70;--line:#e3e1dc;--accent:#2f5bd3;--accent-ink:#fff;--soft:#eef2fd;--warn:#b86e00;--err:#c62828;--ok:#2e7d32}
+@media (prefers-color-scheme: dark){:root{--bg:#121212;--panel:#1b1b1d;--ink:#ececec;--muted:#9a9aa0;--line:#2c2c30;--accent:#7b9cff;--accent-ink:#0d0d0d;--soft:#1e2538}}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
-header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:12px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-header h1{font-size:16px;margin:0;font-weight:650}
-header .sub{color:var(--muted);font-size:13px}
-.badge{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
-.badge.local{color:var(--ok);border-color:currentColor}.badge.remote{color:var(--warn);border-color:currentColor}
+header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 24px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.brand{font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+.topnav a{margin-right:4px;padding:6px 10px;border-radius:7px;color:var(--muted);text-decoration:none;cursor:pointer;white-space:nowrap}
+.topnav a.on,.topnav a:hover{color:var(--ink);background:var(--bg)}
 .spacer{flex:1}
+.badge{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.badge.local{color:var(--ok);border-color:currentColor}.badge.remote{color:var(--warn);border-color:currentColor}.badge.revise{color:var(--accent);border-color:currentColor}
 button{font:inherit;font-size:14px;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
 button:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button.big{font-size:16px;padding:11px 22px}
 button:disabled{opacity:.5;cursor:default}
 button.small{font-size:12px;padding:3px 9px}
-nav{display:flex;gap:4px;padding:0 24px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
-nav a{padding:10px 14px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
-@media (max-width:700px){header{position:static;padding:12px 16px}nav{padding:0 8px}main{padding:16px 12px}}
-nav a.on{color:var(--ink);border-color:var(--accent)}
+nav.tabs{display:flex;gap:4px;padding:0 24px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
+nav.tabs a{padding:10px 14px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+nav.tabs a.on{color:var(--ink);border-color:var(--accent)}
 main{max-width:1100px;margin:0 auto;padding:24px}
-.status{font-size:13px;color:var(--muted);padding:8px 24px;background:var(--panel);border-bottom:1px solid var(--line);display:none}
+.status{font-size:13px;color:var(--muted);padding:8px 24px;background:var(--soft);border-bottom:1px solid var(--line);display:none}
 .status.on{display:block}.status.err{color:var(--err)}
+.status ol{margin:4px 0 0;padding-left:20px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
-.card h2{margin:0 0 12px;font-size:15px}
+.card,.paper{overflow-x:auto;max-width:100%}
+main{overflow-x:hidden}
+.card h2{margin:0 0 12px;font-size:16px}
 .muted{color:var(--muted)}
-.paper{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 40px 32px}
-.paper{font-family:Georgia,'Times New Roman',serif;font-size:17px;line-height:1.65}
+.paper{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 40px 32px;font-family:Georgia,'Times New Roman',serif;font-size:17px;line-height:1.65}
 /*PAPER_CSS*/
-.paper body,.paper{max-width:none}
+.paper{max-width:none}
 .paper h2 .small{margin-left:10px;font-family:system-ui,sans-serif;vertical-align:middle}
+.paper .ref{font-size:.92em;margin:4px 0}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 td.n{font-variant-numeric:tabular-nums}
-textarea,select,input{font:inherit;font-size:14px;width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+textarea,select,input{font:inherit;font-size:14px;width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)}
 textarea{min-height:60px;resize:vertical}
+.paste{min-height:340px;font-size:14px;line-height:1.5}
 .notes{min-height:420px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
-.claim-type{width:130px}.claim-strength{width:110px}
+label.f{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.grid{display:grid;gap:12px}
+.g3{grid-template-columns:2fr 1.4fr 2fr}.g2{grid-template-columns:1fr 1fr}.gm{grid-template-columns:1.2fr 2fr}
+@media (max-width:800px){.g3,.g2,.gm{grid-template-columns:1fr}.paper{padding:8px 18px 24px}header{position:static}main{padding:16px 12px}}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:14px}
+.seg button{border:0;border-radius:0;padding:9px 16px}
+.seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
 .tag{display:inline-block;font-size:12px;font-family:ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin:2px 3px 2px 0}
 .problem{color:var(--warn);font-size:13px}
 .flag{margin:.5em 0;padding:.6em .8em;border-left:4px solid #bbb;background:var(--bg);border-radius:0 6px 6px 0;font-size:14px}
 .flag.error{border-color:var(--err)}.flag.warning{border-color:var(--warn)}
 .flag code{font-size:12.5px;color:var(--muted)}
-.empty{text-align:center;padding:60px 20px;color:var(--muted)}
-.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-@media (max-width:800px){.grid2{grid-template-columns:1fr}.paper{padding:8px 18px 24px}}
+.empty{text-align:center;padding:50px 20px;color:var(--muted)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.list .item{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.list .item:hover .t{color:var(--accent)}
+.list .t{font-weight:600}
 a.dl{display:inline-block;margin:4px 8px 4px 0;padding:8px 14px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none}
 a.dl:hover{border-color:var(--accent)}
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 18px}
+.diff div{padding:10px 12px;border-radius:8px;font-size:14px;background:var(--bg)}
+.diff .before{border-left:3px solid #c9c4b8}.diff .after{border-left:3px solid var(--accent)}
+.score{font-weight:700;font-variant-numeric:tabular-nums}
+.hint{font-size:13px;color:var(--muted);margin-top:6px}
+.warnbox{background:#fff6e5;border:1px solid #f0d29a;color:#6a4a00;padding:10px 12px;border-radius:8px;font-size:14px;margin-bottom:14px}
+@media (prefers-color-scheme: dark){.warnbox{background:#3a2c08;border-color:#6a5212;color:#f5dfaa}}
 </style>
 </head>
 <body>
 <header>
-  <div><h1 id="title">Ultimate Research Tool</h1><div class="sub" id="sub"></div></div>
-  <span class="badge" id="model"></span>
+  <span class="brand" onclick="go('home')">Ultimate Research Tool</span>
+  <span class="topnav"><a data-v="home">New paper</a><a data-v="papers">My papers</a><a data-v="models">Models</a></span>
   <div class="spacer"></div>
-  <button id="btn-check">Re-check</button>
-  <button id="btn-export">Export</button>
-  <button class="primary" id="btn-write">Write paper</button>
+  <span id="paperbar" class="row" style="display:none"></span>
 </header>
 <div class="status" id="status"></div>
-<nav id="tabs">
-  <a data-tab="paper" class="on">Paper</a>
-  <a data-tab="claims">Claims</a>
-  <a data-tab="inputs">Notes &amp; data</a>
-  <a data-tab="check">Check</a>
-  <a data-tab="export">Export</a>
-</nav>
+<nav class="tabs" id="tabs" style="display:none"></nav>
 <main id="view"></main>
 
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-let S = null, tab = "paper", polling = null;
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+let H = null, S = null, view = "home", tab = "paper", mode = "write", polling = null;
+const draftForm = { text: "", title: "", genre: "", field: "", samples: "" };
+
+async function api(path, body, method) {
+  const r = await fetch(path, body === undefined ? { method: method ?? "GET" } : { method: method ?? "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error ?? `HTTP ${r.status}`);
+  return data;
+}
 
 async function load() {
-  S = await (await fetch("/api/state")).json();
-  $("#title").textContent = S.config.title;
-  $("#sub").textContent = `${S.dir} · ${S.config.field} · ${S.config.paperType}`;
-  const remote = !["ollama"].includes(S.config.model.provider) && !/localhost|127\.0\.0\.1/.test(S.config.model.baseUrl || "");
-  const m = $("#model");
-  m.textContent = `${S.config.model.provider} · ${S.config.model.name}${remote ? " · remote" : " · local"}`;
-  m.className = `badge ${remote ? "remote" : "local"}`;
-  $("#btn-write").textContent = S.draft ? "Rewrite paper" : "Write paper";
-  $("#btn-check").disabled = $("#btn-export").disabled = !S.draft;
-  showJob(S.job);
+  H = await api("/api/home");
+  S = H.current ? await api("/api/state") : null;
+  if (S && S.home) S = null;
+  showJob(H.job);
   render();
 }
 
+function go(v) { view = v; if (v !== "paper") tab = "paper"; render(); }
+
 function showJob(job) {
   const el = $("#status");
-  const busy = job.running;
-  for (const b of document.querySelectorAll("header button, .paper h2 button")) b.disabled = busy || (!S.draft && b.id !== "btn-write");
-  if (busy) {
+  if (job.running) {
     el.className = "status on";
-    el.textContent = `Working: ${job.messages.at(-1) ?? job.step}…`;
+    el.innerHTML = `<strong>Working…</strong> ${esc(job.messages.at(-1) ?? job.kind)}${job.messages.length > 1 ? `<ol>${job.messages.slice(-6, -1).map((m) => `<li>${esc(m)}</li>`).join("")}</ol>` : ""}`;
     if (!polling) polling = setInterval(poll, 1500);
   } else if (job.error) {
     el.className = "status on err";
     el.textContent = `Stopped: ${job.error}`;
-  } else if (job.finishedAt && job.messages.length) {
-    el.className = "status on";
-    el.textContent = `Done: ${job.messages.at(-1)}`;
-    setTimeout(() => (el.className = "status"), 4000);
   } else el.className = "status";
+  for (const b of document.querySelectorAll("button[data-busy]")) b.disabled = job.running;
 }
 
 async function poll() {
-  const job = await (await fetch("/api/job")).json();
+  const job = await api("/api/job");
   if (!job.running) {
     clearInterval(polling);
     polling = null;
+    const wasNew = job.openWhenDone;
     await load();
+    if (wasNew && !job.error && view !== "paper") go("paper");
   } else showJob(job);
 }
 
 async function run(step, extra = {}) {
-  const r = await fetch("/api/run", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ step, ...extra }) });
-  if (!r.ok) return alert((await r.json()).error);
-  S.job = { running: true, step, messages: [] };
-  showJob(S.job);
+  try { await api("/api/run", { step, ...extra }); } catch (e) { return alert(e.message); }
+  showJob({ running: true, kind: step, messages: [] });
 }
 
-const views = {
-  paper() {
-    if (!S.draft) return `<div class="card empty"><p><strong>No draft yet.</strong></p><p>Fill in your notes, add result tables and references (Notes &amp; data tab), then press <strong>Write paper</strong>.</p><p class="muted">${plural(S.tables.length, "table")} · ${plural(S.bib.length, "reference")} · ${plural(S.samples.length, "writing sample")}</p></div>`;
-    const s = S.flagSummary;
-    return `<p class="muted">Hover a highlighted number to see the table cell it came from. Check: ${s.errors} errors, ${s.warnings} warnings, ${s.info} notes.</p><div class="paper" id="paper">${S.paperHtml}</div>`;
-  },
-  claims() {
-    if (!S.ledger) return `<div class="card empty"><p>No claims yet. They are built from your notes and tables when you write the paper.</p><button onclick="run('ledger')">Build claims only</button></div>`;
-    const probs = {};
-    for (const p of S.ledgerProblems) (probs[p.claim] ??= []).push(p.problem);
-    const types = ["background", "method", "observation", "interpretation", "limitation", "contribution"];
-    const strengths = ["direct", "supported", "tentative"];
-    const rows = S.ledger.claims.map((c, i) => `<tr data-i="${i}">
-      <td>${esc(c.id)}</td>
-      <td><select class="claim-type">${types.map((t) => `<option ${t === c.type ? "selected" : ""}>${t}</option>`).join("")}</select>
-          <select class="claim-strength" style="margin-top:4px">${strengths.map((t) => `<option ${t === c.strength ? "selected" : ""}>${t}</option>`).join("")}</select></td>
-      <td><textarea class="claim-text">${esc(c.text)}</textarea>
-          <div>${c.cells.map((r) => `<span class="tag" title="data">${esc(r)}</span>`).join("")}${c.citations.map((k) => `<span class="tag" title="citation">@${esc(k)}</span>`).join("")}</div>
-          ${(probs[c.id] ?? []).map((p) => `<div class="problem">⚠ ${esc(p)}</div>`).join("")}</td>
-      <td><button class="small" onclick="delClaim(${i})">Remove</button></td></tr>`).join("");
-    return `<div class="card"><div class="row"><h2 style="margin:0">Claims the paper makes</h2><div class="spacer"></div>
-      <button onclick="saveClaims()">Save edits</button><button onclick="saveClaims().then(()=>run('draft'))">Save and rewrite paper</button></div>
-      <p class="muted">This is your thinking, in structured form. Edit the wording, type, or strength; remove anything wrong. The paper is written only from these claims.</p>
-      <table><thead><tr><th>ID</th><th>Type / strength</th><th>Claim and its evidence</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-      ${S.outline ? `<div class="card"><h2>Outline</h2>${S.outline.sections.map((s) => `<p><strong>${esc(s.heading)}</strong><br>${s.paragraphs.map((p, i) => `<span class="muted">${i + 1}.</span> ${esc(p.point)} ${p.claims.map((c) => `<span class="tag">${esc(c)}</span>`).join("")}`).join("<br>")}</p>`).join("")}</div>` : ""}`;
-  },
-  inputs() {
-    const tables = S.tables.map((t) => `<div class="card"><h2>Table "${esc(t.name)}" <span class="muted" style="font-weight:400">${esc(t.file)}${t.caption ? ` · ${esc(t.caption)}` : ""}</span></h2>
-      <table><thead><tr><th>${esc(t.rowHeader)}</th>${t.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>
-      ${t.rows.map((r) => `<tr><td>${esc(r.label)}</td>${r.cells.map((v, ci) => { const cell = t.cells.find((x) => x.row === r.label && x.col === t.columns[ci]); return `<td class="n" title="${esc(cell ? `{{${cell.ref}}}` : "")}">${esc(v)}</td>`; }).join("")}</tr>`).join("")}
-      </tbody></table></div>`).join("");
-    return `<div class="grid2"><div class="card"><div class="row"><h2 style="margin:0">notes.md</h2><div class="spacer"></div><button onclick="saveNotes()">Save notes</button></div>
-      <p class="muted">Bullet points are fine. The paper will contain nothing that is not here, in your tables, or in your references.</p>
-      <textarea class="notes" id="notes">${esc(S.notes)}</textarea></div>
-      <div><div class="card"><h2>References (refs.bib): ${S.bib.length}</h2>${S.bib.map((b) => `<div style="margin:6px 0"><span class="tag">@${esc(b.key)}</span> ${esc(b.title)} <span class="muted">${esc(b.year)}</span></div>`).join("") || '<p class="muted">Empty: claims that need sources will be marked [citation needed].</p>'}</div>
-      <div class="card"><h2>Writing samples (samples/)</h2>${S.samples.map((f) => `<div>${esc(f)}</div>`).join("") || '<p class="muted">None. Add 2–5 pieces of your own writing to match your voice.</p>'}</div></div></div>
-      ${tables || '<div class="card empty">No result tables in results/ yet.</div>'}`;
-  },
-  check() {
-    if (!S.draft) return `<div class="card empty">Write the paper first.</div>`;
-    const order = { error: 0, warning: 1, info: 2 };
-    const flags = [...S.flags].sort((a, b) => order[a.severity] - order[b.severity]);
-    return `<div class="card"><h2>${S.flagSummary.errors} errors · ${S.flagSummary.warnings} warnings · ${S.flagSummary.info} notes</h2>
-      <p class="muted">Errors break the link to your data or library. Warnings are things reviewers notice. Notes are style suggestions.</p>
-      ${flags.map((f) => `<div class="flag ${f.severity}"><strong>${esc(S.rules[f.rule]?.title ?? f.rule)}</strong> <span class="muted">${f.rule} · ${esc(f.section)} ¶${f.paragraph}</span><br>${esc(f.message)}<br><code>${esc(f.excerpt)}</code>${f.fix ? `<br><em>${esc(f.fix)}</em>` : ""}</div>`).join("") || "<p>No issues found.</p>"}</div>`;
-  },
-  export() {
-    if (!S.draft) return `<div class="card empty">Write the paper first.</div>`;
-    const labels = { "paper.docx": "Word (.docx)", "paper.tex": "LaTeX (.tex)", "refs.bib": "refs.bib (for LaTeX)", "paper.md": "Markdown", "report.html": "HTML report" };
-    return `<div class="card"><h2>Files</h2>${S.outputs.map((f) => `<a class="dl" href="/out/${f}" target="_blank">${labels[f] ?? f}</a>`).join("") || '<p class="muted">Press Export to create them.</p>'}
-      <p class="muted">Saved in the project's out/ folder. Press Export again after editing claims or rewriting sections.</p></div>
-      <div class="card"><h2>AI use statement</h2><p>${esc(S.disclosure)}</p><p class="muted">Included at the end of every export. Many journals ask for one; edit it to match your venue's wording.</p></div>
-      <div class="card"><h2>What was sent where</h2>${S.log.length ? `<table><thead><tr><th>When</th><th>Step</th><th>Model</th><th>Where</th><th>Characters sent</th></tr></thead><tbody>${S.log.slice().reverse().map((e) => `<tr><td>${esc(e.time.replace("T", " ").slice(0, 19))}</td><td>${esc(e.action)}</td><td>${esc(e.model)}</td><td>${e.remote ? "remote" : "this computer"}</td><td class="n">${e.inputChars.toLocaleString()}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">Nothing yet.</p>'}</div>`;
-  },
-};
-
-function render() {
-  $("#view").innerHTML = views[tab]();
-  if (tab === "paper" && S.draft) {
-    for (const h of document.querySelectorAll("#paper h2[id^=sec-]")) {
-      const id = h.id.slice(4);
-      const b = document.createElement("button");
-      b.className = "small";
-      b.textContent = "Rewrite";
-      b.disabled = S.job.running;
-      b.onclick = () => run("draft", { section: id });
-      h.appendChild(b);
-    }
+// ---------- header + tabs ----------
+function renderChrome() {
+  for (const a of document.querySelectorAll(".topnav a")) a.classList.toggle("on", a.dataset.v === view || (view === "paper" && a.dataset.v === "papers"));
+  const bar = $("#paperbar"), tabs = $("#tabs");
+  if (view === "paper" && S) {
+    const remote = !["ollama", "lmstudio"].includes(S.config.model.provider) && !/localhost|127\.0\.0\.1/.test(S.config.model.baseUrl || "");
+    bar.style.display = "flex";
+    bar.innerHTML = `<span class="muted" style="max-width:380px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.config.title)}</span>
+      ${S.config.mode === "revise" ? '<span class="badge revise">improved draft</span>' : ""}
+      <span class="badge ${remote ? "remote" : "local"}">${esc(S.config.model.provider)} · ${esc(S.config.model.name)}</span>
+      <button data-busy onclick="run('export')" ${S.draft ? "" : "disabled"}>Export</button>
+      <button data-busy class="primary" onclick="run('${S.config.mode === "revise" || S.draft ? "draft" : "write"}')">${S.config.mode === "revise" ? "Improve again" : S.draft ? "Rewrite paper" : "Write paper"}</button>`;
+    const list = S.config.mode === "revise"
+      ? [["paper", "Paper"], ["changes", "Changes"], ["original", "Original"], ["check", "Check"], ["export", "Export"], ["settings", "Settings"]]
+      : [["paper", "Paper"], ["claims", "Claims"], ["inputs", "Notes & data"], ["check", "Check"], ["export", "Export"], ["settings", "Settings"]];
+    tabs.style.display = "flex";
+    tabs.innerHTML = list.map(([id, label]) => `<a data-tab="${id}" class="${tab === id ? "on" : ""}">${label}</a>`).join("");
+  } else {
+    bar.style.display = "none";
+    tabs.style.display = "none";
   }
 }
 
-function collectClaims() {
-  const claims = S.ledger.claims.map((c, i) => {
-    const tr = document.querySelector(`tr[data-i="${i}"]`);
-    return tr ? { ...c, text: $(".claim-text", tr).value.trim(), type: $(".claim-type", tr).value, strength: $(".claim-strength", tr).value } : c;
-  });
-  return { claims };
+// ---------- home: the paste box ----------
+function providerOptions(selected) {
+  return H.providers.map((p) => `<option value="${p.id}" ${p.id === selected ? "selected" : ""}>${esc(p.label)}${p.hasKey ? "" : " — no key yet"}</option>`).join("");
 }
-async function saveClaims() {
-  const body = collectClaims();
-  const r = await fetch("/api/ledger", { method: "PUT", body: JSON.stringify(body) });
-  if (!r.ok) return alert((await r.json()).error);
+function modelPicker(prefix, model) {
+  const prov = model?.provider ?? "ollama";
+  const info = H.providers.find((p) => p.id === prov);
+  return `<div class="grid gm"><div><label class="f">Model provider</label><select id="${prefix}-prov" onchange="onProvider('${prefix}')">${providerOptions(prov)}</select></div>
+    <div><label class="f">Model name</label><input id="${prefix}-name" value="${esc(model?.name ?? "")}" placeholder="e.g. ${esc(info?.example ?? "")}">
+    <div class="hint" id="${prefix}-hint">${keyHint(info)}</div></div></div>
+    <div id="${prefix}-cmdrow" style="margin-top:10px;${info?.needsCommand || model?.command ? "" : "display:none"}"><label class="f">Command</label><input id="${prefix}-cmd" value="${esc(model?.command ?? "")}" placeholder="e.g. my-ai-cli --print"></div>
+    <div id="${prefix}-urlrow" style="margin-top:10px;${info?.needsUrl || model?.baseUrl ? "" : "display:none"}"><label class="f">Server URL</label><input id="${prefix}-url" value="${esc(model?.baseUrl ?? "")}" placeholder="${esc(info?.defaultUrl || "https://your-server/v1")}"></div>`;
+}
+function keyHint(info) {
+  if (!info) return "";
+  if (info.local) return "Runs on this computer. Nothing leaves your machine.";
+  if (info.needsCommand) return "Enter the command below. It receives the prompt on standard input and prints the reply.";
+  if (info.subscription) return info.installed ? "Uses your subscription through the official command-line tool on this computer (installed). Model name \"default\" uses the tool's own default." : `Not installed on this computer. ${esc(info.install ?? "")}`;
+  return info.hasKey ? "Key saved. Your text is sent to this provider when writing." : `No key yet — add one in <a href="#" onclick="go('models');return false">Models</a>.`;
+}
+function onProvider(prefix) {
+  const info = H.providers.find((p) => p.id === $(`#${prefix}-prov`).value);
+  $(`#${prefix}-name`).placeholder = `e.g. ${info?.example ?? ""}`;
+  if (!$(`#${prefix}-name`).value || prefix === "new") $(`#${prefix}-name`).value = info?.local && H.model?.provider === info.id ? H.model.name : info?.example ?? "";
+  $(`#${prefix}-hint`).innerHTML = keyHint(info);
+  $(`#${prefix}-urlrow`).style.display = info?.needsUrl ? "" : "none";
+  $(`#${prefix}-cmdrow`).style.display = info?.needsCommand ? "" : "none";
+}
+function pickedModel(prefix) {
+  const m = { provider: $(`#${prefix}-prov`).value, name: $(`#${prefix}-name`).value.trim() };
+  const url = $(`#${prefix}-url`)?.value.trim();
+  if (url) m.baseUrl = url;
+  const cmd = $(`#${prefix}-cmd`)?.value.trim();
+  if (cmd && m.provider === "command") m.command = cmd;
+  return m;
+}
+function genreOptions(sel) { return H.genres.map((g) => `<option value="${g.id}" ${g.id === sel ? "selected" : ""}>${esc(g.label)}</option>`).join(""); }
+function fieldOptions(sel) { return H.fields.map((f) => `<option value="${f.id}" ${f.id === sel ? "selected" : ""}>${esc(f.label)}</option>`).join(""); }
+function genreHint(id) { const g = H.genres.find((x) => x.id === id); return g ? `${esc(g.description)}<br><span class="muted">Sections: ${g.sections.map(esc).join(" · ")}</span>` : ""; }
+
+const views = {};
+views.home = () => {
+  const placeholder = mode === "write"
+    ? "Paste everything you have, in any order:\n\n• what you studied and why\n• what you did (data, participants, methods)\n• your results — tables pasted from Excel or Word work, and so do sentences with numbers\n• what you think it means, and limitations\n• your references (BibTeX or a plain list)\n\nThe paper will contain nothing that is not in here."
+    : "Paste the whole draft you want improved, for example one written with ChatGPT or another AI.\n\nKeep the headings (Introduction, Methods, …) and the reference list if it has one.\nEvery number and citation stays exactly as it is; the writing around them is rewritten.";
+  return `<div class="card">
+    <div class="seg"><button class="${mode === "write" ? "on" : ""}" onclick="setMode('write')">Write from my research</button><button class="${mode === "revise" ? "on" : ""}" onclick="setMode('revise')">Improve an existing draft</button></div>
+    <textarea class="paste" id="new-text" placeholder="${esc(placeholder)}">${esc(draftForm.text)}</textarea>
+    <div class="grid g3" style="margin-top:14px">
+      <div><label class="f">Genre</label><select id="new-genre" onchange="$('#genre-hint').innerHTML=genreHint(this.value)">${genreOptions(draftForm.genre || "research-article")}</select></div>
+      <div><label class="f">Field</label><select id="new-field">${fieldOptions(draftForm.field || "general")}</select></div>
+      <div><label class="f">Title (optional)</label><input id="new-title" value="${esc(draftForm.title)}" placeholder="Taken from your text if empty"></div>
+    </div>
+    <div class="hint" id="genre-hint">${genreHint(draftForm.genre || "research-article")}</div>
+    <div style="margin-top:14px">${modelPicker("new", H.model)}</div>
+    <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">Add a sample of your own writing (optional, makes it sound like you)</summary>
+      <textarea id="new-samples" style="min-height:120px;margin-top:8px" placeholder="Paste a few paragraphs you wrote yourself — a previous paper or thesis chapter.">${esc(draftForm.samples)}</textarea></details>
+    <div class="row" style="margin-top:16px"><button data-busy class="primary big" onclick="createPaper()">${mode === "write" ? "Write my paper" : "Improve my draft"}</button>
+      <span class="muted">${mode === "write" ? "Numbers are linked to what you pasted; references are never invented." : "Numbers and citations are locked; only the writing changes."}</span></div>
+  </div>
+  ${H.projects.length ? `<div class="card"><h2>Recent papers</h2><div class="list">${H.projects.slice(0, 5).map(paperItem).join("")}</div></div>` : ""}`;
+};
+function setMode(m) { saveForm(); mode = m; render(); }
+function saveForm() {
+  if (!$("#new-text")) return;
+  Object.assign(draftForm, { text: $("#new-text").value, title: $("#new-title").value, genre: $("#new-genre").value, field: $("#new-field").value, samples: $("#new-samples").value });
+}
+async function createPaper() {
+  saveForm();
+  const model = pickedModel("new");
+  try {
+    await api("/api/create", { mode, text: draftForm.text, title: draftForm.title, genre: draftForm.genre, field: draftForm.field, samples: draftForm.samples, model });
+  } catch (e) { return alert(e.message); }
+  draftForm.text = draftForm.title = draftForm.samples = "";
+  showJob({ running: true, kind: mode, messages: [mode === "write" ? "Starting…" : "Reading your draft…"] });
+  await load();
+  go("paper");
+}
+function paperItem(p) {
+  return `<div class="item" onclick="openPaper('${esc(p.dir.replace(/\\/g, "\\\\"))}')"><div style="flex:1"><div class="t">${esc(p.title)}</div>
+    <div class="muted" style="font-size:13px">${esc(p.genre)} · ${new Date(p.updated).toLocaleString()}${p.hasDraft ? "" : " · no draft yet"}</div></div>
+    ${p.mode === "revise" ? '<span class="badge revise">improved draft</span>' : '<span class="badge">written</span>'}</div>`;
+}
+async function openPaper(dir) { await api("/api/open", { dir }); await load(); tab = "paper"; go("paper"); }
+
+views.papers = () => `<div class="card"><h2>My papers</h2><p class="muted">Saved in ${esc(H.workspace)}</p>
+  <div class="list">${H.projects.map(paperItem).join("") || '<p class="muted">None yet. Start one from New paper.</p>'}</div></div>`;
+
+// ---------- models: providers, keys, benchmark ----------
+function boardTable(rows) {
+  if (!rows.length) return '<p class="muted">No results yet.</p>';
+  return `<table><thead><tr><th>#</th><th>Model</th><th>Score</th><th>Reliability</th><th>Writing</th><th>Speed</th><th>Time</th><th>Tested</th></tr></thead><tbody>
+    ${rows.map((r, i) => `<tr title="${esc(r.tasks.map((t) => `${t.name}: ${t.detail}${t.error ? " — " + t.error : ""}`).join("\n"))}"><td>${i + 1}</td><td>${esc(r.provider)}:${esc(r.model)} ${r.local ? '<span class="badge local">local</span>' : ""}</td>
+    <td class="score">${r.score}</td><td>${r.reliability}/50</td><td>${r.quality}/30</td><td>${r.speed}/20</td><td>${r.seconds}s</td><td class="muted">${esc(r.date)}</td></tr>`).join("")}</tbody></table>`;
+}
+views.models = () => `<div class="card"><h2>Which model writes papers best?</h2>
+    <p class="muted">Our benchmark runs three short tasks that mirror real use — turning notes into claims, writing a results paragraph with every number linked to the data, and improving an AI-sounding paragraph without touching its numbers. Scores are computed, not judged by another AI. Hover a row for details.</p>
+    <h3 style="font-size:14px;margin:16px 0 6px">Tested by the project</h3>${boardTable(H.boards.ours)}
+    <h3 style="font-size:14px;margin:18px 0 6px">Tested on this computer</h3>${boardTable(H.boards.mine)}
+    <div style="margin-top:16px">${modelPicker("bench", H.model)}</div>
+    <div class="row" style="margin-top:10px"><button data-busy onclick="runBench()">Benchmark this model</button><span class="muted">Takes 1–5 minutes. Remote models use a little of your API credit.</span></div></div>
+  <div class="card"><h2>Providers and keys</h2>
+    <p class="muted">Keys are stored only on this computer (~/.urt/keys.json) and are sent only to their own provider. Have a subscription instead of an API key? Claude Pro/Max, ChatGPT Plus/Pro and a Google account can be used through their official command-line tools (Claude Code, Codex CLI, Gemini CLI) — install one, sign in once, and pick it as the provider. Usage counts against your plan. OpenRouter reaches hundreds of models with one key.</p>
+    <table><thead><tr><th>Provider</th><th>Key</th><th></th></tr></thead><tbody>
+    ${H.providers.map((p) => `<tr><td>${esc(p.label)}</td><td>${p.local ? '<span class="badge local">not needed</span>' : p.subscription ? (p.needsCommand ? '<span class="muted">your command</span>' : p.installed ? '<span class="badge local">subscription · installed</span>' : `<span class="muted" title="${esc(p.install ?? "")}">CLI not installed</span>`) : !p.keyEnv ? '<span class="muted">optional</span>' : p.keyFromEnv ? '<span class="badge local">from environment</span>' : p.hasKey ? '<span class="badge local">saved</span>' : '<span class="muted">none</span>'}</td>
+      <td>${p.keyEnv ? `<div class="row"><input type="password" id="key-${p.id}" placeholder="${esc(p.keyEnv)}" style="max-width:260px" autocomplete="off"><button class="small" onclick="saveKey('${p.id}','${p.keyEnv}')">Save</button>${p.hasKey && !p.keyFromEnv ? `<button class="small" onclick="saveKey('${p.id}','${p.keyEnv}',true)">Remove</button>` : ""}</div>` : ""}</td></tr>`).join("")}
+    </tbody></table></div>`;
+async function saveKey(id, env, remove) {
+  const key = remove ? null : $(`#key-${id}`).value.trim();
+  if (!remove && !key) return;
+  await api("/api/keys", { env, key });
   await load();
 }
-function delClaim(i) {
-  S.ledger = collectClaims();
-  S.ledger.claims.splice(i, 1);
-  render();
-}
-async function saveNotes() {
-  await fetch("/api/notes", { method: "PUT", body: $("#notes").value });
-  await load();
+async function runBench() {
+  try { await api("/api/bench", pickedModel("bench")); } catch (e) { return alert(e.message); }
+  showJob({ running: true, kind: "bench", messages: ["Starting benchmark…"] });
 }
 
-$("#tabs").onclick = (e) => {
-  const t = e.target.closest("a")?.dataset.tab;
-  if (!t) return;
-  tab = t;
-  for (const a of document.querySelectorAll("#tabs a")) a.classList.toggle("on", a.dataset.tab === t);
-  render();
+// ---------- a paper ----------
+const tabs = {};
+tabs.paper = () => {
+  if (!S.draft) return `<div class="card empty"><p><strong>No draft yet.</strong></p><p>${H.job.running ? "It is being written now — progress is shown above." : "Press <strong>" + (S.config.mode === "revise" ? "Improve again" : "Write paper") + "</strong>."}</p></div>`;
+  const s = S.flagSummary;
+  const miss = S.missing?.length ? `<div class="warnbox">A ${esc(S.genre.label)} usually also has: <strong>${S.missing.map(esc).join(", ")}</strong>. Add it to your draft, or pick another genre in Settings.</div>` : "";
+  return `${miss}<p class="muted">${S.config.mode === "revise" ? "Numbers and citations are exactly as in your draft." : "Hover a highlighted number to see where it came from."} Check: ${s.errors} errors, ${s.warnings} warnings, ${s.info} notes.</p><div class="paper" id="paper">${S.paperHtml}</div>`;
 };
-$("#btn-write").onclick = () => run(S.draft ? "draft" : "write");
-$("#btn-check").onclick = async () => { await load(); tab = "check"; document.querySelector('[data-tab="check"]').click(); };
-$("#btn-export").onclick = () => run("export");
-load();
+tabs.changes = () => {
+  if (!S.revisions.length) return `<div class="card empty">No changes yet.</div>`;
+  const kept = S.revisions.filter((r) => r.status === "kept" && r.reason !== "too short to rewrite");
+  return `<div class="card"><h2>${S.revisions.filter((r) => r.status === "rewritten").length} paragraphs rewritten${kept.length ? `, ${kept.length} kept as they were` : ""}</h2>
+    <p class="muted">Left: your draft. Right: the improved version. A paragraph is kept unchanged when every attempt to rewrite it changed a number or citation.</p>
+    ${S.revisions.map((r) => `<div><strong>${esc(r.section)}</strong> <span class="muted">¶${r.index}</span> ${r.status === "kept" ? `<span class="badge">kept${r.reason ? `: ${esc(r.reason.slice(0, 80))}` : ""}</span>` : ""}
+      <div class="diff"><div class="before">${esc(r.before)}</div><div class="after">${esc(r.after)}</div></div></div>`).join("")}</div>`;
+};
+tabs.original = () => `<div class="card"><h2>Your original draft</h2><pre style="white-space:pre-wrap;font:inherit">${esc(S.original)}</pre></div>`;
+tabs.claims = () => {
+  if (!S.ledger) return `<div class="card empty"><p>No claims yet. They are built from your notes and tables when the paper is written.</p><button data-busy onclick="run('ledger')">Build claims only</button></div>`;
+  const probs = {};
+  for (const p of S.ledgerProblems) (probs[p.claim] ??= []).push(p.problem);
+  const types = ["background", "method", "observation", "interpretation", "limitation", "contribution"], strengths = ["direct", "supported", "tentative"];
+  const rows = S.ledger.claims.map((c, i) => `<tr data-i="${i}"><td>${esc(c.id)}</td>
+    <td><select class="claim-type">${types.map((t) => `<option ${t === c.type ? "selected" : ""}>${t}</option>`).join("")}</select>
+      <select class="claim-strength" style="margin-top:4px">${strengths.map((t) => `<option ${t === c.strength ? "selected" : ""}>${t}</option>`).join("")}</select></td>
+    <td><textarea class="claim-text">${esc(c.text)}</textarea><div>${c.cells.map((r) => `<span class="tag">${esc(r)}</span>`).join("")}${c.citations.map((k) => `<span class="tag">@${esc(k)}</span>`).join("")}</div>
+      ${(probs[c.id] ?? []).map((p) => `<div class="problem">⚠ ${esc(p)}</div>`).join("")}</td>
+    <td><button class="small" onclick="delClaim(${i})">Remove</button></td></tr>`).join("");
+  return `<div class="card"><div class="row"><h2 style="margin:0">Claims the paper makes</h2><div class="spacer"></div><button onclick="saveClaims()">Save edits</button><button data-busy class="primary" onclick="saveClaims().then(()=>run('draft'))">Save and rewrite</button></div>
+    <p class="muted">Your thinking, in structured form. The paper is written only from these claims.</p>
+    <table><thead><tr><th>ID</th><th>Type / strength</th><th>Claim and its evidence</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+};
+tabs.inputs = () => {
+  const tables = S.tables.map((t) => `<div class="card"><h2>Table "${esc(t.name)}" <span class="muted" style="font-weight:400">${t.caption ? esc(t.caption) : ""}</span></h2>
+    <table><thead><tr><th>${esc(t.rowHeader)}</th>${t.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>
+    ${t.rows.map((r) => `<tr><td>${esc(r.label)}</td>${r.cells.map((v) => `<td class="n">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("");
+  return `<div class="grid g2"><div class="card"><div class="row"><h2 style="margin:0">Notes</h2><div class="spacer"></div><button onclick="saveNotes()">Save notes</button></div>
+    <textarea class="notes" id="notes" style="margin-top:10px">${esc(S.notes)}</textarea></div>
+    <div><div class="card"><h2>References: ${S.bib.length}</h2>${S.bib.map((b) => `<div style="margin:6px 0"><span class="tag">@${esc(b.key)}</span> ${esc(b.title)} <span class="muted">${esc(b.year)}</span></div>`).join("") || '<p class="muted">None: statements needing a source are marked [citation needed].</p>'}</div>
+    <div class="card"><h2>Your writing samples</h2>${S.samples.map((f) => `<div>${esc(f)}</div>`).join("") || '<p class="muted">None.</p>'}</div></div></div>${tables}`;
+};
+tabs.check = () => {
+  if (!S.draft) return `<div class="card empty">Nothing to check yet.</div>`;
+  const order = { error: 0, warning: 1, info: 2 };
+  const flags = [...S.flags].sort((a, b) => order[a.severity] - order[b.severity]);
+  return `<div class="card"><h2>${S.flagSummary.errors} errors · ${S.flagSummary.warnings} warnings · ${S.flagSummary.info} notes</h2>
+    <p class="muted">Errors break the link to your data or references. Warnings are things reviewers notice. Notes are style suggestions.</p>
+    ${flags.map((f) => `<div class="flag ${f.severity}"><strong>${esc(S.rules[f.rule]?.title ?? f.rule)}</strong> <span class="muted">${f.rule} · ${esc(f.section)} ¶${f.paragraph}</span><br>${esc(f.message)}<br><code>${esc(f.excerpt)}</code>${f.fix ? `<br><em>${esc(f.fix)}</em>` : ""}</div>`).join("") || "<p>No issues found.</p>"}</div>`;
+};
+tabs.export = () => {
+  if (!S.draft) return `<div class="card empty">Nothing to export yet.</div>`;
+  const labels = { "paper.docx": "Word (.docx)", "paper.tex": "LaTeX (.tex)", "refs.bib": "refs.bib", "paper.md": "Markdown", "report.html": "HTML report" };
+  return `<div class="card"><h2>Files</h2>${S.outputs.map((f) => `<a class="dl" href="/out/${f}" target="_blank">${labels[f] ?? f}</a>`).join("") || '<p class="muted">Press Export to create them.</p>'}
+    <p class="muted">Saved in ${esc(S.dir)}\\out</p></div>
+    <div class="card"><h2>AI use statement</h2>${S.config.disclosure ? `<p>${esc(S.disclosure)}</p>` : '<p class="muted">Not included (turn it on in Settings).</p>'}</div>
+    <div class="card"><h2>What was sent where</h2>${S.log.length ? `<table><thead><tr><th>When</th><th>Step</th><th>Model</th><th>Where</th><th>Characters</th></tr></thead><tbody>${S.log.slice().reverse().map((e) => `<tr><td>${esc(e.time.replace("T", " ").slice(0, 19))}</td><td>${esc(e.action)}</td><td>${esc(e.model)}</td><td>${e.remote ? "remote" : "this computer"}</td><td class="n">${e.inputChars.toLocaleString()}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">Nothing yet.</p>'}</div>`;
+};
+tabs.settings = () => `<div class="card"><h2>Settings for this paper</h2>
+  <div class="grid g2"><div><label class="f">Title</label><input id="set-title" value="${esc(S.config.title)}"></div>
+  <div><label class="f">Genre</label><select id="set-genre">${genreOptions(S.genre.id)}</select></div>
+  <div><label class="f">Field</label><select id="set-field">${fieldOptions(S.field.id)}</select></div>
+  <div style="display:flex;align-items:end;gap:8px"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="set-disclosure" style="width:auto" ${S.config.disclosure ? "checked" : ""}> Add an AI use statement to exports</label></div></div>
+  <div style="margin-top:14px">${modelPicker("set", S.config.model)}</div>
+  <div class="row" style="margin-top:16px"><button onclick="saveSettings()">Save</button><button data-busy class="primary" onclick="saveSettings().then(()=>run(S.config.mode === 'revise' ? 'draft' : 'write', { fresh: true }))">Save and ${S.config.mode === "revise" ? "improve again" : "rewrite from scratch"}</button></div>
+  ${S.skillErrors?.length ? `<div class="problem" style="margin-top:10px">${S.skillErrors.map(esc).join("<br>")}</div>` : ""}</div>`;
+async function saveSettings() {
+  await api("/api/settings", { title: $("#set-title").value, genre: $("#set-genre").value, field: $("#set-field").value, disclosure: $("#set-disclosure").checked, model: pickedModel("set") }, "PUT");
+  await load();
+}
+function collectClaims() {
+  return { claims: S.ledger.claims.map((c, i) => { const tr = document.querySelector(`tr[data-i="${i}"]`); return tr ? { ...c, text: $(".claim-text", tr).value.trim(), type: $(".claim-type", tr).value, strength: $(".claim-strength", tr).value } : c; }) };
+}
+async function saveClaims() { await api("/api/ledger", collectClaims(), "PUT"); await load(); }
+function delClaim(i) { S.ledger = collectClaims(); S.ledger.claims.splice(i, 1); render(); }
+async function saveNotes() { await api("/api/notes", $("#notes").value, "PUT"); await load(); }
+
+function render() {
+  if (view === "paper" && !S) view = "home";
+  renderChrome();
+  if (view === "paper") {
+    $("#view").innerHTML = (tabs[tab] ?? tabs.paper)();
+    if (tab === "paper" && S.draft && S.config.mode !== "revise") for (const h of document.querySelectorAll("#paper h2[id^=sec-]")) {
+      const b = document.createElement("button");
+      b.className = "small"; b.textContent = "Rewrite"; b.dataset.busy = ""; b.disabled = H.job.running;
+      b.onclick = () => run("draft", { section: h.id.slice(4) });
+      h.appendChild(b);
+    }
+  } else $("#view").innerHTML = views[view]();
+  if (view === "home" && !$("#new-name").value) onProvider("new");
+  showJob(H.job);
+}
+
+document.querySelector(".topnav").onclick = (e) => { const v = e.target.closest("a")?.dataset.v; if (v) { saveForm(); go(v); } };
+$("#tabs").onclick = (e) => { const t = e.target.closest("a")?.dataset.tab; if (t) { tab = t; render(); } };
+load().then(() => { if (S) go("paper"); });
 </script>
 </body>
 </html>

@@ -14,6 +14,8 @@ export function disclosureStatement(p: Project, draft?: Draft): string {
   const models = new Set(readLog(p.dir).map((e) => `${e.model}${e.remote ? "" : ", run locally"}`));
   if (draft && models.size === 0) models.add(draft.model);
   const list = [...models].join("; ") || "a language model";
+  if (p.config.mode === "revise")
+    return `The language and style of this manuscript were revised with the assistance of an AI writing tool (Ultimate Research Tool, using ${list}). All numbers, citations, and claims were kept from the authors' draft. The authors reviewed the text and take full responsibility for its content.`;
   return `This manuscript was drafted with the assistance of an AI writing tool (Ultimate Research Tool, using ${list}). The authors provided the research notes, data, results, and references. The tool generated prose from the authors' claim list, and every reported value was inserted automatically from the authors' result tables. The authors reviewed and edited the text and take full responsibility for its content.`;
 }
 
@@ -52,7 +54,8 @@ export function toMarkdown(p: Project, draft: Draft): string {
   out.push("## Abstract", "", r(draft.abstract), "");
   for (const s of draft.sections) out.push(`## ${s.heading}`, "", ...paragraphs(s.text).flatMap((x) => [r(x), ""]));
   if (order.length) out.push("## References", "", ...references(p, order).flatMap((x) => [x, ""]));
-  out.push("## AI Use Statement", "", disclosureStatement(p, draft), "");
+  else if (draft.references) out.push("## References", "", draft.references, "");
+  if (p.config.disclosure) out.push("## AI Use Statement", "", disclosureStatement(p, draft), "");
   return out.join("\n");
 }
 
@@ -108,8 +111,9 @@ export function toLatex(p: Project, draft: Draft): string {
     lines.push(`\\section{${texEscape(s.heading)}}`, `\\label{sec:${s.id}}`, "");
     for (const para of paragraphs(s.text)) lines.push(texParagraph(p, para), "");
   }
-  lines.push("\\section*{AI Use Statement}", texEscape(disclosureStatement(p, draft)), "");
+  if (p.config.disclosure) lines.push("\\section*{AI Use Statement}", texEscape(disclosureStatement(p, draft)), "");
   if (p.bib.length) lines.push("\\bibliographystyle{plainnat}", "\\bibliography{refs}");
+  else if (draft.references) lines.push("\\section*{References}", ...draft.references.split(/\n+/).filter(Boolean).map((ref) => `${texEscape(ref.trim())}\\par`), "");
   lines.push("\\end{document}", "");
   return lines.join("\n");
 }
@@ -132,7 +136,11 @@ export async function toDocx(p: Project, draft: Draft): Promise<Buffer> {
     children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("References")] }));
     for (const ref of references(p, order)) children.push(new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: ref, size: 20 })] }));
   }
-  children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("AI Use Statement")] }), body(disclosureStatement(p, draft)));
+  if (!order.length && draft.references) {
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("References")] }));
+    for (const ref of draft.references.split(/\n+/).filter(Boolean)) children.push(new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: ref.trim(), size: 20 })] }));
+  }
+  if (p.config.disclosure) children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("AI Use Statement")] }), body(disclosureStatement(p, draft)));
   const doc = new Document({ creator: "Ultimate Research Tool", title: draft.title, styles: { default: { document: { run: { font: "Times New Roman" } } } }, sections: [{ children }] });
   return Packer.toBuffer(doc);
 }
@@ -184,7 +192,8 @@ export function paperHtml(p: Project, draft: Draft): string {
     for (const para of paragraphs(s.text)) parts.push(`<p>${paragraphHtml(p, para, order)}</p>`);
   }
   if (order.length) parts.push(`<h2>References</h2><ol class="refs">${references(p, order).map((x) => `<li>${esc(x.replace(/^\[\d+\]\s*/, ""))}</li>`).join("")}</ol>`);
-  parts.push(`<h2>AI Use Statement</h2><p>${esc(disclosureStatement(p, draft))}</p>`);
+  else if (draft.references) parts.push(`<h2>References</h2>${draft.references.split(/\n+/).filter(Boolean).map((ref) => `<p class="ref">${esc(ref.trim())}</p>`).join("")}`);
+  if (p.config.disclosure) parts.push(`<h2>AI Use Statement</h2><p>${esc(disclosureStatement(p, draft))}</p>`);
   return parts.join("\n");
 }
 

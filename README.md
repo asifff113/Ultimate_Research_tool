@@ -2,18 +2,26 @@
 
 **You do the research. It writes the paper.**
 
-Give it your notes, your result tables, and your references. It writes a properly structured paper in your field's conventions, with **every number linked to your data** and **every citation taken from your own library**. It runs on your computer with a local model (Ollama) or with your own API key.
+Paste your notes, results and references — or a draft you already have — and get a properly structured paper in the genre and field you choose. Every number is tied to your data, every citation comes from your own references, and it runs on your computer with a local model or any AI provider you connect.
 
-> Status: early (v0.0.1). The writing pipeline works end to end; quality depends heavily on the model you use.
+> Status: early (v0.1). Writing quality depends heavily on the model you use — see the benchmark below.
 
-## Why it's different
+## Two ways to use it
 
-- **Numbers by reference.** The model never types a result. It writes `{{main.ours.accuracy}}`, and the tool fills in the value from your CSV. Differences and relative changes (`{{a - b}}`, `{{pct(a, b)}}`) are computed, not guessed. Hover any number in the report to see the cell it came from.
-- **Citations by key.** The model can only cite entries in your `refs.bib`. A claim that needs a source it doesn't have becomes `[citation needed]`. References are never invented.
-- **Your thinking stays in charge.** The paper is written from a *claim ledger*: a list of the claims your notes and data support, which you can edit before anything is written.
-- **Any field.** Field packs cover conventions for general, CS/engineering, life sciences, social sciences, and physical sciences. Paper types: research article (IMRaD), conference paper, short paper.
-- **Checks reviewers would make.** It flags typed numbers that aren't in your data, missing citations, vague comparisons ("significantly improves" with no number), stacked hedges, generic openers, and filler.
-- **Exports** to Word (.docx), LaTeX (.tex + refs.bib), Markdown, and an HTML report, with an AI-use statement included.
+**1. Write from my research.** Paste everything in one box: what you studied, what you did, your results (tables pasted from Excel or Word, or sentences with numbers), what you think it means, and your references (BibTeX or a plain list). The tool sorts it into notes, tables and references, builds the list of claims the paper makes, and writes the whole paper.
+
+**2. Improve an existing draft.** Paste a paper you already have — for example one written with ChatGPT or another AI. Every paragraph is rewritten into clear, specific academic prose in the genre's style (and your own voice, if you add a sample of your writing). Every number, p-value, citation and formula is **locked**: it is swapped out before the model sees the paragraph and put back afterwards, and a rewrite that loses or invents one is rejected. A Changes view shows before and after side by side.
+
+Both end with the same checks and exports.
+
+## What makes it different
+
+- **Numbers by reference.** When writing from research, the model never types a result: it writes `{{table.row.column}}` and the tool fills in the value from your data. Differences and relative changes are computed, not guessed. Hover any number in the report to see its source.
+- **Citations by key.** The model can only cite references you provided. A claim that needs a missing source is marked `[citation needed]`. References are never invented.
+- **Genres.** Research article, conference paper, short paper, review article, systematic review, thesis chapter, case report, position paper, technical report, research proposal — each with its own structure, section lengths and writing style.
+- **Fields.** General, CS & engineering, life sciences, social sciences, physical sciences, humanities.
+- **Checks reviewers would make**: numbers typed by hand, missing citations, vague comparisons ("significantly improves" with no number), stacked hedges, priority claims ("the first…"), sentences repeated across sections, generic openers, filler words.
+- **Exports** to Word (.docx), LaTeX (.tex + refs.bib), Markdown and an HTML report. An AI-use statement is included by default and can be switched off per paper.
 
 ## Quick start
 
@@ -21,59 +29,85 @@ Requires Node.js 22.18+ and pnpm.
 
 ```bash
 pnpm install
-pnpm urt write examples/hybrid-retrieval     # write the example paper
-pnpm urt serve examples/hybrid-retrieval     # open http://localhost:4477
+pnpm urt serve papers        # open http://localhost:4477 — paste and go
 ```
 
-Your own paper:
+Try the samples: paste `examples/paste-notes-sample.md` into **Write from my research**, or `examples/ai-draft-sample.md` into **Improve an existing draft**.
+
+From the command line:
 
 ```bash
-pnpm urt init my-paper --title "My paper" --field life-sciences
-# fill in my-paper/notes.md, add results/*.csv and refs.bib
-pnpm urt write my-paper
+pnpm urt quick examples/paste-notes-sample.md --genre research-article --field social-sciences
+pnpm urt revise examples/ai-draft-sample.md --genre short-paper
+pnpm urt write examples/hybrid-retrieval      # a full project folder (see below)
 ```
+
+## Models: connect anything
+
+| Kind | Providers |
+|---|---|
+| On your computer | Ollama, LM Studio |
+| API keys | Anthropic (Claude), OpenAI, Google Gemini, Mistral, DeepSeek, xAI (Grok), Groq, Together AI, Azure OpenAI |
+| One key, hundreds of models | OpenRouter |
+| Your subscription | Claude Pro/Max (via Claude Code), ChatGPT Plus/Pro (via Codex CLI), Google account (via Gemini CLI), or any other command-line AI tool |
+| Anything else | Any OpenAI-compatible server (vLLM, llama.cpp server, your company's gateway) |
+
+Add keys in the web page (**Models**) or with `urt keys set <provider>`. They are stored only on your computer (`~/.urt/keys.json`) or read from environment variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, …), and sent only to their own provider.
+
+**Using a subscription instead of a key:** install the vendor's official command-line tool and sign in once: `claude` (Claude Code, for Claude Pro/Max), `codex` (Codex CLI, for ChatGPT Plus/Pro) or `gemini` (Gemini CLI, for a Google account). Then pick it as the provider. Each request goes through that tool, run in an empty temporary folder so it can't touch your files; usage counts against your plan and the vendor's terms apply. Any other AI tool that reads a prompt on standard input works too (provider `command`, set `model.command`).
+
+### Which model writes papers best? (`urt bench`)
+
+Our own benchmark runs three short tasks that mirror real use and scores them without asking another AI to judge:
+
+1. **Claims** — turn notes and a results table into a valid claim list (structured output, no invented references).
+2. **Draft** — write a Results paragraph: every number linked to the data, none typed by hand, few style problems.
+3. **Revise** — improve an AI-sounding paragraph: locked numbers and citations kept, AI patterns reduced.
+
+Score out of 100 = reliability (50) + writing quality (30) + speed (20).
+
+```bash
+pnpm urt bench --provider ollama --model gemma4:12b
+pnpm urt bench --list
+```
+
+The **Models** page shows the project's results (`benchmarks/leaderboard.json`) next to your own. See [benchmarks/](benchmarks/) for the current table.
+
+**Local models:** prefer models without a thinking mode for drafting — thinking-only models can spend their whole output budget reasoning. Local models write one paragraph per request (steadier); hosted models write whole sections (better flow). Override with `model.draftUnit`.
 
 ## A paper project
 
+Each paper is a plain folder (the web page keeps them in `papers/`):
+
 ```
 my-paper/
-  urt.yaml        title, authors, field, paper type, model
-  notes.md        what you did, found, and think it means (bullet points are fine)
-  results/*.csv   one table per file; first row = headers, first column = row labels
-  refs.bib        your references (export from Zotero, Mendeley, Google Scholar)
-  samples/        optional: 2–5 pieces of your own writing, for voice
-  .urt/           generated: ledger.json (editable), outline.json, draft.json, log.jsonl
+  urt.yaml        title, genre, field, model, mode (write | revise), disclosure
+  notes.md        your notes (write mode)
+  results/*.csv   one table per file (write mode)
+  refs.bib        your references (write mode)
+  original.md     your draft (revise mode)
+  samples/        optional: your own writing, for voice
+  skills/         optional: your own genres and fields (see below)
+  .urt/           generated: claims, outline, draft, revisions, log of what was sent where
   out/            paper.docx, paper.tex, refs.bib, paper.md, report.html
 ```
+
+## Skills: add your own genres and fields
+
+Genres and fields are Markdown files with a short YAML header — see `packages/core/skills/`. Copy one into `<project>/skills/genres/` (or `fields/`), change the sections, target lengths and style rules, and set `genre:` in `urt.yaml`. A project's own skills override the built-in ones with the same id.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `urt init [dir]` | Create a project with guidance files |
-| `urt write [dir]` | Ledger → outline → sections → abstract → check → export (`--fresh` to start over) |
+| `urt serve [folder]` | The web page: new paper from a paste, your papers, models and benchmark |
+| `urt quick <file>` / `urt revise <file>` | One-shot: paste file in, finished paper out (`--genre --field --title --provider --model --samples --out`) |
+| `urt init [dir]` | Create an empty project to fill in by hand |
+| `urt write [dir]` | Claims → outline → sections → abstract → check → export (`--fresh` to start over) |
 | `urt ledger` / `outline` / `draft [--section id]` | Run one step; edit `.urt/ledger.json` in between |
-| `urt check [dir]` | Run the checks on the current draft |
-| `urt export [dir] --format docx,tex` | Export again after edits |
-| `urt serve [dir]` | Local web page: edit notes and claims, rewrite sections, download files |
-| `urt models [dir]` | Test the configured model |
-| `urt fields` | List field packs and paper types |
-
-## Models
-
-Set `model` in `urt.yaml`:
-
-```yaml
-model:
-  provider: ollama          # ollama | anthropic | openai | gemini | openrouter | openai-compatible
-  name: gemma4-coder:latest # e.g. claude-opus-5-5 for anthropic
-  # baseUrl: http://localhost:1234/v1   # for openai-compatible servers such as LM Studio or vLLM
-  # contextTokens: 16384    # ollama: context window to load the model with
-```
-
-API keys are read from environment variables: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`. They are never written to disk by the tool. Every model call is recorded in `.urt/log.jsonl` (which provider, how many characters were sent), and the web page shows it under *Export → What was sent where*.
-
-**Choosing a local model.** Small local models (7–8B) produce usable first drafts but can miss details; larger local or hosted models write noticeably better papers. Prefer models **without a thinking mode** for drafting: thinking-only models (e.g. some Qwen3 variants) can spend their whole output budget reasoning before writing anything. Local models write one paragraph per request (steadier on small models); hosted models write whole sections (better flow). Override with `model.draftUnit: section | paragraph`. If your GPU is busy or small, lower `model.contextTokens` or pick a smaller model.
+| `urt check` / `urt export --format docx,tex` | Check again / export again |
+| `urt genres` · `urt providers` · `urt keys set <provider>` | Genres and fields · providers and key status · save a key |
+| `urt models [dir]` · `urt bench` | Test the configured model · benchmark a model |
 
 ## Development
 
@@ -82,7 +116,7 @@ pnpm test        # unit tests (no model needed)
 pnpm typecheck
 ```
 
-Code layout: `packages/core` (engine: tables, references, writer, checks, exports, model adapters) and `packages/cli` (command line + local web page). Plan and roadmap: [docs/vision-and-writing-module.md](docs/vision-and-writing-module.md).
+`packages/core` is the engine (tables, references, writer, reviser, importer, checks, exports, model adapters, benchmark, skills); `packages/cli` is the command line and the local web page. Plan and roadmap: [docs/vision-and-writing-module.md](docs/vision-and-writing-module.md).
 
 ## License
 

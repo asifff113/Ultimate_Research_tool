@@ -1,116 +1,112 @@
-// Field packs and paper types are data, so new fields can be added without touching the engine.
+// Genres and fields are skill files: Markdown with a YAML header (structure) and a body (style guidance).
+// Built-ins live in packages/core/skills/; a project can add or override them in its own skills/ folder:
+//   <project>/skills/genres/my-genre.md   <project>/skills/fields/my-field.md
 
-export interface SectionSpec {
-  id: string;
-  heading: string;
-  purpose: string;
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import YAML from "yaml";
+import { z } from "zod";
+
+export const CLAIM_TYPES = ["background", "method", "observation", "interpretation", "limitation", "contribution"] as const;
+export type ClaimType = (typeof CLAIM_TYPES)[number];
+
+const SectionSchema = z.object({
+  id: z.string().regex(/^[a-z0-9_]+$/, "section ids use lowercase letters, digits and _"),
+  heading: z.string(),
+  purpose: z.string(),
+  /** Target length in words; guides the writer, not enforced. */
+  words: z.number().int().positive().default(500),
+  /** Claim types this section presents. Used to place claims a model's outline forgot. */
+  takes: z.array(z.enum(CLAIM_TYPES)).default([]),
+  /** Claim types that never belong here (e.g. results in Methods). */
+  excludes: z.array(z.enum(CLAIM_TYPES)).default([]),
+});
+export type SectionSpec = z.infer<typeof SectionSchema>;
+
+const GenreSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  description: z.string().default(""),
+  sections: z.array(SectionSchema).min(1),
+});
+export type Genre = z.infer<typeof GenreSchema> & { style: string[]; source: string };
+/** Older name for a genre. */
+export type PaperType = Genre;
+
+const FieldSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  reporting: z.array(z.string()).default([]),
+  sectionGuidance: z.record(z.string(), z.string()).default({}),
+});
+export type FieldPack = z.infer<typeof FieldSchema> & { conventions: string[]; source: string };
+
+export interface Skills {
+  genres: Genre[];
+  fields: FieldPack[];
+  errors: string[];
 }
 
-export interface PaperType {
-  id: string;
-  label: string;
-  sections: SectionSpec[];
+const BUILTIN_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "skills");
+
+function parseSkillFile(file: string): { meta: unknown; bullets: string[] } {
+  const text = readFileSync(file, "utf8").replace(/^﻿/, "");
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
+  if (!m) throw new Error("missing the --- YAML header ---");
+  const bullets = m[2]!
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => /^[-*]\s+/.test(l))
+    .map((l) => l.replace(/^[-*]\s+/, ""));
+  return { meta: YAML.parse(m[1]!), bullets };
 }
 
-export interface FieldPack {
-  id: string;
-  label: string;
-  conventions: string[];
-  sectionGuidance: Record<string, string>;
-  reporting: string[];
+function readKind<T>(dir: string, schema: z.ZodType<T>, errors: string[]): (T & { bullets: string[]; source: string })[] {
+  if (!existsSync(dir)) return [];
+  const out: (T & { bullets: string[]; source: string })[] = [];
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".md")).sort()) {
+    const file = join(dir, f);
+    try {
+      const { meta, bullets } = parseSkillFile(file);
+      const parsed = schema.safeParse(meta);
+      if (!parsed.success) errors.push(`${file}: ${z.prettifyError(parsed.error)}`);
+      else out.push({ ...parsed.data, bullets, source: file });
+    } catch (e) {
+      errors.push(`${file}: ${(e as Error).message}`);
+    }
+  }
+  return out;
 }
 
-const S = {
-  intro: { id: "introduction", heading: "Introduction", purpose: "Problem and why it matters, what is known, the gap, what this paper does, main findings in brief, contributions." },
-  related: { id: "related_work", heading: "Related Work", purpose: "Prior work grouped by theme, and how this paper differs from each group. Only cite keys from the library." },
-  methods: { id: "methods", heading: "Methods", purpose: "What was done, in enough detail to reproduce: data/materials, procedure, measures, analysis." },
-  method: { id: "method", heading: "Method", purpose: "The proposed approach: setup, components, and design choices with their reasons." },
-  experiments: { id: "experiments", heading: "Experimental Setup", purpose: "Datasets, baselines, metrics, implementation details, and evaluation protocol." },
-  results: { id: "results", heading: "Results", purpose: "What was found, reported with the numbers from the tables, in order of importance. No interpretation beyond what the data shows." },
-  discussion: { id: "discussion", heading: "Discussion", purpose: "What the results mean, how they relate to prior work, alternative explanations, limitations, and implications." },
-  conclusion: { id: "conclusion", heading: "Conclusion", purpose: "The main finding and its significance in a few sentences, and concrete next steps." },
-} satisfies Record<string, SectionSpec>;
+let builtinCache: Skills | null = null;
 
-export const PAPER_TYPES: PaperType[] = [
-  { id: "research-article", label: "Research article (IMRaD)", sections: [S.intro, S.methods, S.results, S.discussion, S.conclusion] },
-  { id: "conference-paper", label: "Conference paper", sections: [S.intro, S.related, S.method, S.experiments, S.results, S.discussion, S.conclusion] },
-  { id: "short-paper", label: "Short paper", sections: [S.intro, S.methods, S.results, S.discussion] },
-];
-
-export const FIELD_PACKS: FieldPack[] = [
-  {
-    id: "general",
-    label: "General",
-    conventions: [
-      "Use 'we' for decisions the authors made; passive voice is fine for routine procedures.",
-      "Past tense for what was done and found; present tense for what is generally known and for what the paper shows.",
-      "Match hedging to evidence: no hedge for direct measurements, one hedge for interpretations.",
-    ],
-    sectionGuidance: {},
-    reporting: [],
-  },
-  {
-    id: "cs-engineering",
-    label: "Computer science & engineering",
-    conventions: [
-      "Active voice with 'we' is standard.",
-      "Describe the method in present tense; report experiments in past or present tense consistently.",
-      "Every performance claim names the metric, the dataset/split, and the baseline it is compared against.",
-      "End the introduction with a short list of concrete contributions.",
-    ],
-    sectionGuidance: {
-      experiments: "State datasets and splits, baselines, metrics, hyperparameters, hardware, and number of runs/seeds if known.",
-      results: "Lead with the main comparison. Report deltas against the strongest baseline, not the weakest.",
-    },
-    reporting: ["datasets and splits", "baselines", "metrics", "hyperparameters", "compute", "random seeds / number of runs", "code availability"],
-  },
-  {
-    id: "life-sciences",
-    label: "Life sciences & biomedicine",
-    conventions: [
-      "Methods in past tense; passive voice is acceptable for procedures.",
-      "Report sample sizes, statistical tests, effect sizes, and confidence intervals or p-values with every inferential claim.",
-      "Use associational language ('was associated with') for observational designs; causal verbs only for randomized or experimental designs.",
-      "Mention ethics approval and consent where human or animal subjects are involved.",
-    ],
-    sectionGuidance: {
-      methods: "Cover study design, participants/samples, materials, procedures, outcomes, and statistical analysis.",
-      results: "Report n per group, the test used, effect size, and CI or p-value for each comparison.",
-    },
-    reporting: ["study design", "sample size and how it was determined", "inclusion/exclusion criteria", "statistical tests", "ethics approval", "relevant guideline (CONSORT, STROBE, ARRIVE, PRISMA)"],
-  },
-  {
-    id: "social-sciences",
-    label: "Social sciences",
-    conventions: [
-      "State hypotheses or research questions explicitly before the results that address them.",
-      "Report effect sizes alongside significance tests.",
-      "Be explicit about the sample and the limits of generalisation.",
-    ],
-    sectionGuidance: {
-      methods: "Cover participants and sampling, measures, procedure, and analysis plan (note preregistration if any).",
-    },
-    reporting: ["sampling and recruitment", "measures and their reliability", "analysis plan", "preregistration", "effect sizes"],
-  },
-  {
-    id: "physical-sciences",
-    label: "Physical sciences",
-    conventions: [
-      "Use SI units and report uncertainties with measured values.",
-      "Describe instrumentation and calibration in Methods.",
-      "Separate measured results from model or theory predictions.",
-    ],
-    sectionGuidance: {
-      results: "Report values with uncertainties and units; compare against theory or prior measurements explicitly.",
-    },
-    reporting: ["instrumentation", "calibration", "uncertainty analysis", "units"],
-  },
-];
-
-export function paperType(id: string): PaperType {
-  return PAPER_TYPES.find((p) => p.id === id) ?? PAPER_TYPES[0]!;
+/** Built-in skills plus any extra skill folders; a later folder overrides an earlier one with the same id. */
+export function loadSkills(extraDirs: string[] = []): Skills {
+  const dirs = [BUILTIN_DIR, ...extraDirs];
+  if (extraDirs.length === 0 && builtinCache) return builtinCache;
+  const errors: string[] = [];
+  const genres = new Map<string, Genre>();
+  const fields = new Map<string, FieldPack>();
+  for (const d of dirs) {
+    for (const g of readKind(join(d, "genres"), GenreSchema, errors)) genres.set(g.id, { ...g, style: g.bullets });
+    for (const f of readKind(join(d, "fields"), FieldSchema, errors)) fields.set(f.id, { ...f, conventions: f.bullets });
+  }
+  const skills = { genres: [...genres.values()], fields: [...fields.values()], errors };
+  if (extraDirs.length === 0) builtinCache = skills;
+  return skills;
 }
 
-export function fieldPack(id: string): FieldPack {
-  return FIELD_PACKS.find((f) => f.id === id) ?? FIELD_PACKS[0]!;
+export function findGenre(skills: Skills, id: string | undefined): Genre {
+  return skills.genres.find((g) => g.id === id) ?? skills.genres.find((g) => g.id === "research-article") ?? skills.genres[0]!;
 }
+
+export function findField(skills: Skills, id: string | undefined): FieldPack {
+  return skills.fields.find((f) => f.id === id) ?? skills.fields.find((f) => f.id === "general") ?? skills.fields[0]!;
+}
+
+// Older API, kept for callers that only need the built-ins.
+export const PAPER_TYPES: Genre[] = loadSkills().genres;
+export const FIELD_PACKS: FieldPack[] = loadSkills().fields;
+export const paperType = (id: string) => findGenre(loadSkills(), id);
+export const fieldPack = (id: string) => findField(loadSkills(), id);

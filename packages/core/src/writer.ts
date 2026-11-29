@@ -43,6 +43,8 @@ export const Draft = z.object({
   title: z.string(),
   abstract: z.string(),
   sections: z.array(DraftSection),
+  /** Revise mode: the draft's own reference list, kept as written. */
+  references: z.string().optional(),
   model: z.string(),
   generatedAt: z.string(),
 });
@@ -90,13 +92,14 @@ export function libraryCatalog(p: Project): string {
 }
 
 function paperContext(p: Project): string {
-  const pack = fieldPack(p.config.field);
-  const type = paperType(p.config.paperType);
   return [
     `Paper title: ${p.config.title}`,
-    `Field: ${pack.label}. Paper type: ${type.label}.${p.config.venue ? ` Target venue: ${p.config.venue}.` : ""} Spelling: ${p.config.spelling} English.`,
-    `Field conventions:\n${pack.conventions.map((c) => `- ${c}`).join("\n")}`,
-  ].join("\n");
+    `Genre: ${p.genre.label}${p.genre.description ? ` (${p.genre.description})` : ""}. Field: ${p.field.label}.${p.config.venue ? ` Target venue: ${p.config.venue}.` : ""} Spelling: ${p.config.spelling} English.`,
+    p.genre.style.length ? `How this genre is written:\n${p.genre.style.map((c) => `- ${c}`).join("\n")}` : "",
+    p.field.conventions.length ? `Field conventions:\n${p.field.conventions.map((c) => `- ${c}`).join("\n")}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function voiceExamples(p: Project, sectionHeading: string, maxChars = 1800): string {
@@ -182,21 +185,31 @@ export function linkClaimText(p: Project, c: Claim): string {
   return text;
 }
 
-function describeClaims(p: Project, claims: Claim[]): string {
+/** Claims already presented in sections before `sectionId`, mapped to the first section that used them. */
+export function claimsUsedBefore(outline: Outline, sectionId: string): Map<string, string> {
+  const used = new Map<string, string>();
+  for (const s of outline.sections) {
+    if (s.id === sectionId) break;
+    for (const para of s.paragraphs) for (const id of para.claims) if (!used.has(id)) used.set(id, s.heading);
+  }
+  return used;
+}
+
+function describeClaims(p: Project, claims: Claim[], earlier?: Map<string, string>): string {
   return claims
     .map((c) => {
+      const seen = earlier?.get(c.id);
+      const note = seen ? `, ALREADY STATED in ${seen}: do not repeat that wording; refer back briefly or add new detail` : "";
       const cells = c.cells.map((r) => `{{${r}}} = ${p.cells.get(r) ? cellText(p.cells.get(r)!) : "?"}`).join(", ");
       const cites = c.citations.map((k) => `[@${k}]`).join(" ");
-      return `${c.id} (${c.type}, ${c.strength}): ${linkClaimText(p, c)}${cells ? `\n    data: ${cells}` : ""}${cites ? `\n    cite: ${cites}` : ""}`;
+      return `${c.id} (${c.type}, ${c.strength}${note}): ${linkClaimText(p, c)}${cells ? `\n    data: ${cells}` : ""}${cites ? `\n    cite: ${cites}` : ""}`;
     })
     .join("\n");
 }
 
 export async function buildOutline(p: Project, ledger: Ledger, model: ChatModel): Promise<Outline> {
-  const type = paperType(p.config.paperType);
-  const pack = fieldPack(p.config.field);
-  const sectionList = type.sections
-    .map((s) => `- id "${s.id}", heading "${s.heading}": ${s.purpose}${pack.sectionGuidance[s.id] ? ` ${pack.sectionGuidance[s.id]}` : ""}`)
+  const sectionList = p.genre.sections
+    .map((s) => `- id "${s.id}", heading "${s.heading}" (about ${s.words} words): ${s.purpose}${p.field.sectionGuidance[s.id] ? ` ${p.field.sectionGuidance[s.id]}` : ""}${s.takes.length ? ` Typically presents: ${s.takes.join(", ")} claims.` : ""}`)
     .join("\n");
   const raw = await structured(model, Outline, {
     system: "You plan the structure of research papers. You organise the given claims; you never add new ones.",
@@ -211,32 +224,12 @@ ${describeClaims(p, ledger.claims)}
 Plan EVERY section listed above as a list of paragraphs. For each paragraph give:
 - point: the paragraph's job in at most 15 words, e.g. "Compare the hybrid system with both single retrievers". No facts, numbers, settings, or tool names: facts come only from the claims.
 - claims: the ids of the claims it uses.
-Put method claims in the method/methods/experiments sections, observations in results, interpretations and limitations in discussion, background and contributions in the introduction (and related work if present). The conclusion restates the main contribution and next steps briefly. Every claim should appear at least once. Two to five paragraphs per section is typical; fewer for short sections.`,
+Place each claim in the section that typically presents its type (listed above). Every claim should appear at least once. Avoid using the same claim in several sections unless the genre calls for it (e.g. the introduction previewing the main result). Plan roughly one paragraph per 120–180 words of the section's target length.`,
   });
   const outline = repairOutline(p, ledger, raw);
   writeState(paths(p.dir).outline, outline);
   return outline;
 }
-
-// Which claim types belong in which section, used to repair outlines from weak models.
-const SECTION_CLAIM_TYPES: Record<string, Claim["type"][]> = {
-  introduction: ["background", "contribution"],
-  related_work: ["background"],
-  methods: ["method"],
-  method: ["method"],
-  experiments: ["method"],
-  results: ["observation"],
-  discussion: ["interpretation", "limitation"],
-  conclusion: ["contribution"],
-};
-
-// Claim types that never belong in a section (results are reported in Results, not in Methods).
-const SECTION_EXCLUDES: Record<string, Claim["type"][]> = {
-  methods: ["observation", "interpretation"],
-  method: ["observation", "interpretation"],
-  experiments: ["observation", "interpretation"],
-  related_work: ["observation"],
-};
 
 const DEFAULT_POINT: Record<Claim["type"], string> = {
   background: "Set out what is already known.",
@@ -258,9 +251,11 @@ export function repairOutline(p: Project, ledger: Ledger, raw: Outline): Outline
     const first = byId.get(claimIds[0] ?? "");
     return kept.slice(0, 2).join(" ").trim() || (first ? DEFAULT_POINT[first.type] : "Present the claims listed.");
   };
-  const sections = paperType(p.config.paperType).sections.map((spec) => {
+  // Which claim types each section presents, and which never belong there, come from the genre file.
+  const takes = (id: string) => p.genre.sections.find((s) => s.id === id)?.takes ?? [];
+  const sections = p.genre.sections.map((spec) => {
     const got = raw.sections.find((s) => s.id === spec.id) ?? raw.sections.find((s) => s.heading.toLowerCase() === spec.heading.toLowerCase());
-    const notHere = SECTION_EXCLUDES[spec.id] ?? [];
+    const notHere = spec.excludes;
     const paragraphs = (got?.paragraphs ?? [])
       .map((para) => {
         const claims = [...new Set(para.claims.filter((id) => byId.has(id) && !notHere.includes(byId.get(id)!.type)))];
@@ -283,15 +278,15 @@ export function repairOutline(p: Project, ledger: Ledger, raw: Outline): Outline
   // Fill sections the model left empty.
   for (const s of sections) {
     if (s.paragraphs.length) continue;
-    const ids = claimsOfTypes(SECTION_CLAIM_TYPES[s.id] ?? []);
-    s.paragraphs = chunk(ids, s.id === "results" ? 2 : 3).map((group) => ({ point: DEFAULT_POINT[byId.get(group[0]!)!.type], claims: group }));
+    const ids = claimsOfTypes(takes(s.id));
+    s.paragraphs = chunk(ids, takes(s.id).includes("observation") ? 2 : 3).map((group) => ({ point: DEFAULT_POINT[byId.get(group[0]!)!.type], claims: group }));
   }
 
   // Place claims the outline never used in the first section that fits their type.
   const used = new Set(sections.flatMap((s) => s.paragraphs.flatMap((x) => x.claims)));
   for (const c of ledger.claims) {
     if (used.has(c.id)) continue;
-    const target = sections.find((s) => (SECTION_CLAIM_TYPES[s.id] ?? []).includes(c.type));
+    const target = sections.find((s) => takes(s.id).includes(c.type));
     if (!target) continue;
     const last = target.paragraphs.at(-1);
     if (last && last.claims.length < 3 && byId.get(last.claims[0]!)?.type === c.type) last.claims.push(c.id);
@@ -334,18 +329,21 @@ function cleanProse(s: string): string {
 export async function draftSection(p: Project, ledger: Ledger, outline: Outline, sectionId: string, model: ChatModel): Promise<{ id: string; heading: string; text: string }> {
   const section = outline.sections.find((s) => s.id === sectionId);
   if (!section) throw new Error(`No section "${sectionId}" in the outline.`);
-  const spec: SectionSpec | undefined = paperType(p.config.paperType).sections.find((s) => s.id === sectionId);
-  const pack = fieldPack(p.config.field);
+  const spec: SectionSpec | undefined = p.genre.sections.find((s) => s.id === sectionId);
+  const guidance = p.field.sectionGuidance[sectionId];
   const byId = new Map(ledger.claims.map((c) => [c.id, c]));
+  // Claims an earlier section already presented, unless this section is where that kind of claim belongs
+  // (Results still reports a result the Introduction previewed).
+  const earlier = new Map([...claimsUsedBefore(outline, sectionId)].filter(([id]) => !spec?.takes.includes(byId.get(id)?.type as Claim["type"])));
   const plan = section.paragraphs
     .map((para, i) => {
       const claims = para.claims.map((id) => byId.get(id)).filter((c): c is Claim => !!c);
-      return `Paragraph ${i + 1} (job: ${para.point})\n${describeClaims(p, claims) || "(no specific claims: keep it short)"}`;
+      return `Paragraph ${i + 1} (job: ${para.point})\n${describeClaims(p, claims, earlier) || "(no specific claims: keep it short)"}`;
     })
     .join("\n\n");
   const paperMap = outline.sections.map((s) => `${s.heading}: ${s.paragraphs.map((x) => x.point).join(" / ")}`).join("\n");
-  // Results-type sections see every table; the others see only the cells their claims rest on.
-  const usesAllData = /result|experiment|evaluation/.test(sectionId);
+  // Sections that present results see every table; the others see only the cells their claims rest on.
+  const usesAllData = spec?.takes.includes("observation") ?? /result/.test(sectionId);
   const sectionRefs = usesAllData ? undefined : new Set(section.paragraphs.flatMap((para) => para.claims.flatMap((id) => byId.get(id)?.cells ?? [])));
   const catalog = dataCatalog(p, sectionRefs);
 
@@ -355,7 +353,7 @@ export async function draftSection(p: Project, ledger: Ledger, outline: Outline,
 Whole paper, for context:
 ${paperMap}
 
-Write the "${section.heading}" section.${spec ? ` Purpose: ${spec.purpose}` : ""}${pack.sectionGuidance[sectionId] ? ` ${pack.sectionGuidance[sectionId]}` : ""}
+Write the "${section.heading}" section.${spec ? ` Purpose: ${spec.purpose} Aim for about ${spec.words} words.` : ""}${guidance ? ` ${guidance}` : ""}
 ${voiceExamples(p, section.heading)}
 Paragraph plan:
 ${plan}
@@ -368,7 +366,7 @@ ${libraryCatalog(p)}
 
 Output only the section's paragraphs as plain text separated by blank lines: no heading, no bullet points, no bold, no commentary.`;
 
-  if (model.draftUnit === "paragraph") return draftByParagraph(p, section, spec, byId, model);
+  if (model.draftUnit === "paragraph") return draftByParagraph(p, section, spec, byId, earlier, model);
 
   // About 350 tokens per paragraph is generous; the cap stops a runaway model early.
   const maxTokens = 350 * Math.max(1, section.paragraphs.length) + 400;
@@ -404,9 +402,11 @@ async function draftByParagraph(
   section: Outline["sections"][number],
   spec: SectionSpec | undefined,
   byId: Map<string, Claim>,
+  earlier: Map<string, string>,
   model: ChatModel,
 ): Promise<{ id: string; heading: string; text: string }> {
   const system = `You write one paragraph of a research paper from the researcher's claims.\n\n${FACT_RULE}\n\n${NUMBER_RULES}\n\n${STYLE_RULES}`;
+  const words = spec ? Math.max(60, Math.round(spec.words / Math.max(1, section.paragraphs.length) / 10) * 10) : 120;
   const written: string[] = [];
   for (const [i, para] of section.paragraphs.entries()) {
     const claims = para.claims.map((id) => byId.get(id)).filter((c): c is Claim => !!c);
@@ -421,7 +421,7 @@ Section: ${section.heading}.${spec ? ` ${spec.purpose}` : ""}
 This paragraph's job: ${para.point}
 
 Claims to write (all of them, and nothing else):
-${describeClaims(p, claims)}
+${describeClaims(p, claims, earlier)}
 
 Data references:
 ${dataCatalog(p, new Set(claims.flatMap((c) => c.cells)))}
@@ -429,7 +429,7 @@ ${dataCatalog(p, new Set(claims.flatMap((c) => c.cells)))}
 Library:
 ${library}
 ${prev ? `\nPrevious paragraph (continue from it; do not repeat it):\n"""${prev}"""\n` : voiceExamples(p, section.heading, 900)}
-Write this single paragraph, 3 to 6 sentences. Output only the paragraph text.`;
+Write this single paragraph, about ${words} words. Output only the paragraph text.`;
 
     let text = cleanProse(await model.complete({ system, user, maxTokens: 900 })).replace(/\s*\n\s*/g, " ");
     const issues = sectionIssues(p, text);

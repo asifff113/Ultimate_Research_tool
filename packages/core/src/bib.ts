@@ -82,7 +82,9 @@ export function parseBib(text: string): BibEntry[] {
 
 export function lastName(author: string): string {
   if (author.includes(",")) return author.split(",")[0]!.trim();
-  const parts = author.split(/\s+/);
+  const parts = author.trim().split(/\s+/);
+  // Vancouver style puts initials last: "Mander BA", "Walker M.P."
+  if (parts.length > 1 && /^(?:[A-Z]{1,3}|(?:[A-Z]\.){1,3})$/.test(parts[parts.length - 1]!)) return parts[0]!;
   return parts[parts.length - 1] ?? author;
 }
 

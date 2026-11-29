@@ -7,12 +7,16 @@ import { z } from "zod";
 import { type BibEntry, parseBib } from "./bib.ts";
 import { type Cell, type Table, cellsOf, tableFromCsv } from "./tables.ts";
 import { numbersIn } from "./refs.ts";
+import { type FieldPack, type Genre, findField, findGenre, loadSkills } from "./packs.ts";
 
 export const ModelConfig = z.object({
-  provider: z.enum(["ollama", "anthropic", "openai", "gemini", "openrouter", "openai-compatible"]).default("ollama"),
+  /** One of PROVIDERS in llm.ts, e.g. ollama, lmstudio, anthropic, openai, gemini, openrouter, groq, mistral, deepseek, xai, together, azure, openai-compatible. */
+  provider: z.string().default("ollama"),
   name: z.string().default("qwen3.8:27b"),
   baseUrl: z.string().optional(),
   apiKeyEnv: z.string().optional(),
+  /** Command-line providers: the command that reads a prompt on stdin and prints the reply. */
+  command: z.string().optional(),
   /** Ignored by Anthropic models, which do not accept sampling parameters. */
   temperature: z.number().min(0).max(2).default(0.4),
   maxTokens: z.number().int().positive().default(8192),
@@ -31,6 +35,12 @@ export const ProjectConfig = z.object({
   title: z.string().default("Untitled paper"),
   authors: z.array(z.string()).default([]),
   field: z.string().default("general"),
+  /** Genre id (skills/genres/<id>.md). "paperType" is the older name and still accepted. */
+  genre: z.string().optional(),
+  /** "write": the paper is written from notes and tables. "revise": an existing draft is rewritten. */
+  mode: z.enum(["write", "revise"]).default("write"),
+  /** Append an AI-use statement to exports. Journals differ on what they require. */
+  disclosure: z.boolean().default(true),
   paperType: z.string().default("research-article"),
   venue: z.string().optional(),
   spelling: z.enum(["US", "UK"]).default("US"),
@@ -54,6 +64,10 @@ export interface Project {
   bibKeys: Set<string>;
   samples: Sample[];
   notesNumbers: Set<string>;
+  genre: Genre;
+  field: FieldPack;
+  /** Problems in skill files, shown to the user instead of failing. */
+  skillErrors: string[];
 }
 
 export const paths = (dir: string) => ({
@@ -62,6 +76,7 @@ export const paths = (dir: string) => ({
   results: join(dir, "results"),
   bib: join(dir, "refs.bib"),
   samples: join(dir, "samples"),
+  skills: join(dir, "skills"),
   state: join(dir, ".urt"),
   ledger: join(dir, ".urt", "ledger.json"),
   outline: join(dir, ".urt", "outline.json"),
@@ -99,7 +114,21 @@ export function loadProject(dir: string): Project {
     : [];
   const notes = readIf(p.notes);
 
-  return { dir, config, notes, tables, cells, bib, bibKeys: new Set(bib.map((b) => b.key)), samples, notesNumbers: numbersIn(notes) };
+  const skills = loadSkills(existsSync(p.skills) ? [p.skills] : []);
+  return {
+    dir,
+    config,
+    notes,
+    tables,
+    cells,
+    bib,
+    bibKeys: new Set(bib.map((b) => b.key)),
+    samples,
+    notesNumbers: numbersIn(notes),
+    genre: findGenre(skills, config.genre ?? config.paperType),
+    field: findField(skills, config.field),
+    skillErrors: skills.errors,
+  };
 }
 
 export function readState<T>(file: string, schema: z.ZodType<T>): T | null {

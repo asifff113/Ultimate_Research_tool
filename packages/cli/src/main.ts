@@ -3,9 +3,13 @@
 
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { initProject, loadProject, createModel, structured, summarize, RULES, type Flag, FIELD_PACKS, PAPER_TYPES, refCount } from "@urt/core";
-import { runStep, type Step } from "./run.ts";
+import {
+  initProject, loadProject, createModel, structured, summarize, RULES, type Flag, refCount, loadSkills,
+  PROVIDERS, resolveKey, saveKey, ModelConfig, runBench, saveLocalBench, readLocalBench, leaderboard, type BenchResult,
+} from "@urt/core";
+import { runStep, type Step, quickWrite, quickRevise, newProjectDir } from "./run.ts";
 import { serve } from "./serve.ts";
 
 const tty = process.stdout.isTTY;
@@ -16,7 +20,14 @@ const HELP = `${bold("urt")}: you do the research, it writes the paper.
 
 Usage: urt <command> [project-dir] [options]
 
-Commands:
+Fastest way in:
+  serve [dir]       Open the local web page (http://localhost:4477): paste everything, get a paper
+                    --port <n>
+  quick <file>      Paste-style: a text file with your notes, results and references -> full paper
+  revise <file>     Improve an existing draft (e.g. written with a chatbot); numbers and citations stay locked
+                    both take: --title --genre --field --provider --model --out <folder> --samples <your-writing.md>
+
+Step by step:
   init [dir]        Create a paper project (urt.yaml, notes.md, results/, refs.bib, samples/)
   write [dir]       Build the claim ledger, outline, every section and the abstract; then check and export
                     --fresh    start over instead of reusing the saved ledger/outline
@@ -27,12 +38,17 @@ Commands:
   check [dir]       Check the draft: unlinked numbers, missing citations, vague claims, filler
   export [dir]      Write out/paper.md, paper.tex, paper.docx, report.html
                     --format md,tex,docx,html
-  serve [dir]       Open the local web page (http://localhost:4477)
-                    --port <n>
   models [dir]      Test the configured model with a small request
-  fields            List field packs and paper types
 
-Init options: --title "..." --field <id> --type <paper-type> --provider <ollama|anthropic|openai|gemini|openrouter> --model <name>
+Models:
+  providers         List every supported provider and whether its key is set
+  keys set <provider>   Save an API key on this computer (~/.urt/keys.json); reads the key from stdin
+  bench             Benchmark a model on paper-writing tasks: --provider <p> --model <name>
+  bench --list      Show the model leaderboard
+
+  genres            List genres and fields (add your own as files in <project>/skills/)
+
+Init options: --title "..." --genre <id> --field <id> --provider <id> --model <name>
 `;
 
 async function main() {
@@ -46,6 +62,10 @@ async function main() {
       title: { type: "string" },
       field: { type: "string" },
       type: { type: "string" },
+      genre: { type: "string" },
+      out: { type: "string" },
+      samples: { type: "string" },
+      list: { type: "boolean" },
       provider: { type: "string" },
       model: { type: "string" },
       help: { type: "boolean", short: "h" },
@@ -58,18 +78,52 @@ async function main() {
   if (cmd === "init") {
     const provider = values.provider ?? "ollama";
     const model = values.model ?? (provider === "ollama" ? await pickLocalModel() : undefined);
-    const files = initProject(dir, { title: values.title, field: values.field, paperType: values.type, provider, model });
+    const files = initProject(dir, { title: values.title, field: values.field, paperType: values.genre ?? values.type, provider, model });
     if (provider === "ollama") console.log(dim(`Model: ${model} (change model.name in urt.yaml; test it with "urt models")`));
     console.log(green("Created a paper project:"));
     for (const f of files) console.log(`  ${f}`);
     console.log(`\nNext: fill in notes.md, put your result tables in results/, your references in refs.bib, then run ${bold("urt write")}.`);
     return;
   }
-  if (cmd === "fields") {
-    console.log(bold("Field packs (field:)"));
-    for (const f of FIELD_PACKS) console.log(`  ${f.id.padEnd(18)} ${f.label}`);
-    console.log(bold("\nPaper types (paperType:)"));
-    for (const t of PAPER_TYPES) console.log(`  ${t.id.padEnd(18)} ${t.label}: ${t.sections.map((s) => s.heading).join(", ")}`);
+  if (cmd === "fields" || cmd === "genres") {
+    const sk = loadSkills();
+    console.log(bold("Genres (genre:)"));
+    for (const t of sk.genres) console.log(`  ${t.id.padEnd(20)} ${t.label}\n  ${" ".repeat(20)} ${dim(t.sections.map((s) => s.heading).join(" · "))}`);
+    console.log(bold("\nFields (field:)"));
+    for (const f of sk.fields) console.log(`  ${f.id.padEnd(20)} ${f.label}`);
+    return;
+  }
+  if (cmd === "providers") {
+    for (const [id, pv] of Object.entries(PROVIDERS)) {
+      const key = pv.keyEnv ? (resolveKey(pv.keyEnv) ? green("key set") : dim(`no key (${pv.keyEnv})`)) : green("no key needed");
+      console.log(`  ${id.padEnd(18)} ${pv.label.padEnd(48)} ${key}`);
+    }
+    console.log(dim("\nSubscriptions: claude-code (Claude Pro/Max), codex (ChatGPT Plus/Pro) and gemini-cli (Google account) run the vendor's official CLI, signed in with your account."));
+    console.log(dim("API keys: urt keys set <provider>. OpenRouter reaches hundreds of models with one key."));
+    return;
+  }
+  if (cmd === "keys") return keysCommand(positionals.slice(1));
+  if (cmd === "bench") return bench(values.provider, values.model, values.list);
+  if (cmd === "quick" || cmd === "revise") {
+    if (!dirArg) throw new Error(`Usage: urt ${cmd} <file> [--title ...] [--genre ...] [--field ...]`);
+    const text = readFileSync(dirArg === "-" ? 0 : resolve(dirArg), "utf8");
+    const provider = values.provider ?? "ollama";
+    const opts = {
+      title: values.title,
+      genre: values.genre,
+      field: values.field,
+      model: { provider, name: values.model ?? (provider === "ollama" ? await pickLocalModel() : (PROVIDERS[provider]?.example ?? "")) },
+      samples: values.samples ? readFileSync(resolve(values.samples), "utf8") : undefined,
+    };
+    const firstLine = text.split("\n").find((l) => l.trim())?.replace(/^#+\s*/, "") ?? "paper";
+    const target = values.out ? resolve(values.out) : newProjectDir(resolve("papers"), values.title ?? firstLine);
+    const say = (m: string) => console.log(`${cyan("›")} ${m}`);
+    const t0 = Date.now();
+    const result = cmd === "quick" ? (await quickWrite(target, text, opts, say)).result : await quickRevise(target, text, opts, say);
+    console.log(dim(`  ${((Date.now() - t0) / 1000).toFixed(0)}s · project: ${target}`));
+    if (result.flags) printFlags(result.flags);
+    if (result.written?.length) console.log(green("\nWritten:") + "\n" + result.written.map((w) => `  ${w}`).join("\n"));
+    console.log(dim(`\nOpen it in the web page: urt serve "${target}"`));
     return;
   }
   if (cmd === "serve") return serve(dir, Number(values.port ?? 4477));
@@ -114,6 +168,51 @@ async function pickLocalModel(): Promise<string> {
   } catch {
     return "llama3.1:8b";
   }
+}
+
+async function keysCommand(args: string[]) {
+  const [action, provider] = args;
+  if (action !== "set" && action !== "remove") throw new Error("Usage: urt keys set <provider>   (then paste the key)   |   urt keys remove <provider>");
+  if (!provider) throw new Error("Which provider? See: urt providers");
+  const env = PROVIDERS[provider]?.keyEnv ?? `${provider.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}_API_KEY`;
+  if (action === "remove") {
+    saveKey(env, null);
+    return void console.log(green(`Removed ${env}.`));
+  }
+  process.stdout.write(`Paste your ${provider} API key and press Enter: `);
+  const key = await new Promise<string>((ok) => process.stdin.once("data", (d) => ok(String(d).trim())));
+  process.stdin.pause();
+  if (!key) throw new Error("No key entered.");
+  saveKey(env, key);
+  console.log(green(`Saved ${env} to ~/.urt/keys.json (this computer only).`));
+}
+
+function printBoard(rows: BenchResult[]) {
+  if (!rows.length) return void console.log(dim("No benchmark results yet. Run: urt bench --provider ollama --model <name>"));
+  console.log(bold("   #  Score  Reliab.  Quality  Speed   Time  Model"));
+  rows.forEach((r, i) =>
+    console.log(
+      `  ${String(i + 1).padStart(2)}  ${String(r.score).padStart(5)}  ${String(r.reliability).padStart(4)}/50  ${String(r.quality).padStart(4)}/30  ${String(r.speed).padStart(2)}/20  ${String(r.seconds).padStart(4)}s  ${r.provider}:${r.model}${r.local ? dim(" (local)") : ""}  ${dim(r.date)}`,
+    ),
+  );
+}
+
+async function bench(provider: string | undefined, name: string | undefined, list?: boolean) {
+  if (list || !name) {
+    printBoard(leaderboard(readLocalBench()));
+    if (!name && !list) console.log(dim("\nRun one: urt bench --provider ollama --model gemma4:12b"));
+    return;
+  }
+  // A model that hangs should not hold the benchmark for an hour: 10 minutes per task at most.
+  const cfg = ModelConfig.parse({ provider: provider ?? "ollama", name, timeoutSeconds: 600 });
+  const model = createModel(cfg);
+  console.log(`Benchmarking ${bold(`${cfg.provider}:${cfg.name}`)} ${model.remote ? yellow("(remote)") : green("(local)")}…`);
+  const r = await runBench(model, cfg, (s) => console.log(`${cyan("›")} ${s}`));
+  for (const t of r.tasks) console.log(`  ${t.ok ? green("✓") : red("✗")} ${t.name.padEnd(7)} ${t.seconds.toFixed(0).padStart(4)}s  ${t.detail}${t.error ? red(` — ${t.error}`) : ""}`);
+  console.log(`\n${bold(`Score ${r.score}/100`)}  (reliability ${r.reliability}/50, quality ${r.quality}/30, speed ${r.speed}/20)`);
+  saveLocalBench(r);
+  console.log("");
+  printBoard(leaderboard(readLocalBench()));
 }
 
 async function probe(dir: string) {

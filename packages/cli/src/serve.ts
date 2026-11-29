@@ -1,28 +1,50 @@
-// `urt serve`: a local web page for the same engine. Binds to 127.0.0.1 only.
+// `urt serve`: the local web page. Binds to 127.0.0.1 only.
+// It manages a workspace folder of papers: start a new one from a paste (write or improve-a-draft),
+// open existing ones, set up models and keys, and run the benchmark.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
-import { join, basename, dirname } from "node:path";
+import { readFileSync, existsSync, writeFileSync, readdirSync, statSync, mkdirSync } from "node:fs";
+import { join, basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { homedir } from "node:os";
+import YAML from "yaml";
 import {
   loadProject, paths, readState, writeState, readLog,
   Ledger, Outline, Draft, validateLedger, checkDraft, paperHtml, summarize, RULES, PAPER_CSS,
-  dataCatalog, disclosureStatement, cellText,
+  dataCatalog, disclosureStatement, cellText, loadSkills, PROVIDERS, resolveKey, saveKey,
+  ModelConfig, createModel, runBench, saveLocalBench, readLocalBench, leaderboard, missingSections, parsePaper,
+  cliInstalled, type BenchResult, type Revision,
 } from "@urt/core";
-import { runStep, type Step } from "./run.ts";
+import { runStep, quickWrite, quickRevise, newProjectDir, type Step } from "./run.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const INDEX = join(here, "..", "web", "index.html");
+const REPO_LEADERBOARD = join(here, "..", "..", "..", "benchmarks", "leaderboard.json");
+const SETTINGS = join(homedir(), ".urt", "settings.json");
 
 interface Job {
   running: boolean;
-  step?: Step;
+  kind?: string;
   messages: string[];
   error?: string;
   finishedAt?: string;
+  openWhenDone?: string;
 }
 
-export function serve(dir: string, port: number) {
+const readJson = <T>(f: string, fallback: T): T => {
+  try {
+    return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+export function serve(target: string, port: number) {
+  const isProject = existsSync(join(target, "urt.yaml"));
+  const workspace = isProject ? resolve("papers") : target;
+  mkdirSync(workspace, { recursive: true });
+  let current: string | null = isProject ? target : null;
+  const extra = new Set<string>(isProject ? [target] : []);
   const job: Job = { running: false, messages: [] };
 
   const send = (res: ServerResponse, status: number, body: unknown, type = "application/json") => {
@@ -34,22 +56,91 @@ export function serve(dir: string, port: number) {
       let s = "";
       req.on("data", (d) => {
         s += d;
-        if (s.length > 5_000_000) fail(new Error("body too large"));
+        if (s.length > 20_000_000) fail(new Error("too large"));
       });
       req.on("end", () => ok(s));
       req.on("error", fail);
     });
 
-  const state = () => {
+  const listProjects = () => {
+    const dirs = new Set<string>([...extra]);
+    for (const name of readdirSync(workspace)) {
+      const d = join(workspace, name);
+      if (existsSync(join(d, "urt.yaml"))) dirs.add(d);
+    }
+    return [...dirs]
+      .map((d) => {
+        try {
+          const cfg = YAML.parse(readFileSync(join(d, "urt.yaml"), "utf8")) ?? {};
+          const draftFile = paths(d).draft;
+          return {
+            dir: d,
+            name: basename(d),
+            title: cfg.title ?? basename(d),
+            genre: cfg.genre ?? cfg.paperType ?? "research-article",
+            mode: cfg.mode ?? "write",
+            hasDraft: existsSync(draftFile),
+            updated: statSync(existsSync(draftFile) ? draftFile : join(d, "urt.yaml")).mtime.toISOString(),
+          };
+        } catch {
+          return null;
+        }
+      })
+      .filter((x): x is NonNullable<typeof x> => !!x)
+      .sort((a, b) => b.updated.localeCompare(a.updated));
+  };
+
+  const boards = () => {
+    const ours = readJson<BenchResult[]>(REPO_LEADERBOARD, []);
+    return { ours: leaderboard(ours), mine: leaderboard(readLocalBench()) };
+  };
+
+  const home = () => {
+    const sk = loadSkills();
+    const settings = readJson<{ model?: { provider: string; name: string; baseUrl?: string } }>(SETTINGS, {});
+    return {
+      home: true,
+      workspace,
+      current,
+      projects: listProjects(),
+      genres: sk.genres.map((g) => ({ id: g.id, label: g.label, description: g.description, sections: g.sections.map((s) => s.heading) })),
+      fields: sk.fields.map((f) => ({ id: f.id, label: f.label })),
+      providers: Object.entries(PROVIDERS).map(([id, p]) => ({
+        id,
+        label: p.label,
+        local: !!p.local,
+        example: p.example,
+        keyEnv: p.keyEnv,
+        hasKey: p.keyEnv ? !!resolveKey(p.keyEnv) : true,
+        keyFromEnv: !!(p.keyEnv && process.env[p.keyEnv]),
+        needsUrl: !p.baseUrl && p.command === undefined,
+        defaultUrl: p.baseUrl ?? "",
+        subscription: p.command !== undefined,
+        needsCommand: p.command === "",
+        installed: p.command ? cliInstalled(p.command) : undefined,
+        install: p.install,
+      })),
+      model: settings.model ?? null,
+      boards: boards(),
+      job,
+    };
+  };
+
+  const projectState = (dir: string) => {
     const p = loadProject(dir);
     const st = paths(dir);
     const ledger = readState(st.ledger, Ledger);
     const outline = readState(st.outline, Outline);
     const draft = readState(st.draft, Draft);
     const flags = draft ? checkDraft(p, draft) : [];
+    const revisions = readJson<Revision[]>(join(st.state, "revisions.json"), []);
+    const original = existsSync(join(dir, "original.md")) ? readFileSync(join(dir, "original.md"), "utf8") : "";
     return {
       dir,
       config: p.config,
+      genre: { id: p.genre.id, label: p.genre.label },
+      field: { id: p.field.id, label: p.field.label },
+      skillErrors: p.skillErrors,
       notes: p.notes,
       tables: p.tables.map((t) => ({ ...t, cells: [...p.cells.values()].filter((c) => c.table === t.name).map((c) => ({ ref: c.ref, row: c.row, col: c.col, text: cellText(c) })) })),
       bib: p.bib.map((b) => ({ key: b.key, title: b.title, authors: b.authors, year: b.year, venue: b.venue })),
@@ -62,31 +153,104 @@ export function serve(dir: string, port: number) {
       flags,
       flagSummary: summarize(flags),
       rules: RULES,
+      revisions,
+      original,
+      missing: p.config.mode === "revise" && original ? missingSections(p.genre, parsePaper(original).sections.map((s) => s.heading)) : [],
       disclosure: draft ? disclosureStatement(p, draft) : "",
       log: readLog(dir).slice(-50),
-      outputs: ["paper.md", "paper.tex", "paper.docx", "report.html", "refs.bib"].filter((f) => existsSync(join(st.out, f))),
+      outputs: ["paper.docx", "paper.tex", "refs.bib", "paper.md", "report.html"].filter((f) => existsSync(join(st.out, f))),
       catalogPreview: dataCatalog(p).slice(0, 4000),
       job,
     };
   };
 
+  const startJob = (kind: string, work: (say: (s: string) => void) => Promise<unknown>, openWhenDone?: string) => {
+    Object.assign(job, { running: true, kind, messages: [], error: undefined, finishedAt: undefined, openWhenDone });
+    work((s) => job.messages.push(s))
+      .catch((e: Error) => (job.error = e.message))
+      .finally(() => Object.assign(job, { running: false, finishedAt: new Date().toISOString() }));
+  };
+
+  const updateConfig = (dir: string, patch: Record<string, unknown>) => {
+    const file = paths(dir).config;
+    const cfg = YAML.parse(readFileSync(file, "utf8")) ?? {};
+    for (const [k, v] of Object.entries(patch)) {
+      if (k === "model" && v && typeof v === "object") cfg.model = { ...(cfg.model ?? {}), ...v };
+      else cfg[k] = v;
+    }
+    if (patch.genre) delete cfg.paperType;
+    writeFileSync(file, YAML.stringify(cfg), "utf8");
+  };
+
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
+      const json = async <T>() => JSON.parse((await readBody(req)) || "{}") as T;
+
       if (req.method === "GET" && url.pathname === "/") return send(res, 200, readFileSync(INDEX, "utf8").replace("/*PAPER_CSS*/", PAPER_CSS.replace(/\bbody\{/g, ".paper{")), "text/html; charset=utf-8");
-      if (req.method === "GET" && url.pathname === "/api/state") return send(res, 200, state());
+      if (req.method === "GET" && url.pathname === "/api/home") return send(res, 200, home());
+      if (req.method === "GET" && url.pathname === "/api/state") return send(res, 200, current ? { ...projectState(current), home: false } : home());
       if (req.method === "GET" && url.pathname === "/api/job") return send(res, 200, job);
-      if (req.method === "POST" && url.pathname === "/api/run") {
-        if (job.running) return send(res, 409, { error: "A step is already running." });
-        const body = JSON.parse((await readBody(req)) || "{}") as { step: Step; fresh?: boolean; section?: string };
-        Object.assign(job, { running: true, step: body.step, messages: [], error: undefined, finishedAt: undefined });
-        runStep(dir, body.step, { fresh: body.fresh, section: body.section, say: (s) => job.messages.push(s) })
-          .catch((e: Error) => (job.error = e.message))
-          .finally(() => Object.assign(job, { running: false, finishedAt: new Date().toISOString() }));
+
+      if (req.method === "POST" && url.pathname === "/api/open") {
+        const { dir } = await json<{ dir: string | null }>();
+        if (dir && !listProjects().some((p) => p.dir === dir)) return send(res, 404, { error: "unknown paper" });
+        current = dir;
+        return send(res, 200, { ok: true });
+      }
+
+      // New paper from a paste: mode "write" (notes, results, references) or "revise" (an existing draft).
+      if (req.method === "POST" && url.pathname === "/api/create") {
+        if (job.running) return send(res, 409, { error: "Something is already running." });
+        const b = await json<{ mode: "write" | "revise"; text: string; title?: string; genre?: string; field?: string; samples?: string; model: { provider: string; name: string; baseUrl?: string; command?: string } }>();
+        if (!b.text?.trim()) return send(res, 400, { error: "Paste something first." });
+        if (!b.model?.name) return send(res, 400, { error: "Choose a model." });
+        mkdirSync(dirname(SETTINGS), { recursive: true });
+        writeFileSync(SETTINGS, JSON.stringify({ ...readJson(SETTINGS, {}), model: b.model }, null, 2));
+        const firstLine = b.text.split("\n").find((l) => l.trim())?.replace(/^#+\s*/, "").slice(0, 80) ?? "paper";
+        const dir = newProjectDir(workspace, b.title || firstLine);
+        const opts = { title: b.title, genre: b.genre, field: b.field, model: b.model, samples: b.samples };
+        startJob(b.mode, (say) => (b.mode === "revise" ? quickRevise(dir, b.text, opts, say) : quickWrite(dir, b.text, opts, say)), dir);
+        current = dir;
+        return send(res, 202, { ok: true, dir });
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/keys") {
+        const { env, key } = await json<{ env: string; key: string | null }>();
+        if (!/^[A-Z][A-Z0-9_]*$/.test(env ?? "")) return send(res, 400, { error: "bad key name" });
+        saveKey(env, key?.trim() || null);
+        return send(res, 200, { ok: true });
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/bench") {
+        if (job.running) return send(res, 409, { error: "Something is already running." });
+        const b = await json<{ provider: string; name: string; baseUrl?: string }>();
+        const cfg = ModelConfig.parse({ ...b, timeoutSeconds: 600 });
+        startJob("bench", async (say) => {
+          const r = await runBench(createModel(cfg), cfg, say);
+          saveLocalBench(r);
+          say(`Score ${r.score}/100 for ${cfg.provider}:${cfg.name}`);
+        });
         return send(res, 202, { ok: true });
       }
+
+      // Everything below works on the open paper.
+      if (!current) return send(res, 409, { error: "No paper is open." });
+      const dir = current;
+
+      if (req.method === "POST" && url.pathname === "/api/run") {
+        if (job.running) return send(res, 409, { error: "Something is already running." });
+        const b = await json<{ step: Step; fresh?: boolean; section?: string }>();
+        startJob(b.step, (say) => runStep(dir, b.step, { fresh: b.fresh, section: b.section, say }));
+        return send(res, 202, { ok: true });
+      }
+      if (req.method === "PUT" && url.pathname === "/api/settings") {
+        const b = await json<{ genre?: string; field?: string; title?: string; disclosure?: boolean; model?: { provider: string; name: string; baseUrl?: string } }>();
+        updateConfig(dir, Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)));
+        return send(res, 200, { ok: true });
+      }
       if (req.method === "PUT" && url.pathname === "/api/ledger") {
-        const parsed = Ledger.safeParse(JSON.parse(await readBody(req)));
+        const parsed = Ledger.safeParse(await json());
         if (!parsed.success) return send(res, 400, { error: parsed.error.message });
         writeState(paths(dir).ledger, parsed.data);
         return send(res, 200, { ok: true, problems: validateLedger(loadProject(dir), parsed.data) });
@@ -96,7 +260,7 @@ export function serve(dir: string, port: number) {
         return send(res, 200, { ok: true });
       }
       if (req.method === "PUT" && url.pathname === "/api/draft") {
-        const parsed = Draft.safeParse(JSON.parse(await readBody(req)));
+        const parsed = Draft.safeParse(await json());
         if (!parsed.success) return send(res, 400, { error: parsed.error.message });
         writeState(paths(dir).draft, parsed.data);
         return send(res, 200, { ok: true });
@@ -116,6 +280,6 @@ export function serve(dir: string, port: number) {
     }
   });
   server.listen(port, "127.0.0.1", () => {
-    console.log(`Ultimate Research Tool is running at http://localhost:${port}\nProject: ${dir}\nPress Ctrl+C to stop.`);
+    console.log(`Ultimate Research Tool is running at http://localhost:${port}\nPapers folder: ${workspace}${current ? `\nOpen paper: ${current}` : ""}\nPress Ctrl+C to stop.`);
   });
 }

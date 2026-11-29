@@ -159,7 +159,8 @@ export function renderRefs(text: string, cells: Map<string, Cell>): { text: stri
       return `[?${expr.trim()}]`;
     }
   });
-  return { text: out, uses, errors };
+  // A value stored with its comparison sign ("< .001") written after "=" would read "p = < .001".
+  return { text: out.replace(/=\s*([<>≤≥]\s?[-.\d])/g, "$1"), uses, errors };
 }
 
 export function citationKeys(text: string): string[] {
@@ -191,7 +192,8 @@ export interface StrayNumber {
   inNotes: boolean;
 }
 
-const NUM_RE = /(?<![\w.@-])[-+]?\d+(?:,\d{3})*(?:\.\d+)?\s*%?(?![\w])/g;
+// Includes APA-style decimals without a leading zero ("p < .001").
+const NUM_RE = /(?<![\w.@-])[-+]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)\s*%?(?![\w])/g;
 
 /** Numbers the writer typed itself instead of referencing the data. Run on text *before* rendering refs. */
 export function findStrayNumbers(text: string, notesNumbers: Set<string>): StrayNumber[] {

@@ -49,6 +49,7 @@ test("stray numbers are found; years, table refs and placeholders are ignored", 
   const notes = numbersIn("We recruited 42 participants.");
   const stray = findStrayNumbers("In 2024 we ran 42 trials (Table 2). Accuracy was 91.2% vs {{main.ours.accuracy}} [@smith2020].", notes);
   assert.deepEqual(stray.map((s) => [s.number, s.inNotes]), [["42", true], ["91.2%", false]]);
+  assert.deepEqual(findStrayNumbers("The effect was significant (p < .001).", new Set()).map((s) => s.number), [".001"]);
 });
 
 test("unknown citation keys are dropped or become [citation needed]", () => {

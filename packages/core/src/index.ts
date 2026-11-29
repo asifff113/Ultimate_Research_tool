@@ -8,3 +8,6 @@ export * from "./writer.ts";
 export * from "./check.ts";
 export * from "./export.ts";
 export * from "./scaffold.ts";
+export * from "./importer.ts";
+export * from "./revise.ts";
+export * from "./bench.ts";
