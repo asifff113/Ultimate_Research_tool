@@ -140,6 +140,8 @@ pnpm install
 pnpm urt serve papers        # open http://localhost:4477 — paste and go
 ```
 
+The page runs only on your computer: the server answers only to `localhost` and refuses requests that other websites try to send to it.
+
 On Windows you can also double-click **`Ultimate Research Tool.cmd`** (after `pnpm install`), or run `pnpm urt app --shortcut` for a desktop icon: the app opens in its own window. See [docs/DESKTOP.md](docs/DESKTOP.md).
 
 Try the samples: paste `examples/paste-notes-sample.md` into **Write from my research**, or `examples/ai-draft-sample.md` into **Improve an existing draft**.

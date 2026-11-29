@@ -42,6 +42,20 @@ const readJson = <T>(f: string, fallback: T): T => {
   }
 };
 
+/**
+ * Only the app's own page, and programs on this computer, may use the server. Binding to 127.0.0.1 is not
+ * enough: any website open in the browser can send requests here, and some routes run the commands and
+ * models the user configured. So the Host must be this computer by name (which also stops DNS rebinding),
+ * and a request that changes something must not come from another origin.
+ */
+export function refusal(method: string | undefined, headers: { host?: string; origin?: string }, port: number): string | null {
+  const host = headers.host?.toLowerCase() ?? "";
+  if (![`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`].includes(host)) return "This server only answers to localhost.";
+  const reads = method === "GET" || method === "HEAD";
+  if (!reads && headers.origin !== undefined && headers.origin.toLowerCase() !== `http://${host}`) return "Requests from other websites are not allowed.";
+  return null;
+}
+
 export interface ServeOptions {
   /** Desktop app: stop after this long without a request, when nothing is running. */
   idleMinutes?: number;
@@ -219,8 +233,10 @@ export function serve(target: string, port: number, options: ServeOptions = {}) 
 
   let lastRequest = Date.now();
   const server = createServer(async (req, res) => {
-    lastRequest = Date.now();
     try {
+      const refused = refusal(req.method, req.headers, port);
+      if (refused) return send(res, 403, { error: refused });
+      lastRequest = Date.now();
       const url = new URL(req.url ?? "/", "http://localhost");
       const json = async <T>() => JSON.parse((await readBody(req)) || "{}") as T;
 

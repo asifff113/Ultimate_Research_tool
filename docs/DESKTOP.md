@@ -12,7 +12,7 @@ It starts the local server and opens the app in its own window (Microsoft Edge o
 
 - No extra dependency: it needs Node.js 22.18+ and one `pnpm install`.
 - Papers are kept in the project's `papers/` folder (`pnpm urt app <folder>` uses another).
-- The server listens on `127.0.0.1` only.
+- The server listens on `127.0.0.1` only, answers only to `localhost`, and refuses changes requested by other websites open in your browser.
 
 ## If a self-contained installer is wanted
 
