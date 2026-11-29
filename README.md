@@ -140,6 +140,8 @@ pnpm install
 pnpm urt serve papers        # open http://localhost:4477 — paste and go
 ```
 
+On Windows you can also double-click **`Ultimate Research Tool.cmd`** (after `pnpm install`), or run `pnpm urt app --shortcut` for a desktop icon: the app opens in its own window. See [docs/DESKTOP.md](docs/DESKTOP.md).
+
 Try the samples: paste `examples/paste-notes-sample.md` into **Write from my research**, or `examples/ai-draft-sample.md` into **Improve an existing draft**.
 
 From the command line:
@@ -218,6 +220,7 @@ Genres, fields and publisher AI policies are Markdown files with a short YAML he
 
 | Command | What it does |
 |---|---|
+| `urt app [--shortcut]` | The app in its own window; make a desktop shortcut |
 | `urt serve [folder]` | The web page: new paper from a paste, your papers, models and benchmark |
 | `urt quick <file>` / `urt revise <file>` | One-shot: paste file in, finished paper out (`--genre --field --venue --title --provider --model --samples --out`) |
 | `urt init [dir]` | Create an empty project to fill in by hand |

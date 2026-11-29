@@ -42,7 +42,13 @@ const readJson = <T>(f: string, fallback: T): T => {
   }
 };
 
-export function serve(target: string, port: number) {
+export interface ServeOptions {
+  /** Desktop app: stop after this long without a request, when nothing is running. */
+  idleMinutes?: number;
+  onListening?: () => void;
+}
+
+export function serve(target: string, port: number, options: ServeOptions = {}) {
   const isProject = existsSync(join(target, "urt.yaml"));
   const workspace = isProject ? resolve("papers") : target;
   mkdirSync(workspace, { recursive: true });
@@ -211,7 +217,9 @@ export function serve(target: string, port: number) {
 
   const tools = toolRoutes({ workspace, job, startJob, send, readBody, readRaw, projects: () => listProjects() });
 
+  let lastRequest = Date.now();
   const server = createServer(async (req, res) => {
+    lastRequest = Date.now();
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
       const json = async <T>() => JSON.parse((await readBody(req)) || "{}") as T;
@@ -220,6 +228,7 @@ export function serve(target: string, port: number) {
       if (req.method === "GET" && url.pathname === "/api/home") return send(res, 200, home());
       if (req.method === "GET" && url.pathname === "/api/state") return send(res, 200, current ? { ...projectState(current), home: false } : home());
       if (req.method === "GET" && url.pathname === "/api/job") return send(res, 200, job);
+      if (req.method === "GET" && url.pathname === "/api/ping") return send(res, 200, { app: "ultimate-research-tool" });
 
       if (req.method === "POST" && url.pathname === "/api/open") {
         const { dir } = await json<{ dir: string | null }>();
@@ -407,5 +416,16 @@ export function serve(target: string, port: number) {
   });
   server.listen(port, "127.0.0.1", () => {
     console.log(`Ultimate Research Tool is running at http://localhost:${port}\nPapers folder: ${workspace}${current ? `\nOpen paper: ${current}` : ""}\nPress Ctrl+C to stop.`);
+    options.onListening?.();
   });
+  if (options.idleMinutes) {
+    const idle = options.idleMinutes * 60_000;
+    // An open page pings every half minute, so silence means the window is closed.
+    setInterval(() => {
+      if (job.running || Date.now() - lastRequest < idle) return;
+      console.log("The app window has been closed for a while: stopping.");
+      process.exit(0);
+    }, Math.min(30_000, idle / 2));
+  }
+  return server;
 }

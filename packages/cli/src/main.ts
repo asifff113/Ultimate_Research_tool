@@ -19,6 +19,7 @@ import {
 import { runStep, type Step, quickWrite, quickRevise, newProjectDir, pickLocalModel, openPaperArg, toolModel, whereItRuns } from "./run.ts";
 import { serve } from "./serve.ts";
 import { serveMcp } from "./mcp.ts";
+import { runApp, createShortcut } from "./app.ts";
 
 const tty = process.stdout.isTTY;
 const c = (code: string) => (s: string) => (tty ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -29,6 +30,8 @@ const HELP = `${bold("urt")}: you do the research, it writes the paper.
 Usage: urt <command> [project-dir] [options]
 
 Fastest way in:
+  app [folder]      The app in its own window; the server stops by itself after the window is closed
+                    --shortcut   put a double-click shortcut on the desktop (--to <folder> for elsewhere)
   serve [dir]       Open the local web page (http://localhost:4477): paste everything, get a paper
                     --port <n>
   quick <file>      Paste-style: a text file with your notes, results and references -> full paper
@@ -115,6 +118,7 @@ async function main() {
       workspace: { type: "string" },
       "base-url": { type: "string" },
       "allow-remote": { type: "boolean" },
+      shortcut: { type: "boolean" },
       rules: { type: "boolean" },
       section: { type: "string" },
       format: { type: "string" },
@@ -183,6 +187,11 @@ async function main() {
     for (const t of TOOLS) console.log(`  ${t.status === "ready" ? green("●") : t.status === "beta" ? yellow("●") : dim("○")} ${t.name.padEnd(22)} ${t.status === "planned" ? dim(t.tagline) : t.tagline}`);
     console.log(dim("\nOpen them all from the web page: urt serve"));
     return;
+  }
+  if (cmd === "app") {
+    const workspace = dirArg ? dir : undefined;
+    if (values.shortcut) return void console.log(green(`Shortcut created: ${createShortcut(values.to, workspace)}`));
+    return runApp({ workspace, port: values.port ? Number(values.port) : undefined });
   }
   if (cmd === "mcp") return serveMcp({ workspace: resolve(values.workspace ?? dirArg ?? "papers"), provider: values.provider, model: values.model, baseUrl: values["base-url"], allowRemote: values["allow-remote"] });
   if (cmd === "learn") return learnCommand(positionals.slice(1), values);

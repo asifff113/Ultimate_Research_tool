@@ -821,6 +821,8 @@ function render() {
 
 for (const nav of document.querySelectorAll(".topnav")) nav.onclick = (e) => { const v = e.target.closest("a")?.dataset.v; if (v) { saveForm(); go(v); } };
 $("#tabs").onclick = (e) => { const t = e.target.closest("a")?.dataset.tab; if (t) { tab = t; render(); } };
+// Tells the desktop app that its window is still open.
+setInterval(() => fetch("/api/ping").catch(() => {}), 30000);
 load().then(async () => { view = viewFromHash(); if (view === "paper" && !S) view = "home"; await loadTool(); render(); });
 </script>
 </body>
