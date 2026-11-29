@@ -15,7 +15,8 @@ The app is a set of tools that share the same models and the same learning. The 
 | **Writing**: your research in, a finished paper out | ready |
 | **Reviewer simulation**: the objections reviewers are likely to raise, before they do | ready |
 | **Response to reviewers**: every comment numbered, answered, tracked and turned into the letter | ready |
-| Literature search · Paper reader | planned |
+| **Literature search**: OpenAlex and arXiv, grouped by theme, a reading list, one click into `refs.bib` | ready |
+| Paper reader | planned |
 
 Shared by every tool:
 - **Models**: any AI you connect.
@@ -45,6 +46,20 @@ Paste the reviews as you received them, for a paper in your workspace or a paste
 pnpm urt respond papers/my-paper reviews.txt          # split and match
 pnpm urt respond papers/my-paper --draft              # draft open replies with the paper's model
 pnpm urt respond papers/my-paper --done R1.1,R2.3 --letter
+```
+
+## Literature search
+
+Search a topic, or the claims of one of your papers (those without a source first), in the web page or with `urt search`.
+
+- Results from **OpenAlex** and **arXiv** are merged (one entry per work), marked if retracted, and grouped by theme: by their topics without a model, or named by a model if you ask.
+- Keep works on a **reading list** with notes, and add chosen ones to a paper's `refs.bib` as BibTeX. Works already there are skipped.
+- Only the search words are sent (to `api.openalex.org` and `export.arxiv.org`, as `UltimateResearchTool/0.1`). OpenAlex gives a small daily allowance without a key, shared by your network; a free key of your own raises it (`urt keys set openalex`, or save it on the search screen).
+
+```bash
+pnpm urt search "remote work burnout teachers"
+pnpm urt search papers/my-paper --claims
+pnpm urt search --add 1,4 --to papers/my-paper
 ```
 
 ## Keeps improving
@@ -195,6 +210,7 @@ Genres, fields and publisher AI policies are Markdown files with a short YAML he
 | `urt check [--attach] [--rules]` / `urt export --format docx,tex` | Check again (and add the values the coach found, or list the rules) / export again |
 | `urt review <paper> [--no-model]` | Likely reviewer objections, tied to sentences |
 | `urt respond <paper> [reviews-file]` | Point-by-point response: split, track, draft, write the letter |
+| `urt search <topic>` · `<paper> --claims` | Search OpenAlex and arXiv; `--keep` to the reading list, `--add … --to` a paper |
 | `urt refs <dir> [--offline] [--apply]` | Check references, look up DOIs and retractions at Crossref, apply changes after confirming |
 | `urt venues` | Publisher AI-use policies, with source and date checked |
 | `urt genres` · `urt providers` · `urt keys set <provider>` | Genres and fields · providers and key status · save a key |

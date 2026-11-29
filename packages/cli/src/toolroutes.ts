@@ -3,8 +3,10 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { existsSync, readdirSync } from "node:fs";
+import { z } from "zod";
 import { join } from "node:path";
-import { appendLog, createModel, loadProject, ModelConfig, paperFromProject, paperFromText, reviewPaper, saveReview, readReview, reviewMarkdown, createSession, openSession, updatePoint, mergeUp, draftResponses, savePlan, sessionFile, letterMarkdown, letterDocx, progress, targetStatus, type Paper, type Review } from "@urt/core";
+import { appendLog, createModel, loadProject, ModelConfig, paperFromProject, paperFromText, reviewPaper, saveReview, readReview, reviewMarkdown, searchLiterature, readReadingList, addToReadingList, updateReadingItem, addToBib, toBibtex, citeKey, readState, writeState, resolveKey, Search, type Source,
+  createSession, openSession, updatePoint, mergeUp, draftResponses, savePlan, sessionFile, letterMarkdown, letterDocx, progress, targetStatus, type Paper, type Review } from "@urt/core";
 import { whereItRuns, newProjectDir } from "./run.ts";
 
 export interface ToolServer {
@@ -73,7 +75,7 @@ export function toolRoutes(s: ToolServer) {
   /** Returns true when the request was for a tool. */
   return async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const [, api, tool, ...rest] = url.pathname.split("/");
-    if (api !== "api" || !["reviewer", "rebuttal"].includes(tool ?? "")) return false;
+    if (api !== "api" || !["reviewer", "rebuttal", "literature"].includes(tool ?? "")) return false;
     const route = `${req.method} ${rest.join("/")}`;
     const json = async <T>() => JSON.parse((await s.readBody(req)) || "{}") as T;
     const busy = () => {
@@ -181,6 +183,67 @@ export function toolRoutes(s: ToolServer) {
         const { plan } = openSession(openFolder());
         if (route.endsWith(".md")) download("response-letter.md", "text/markdown; charset=utf-8", letterMarkdown(plan));
         else download("response-letter.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", await letterDocx(plan));
+        return true;
+      }
+    }
+
+    // ---------- literature search ----------
+    if (tool === "literature") {
+      const folder = join(s.workspace, "literature");
+      const lastFile = join(folder, "last-search.json");
+      const current = () => ({ search: readState(lastFile, Search), reading: readReadingList(folder), openalexKey: !!resolveKey("OPENALEX_API_KEY") });
+      const pick = (ids: string[]) => {
+        const all = [...(readState(lastFile, Search)?.works ?? []), ...readReadingList(folder).items.map((i) => i.work)];
+        const found = ids.map((id) => all.find((w) => w.id === id)).filter((w): w is NonNullable<typeof w> => !!w);
+        if (!found.length) throw new Error("Tick some works first.");
+        return found;
+      };
+      if (route === "GET state") {
+        s.send(res, 200, current());
+        return true;
+      }
+      if (route === "POST search") {
+        if (busy()) return true;
+        const b = await json<{ topic?: string; dir?: string; fromClaims?: boolean; sources?: Source[]; useModel?: boolean; model?: ModelChoice }>();
+        const dir = known(b.dir);
+        if (b.fromClaims && !dir) throw new Error("Choose a paper.");
+        if (!b.fromClaims && !b.topic?.trim()) throw new Error("Type what you want to search for.");
+        const sources = z.array(z.enum(["openalex", "arxiv"])).parse(b.sources ?? ["openalex", "arxiv"]);
+        const model = b.useModel ? modelFrom(b.model!, dir, "literature themes") : undefined;
+        s.startJob("literature", async (say) => {
+          if (model) say(whereItRuns(model).replace("the paper's text", "the titles of the results"));
+          writeState(lastFile, await searchLiterature({ topic: b.topic, project: dir, fromClaims: b.fromClaims, sources, model, say }));
+        });
+        s.send(res, 202, { ok: true });
+        return true;
+      }
+      if (route === "POST keep") {
+        const { ids } = await json<{ ids: string[] }>();
+        const added = addToReadingList(folder, pick(ids));
+        s.send(res, 200, { ...current(), added });
+        return true;
+      }
+      if (route === "PUT item") {
+        const b = await json<{ ids: string[]; read?: boolean; note?: string; remove?: boolean }>();
+        for (const id of b.ids ?? []) updateReadingItem(folder, id, { read: b.read, note: b.note, remove: b.remove });
+        s.send(res, 200, current());
+        return true;
+      }
+      if (route === "POST bib") {
+        const { ids, dir } = await json<{ ids: string[]; dir: string }>();
+        if (!known(dir)) throw new Error("Choose a paper.");
+        const r = addToBib(dir, pick(ids));
+        s.send(res, 200, { ...current(), ...r });
+        return true;
+      }
+      if (route === "GET reading.bib") {
+        const taken = new Set<string>();
+        const entries = readReadingList(folder).items.map(({ work }) => {
+          const key = citeKey(work, taken);
+          taken.add(key);
+          return toBibtex(work, key);
+        });
+        download("reading-list.bib", "text/plain; charset=utf-8", `${entries.join("\n\n")}\n`);
         return true;
       }
     }

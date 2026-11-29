@@ -26,7 +26,7 @@ export const TOOLS: ToolInfo[] = [
     glyph: "W",
     uses: ["models", "learning"],
   },
-  { id: "literature", name: "Literature search", tagline: "Find and map related work", description: "Search papers, cluster them by theme, and build a reading list.", status: "planned", glyph: "L", uses: ["models", "learning"] },
+  { id: "literature", name: "Literature search", tagline: "Find and map related work", description: "Search OpenAlex and arXiv, group results by theme, build a reading list, and add references to a paper.", status: "ready", glyph: "L", uses: ["models"] },
   { id: "reader", name: "Paper reader", tagline: "Read PDFs with grounded summaries", description: "Summaries and answers that quote the paper they come from.", status: "planned", glyph: "R", uses: ["models"] },
   { id: "reviewer", name: "Reviewer simulation", tagline: "See the objections before reviewers do", description: "Likely reviewer objections tied to the exact sentences that trigger them.", status: "ready", glyph: "V", uses: ["models"] },
   { id: "rebuttal", name: "Response to reviewers", tagline: "Answer every comment, track every change", description: "Split reviews into points, map each to a change, and draft the response letter.", status: "ready", glyph: "B", uses: ["models"] },
