@@ -7,7 +7,7 @@ import { z } from "zod";
 import { type BibEntry, parseBib } from "./bib.ts";
 import { type Cell, type Table, cellsOf, tableFromCsv } from "./tables.ts";
 import { numbersIn } from "./refs.ts";
-import { type FieldPack, type Genre, findField, findGenre, loadSkills } from "./packs.ts";
+import { type FieldPack, type Genre, type VenuePolicy, findField, findGenre, findVenue, loadSkills } from "./packs.ts";
 
 export const ModelConfig = z.object({
   /** One of PROVIDERS in llm.ts, e.g. ollama, lmstudio, anthropic, openai, gemini, openrouter, groq, mistral, deepseek, xai, together, azure, openai-compatible. */
@@ -66,6 +66,8 @@ export interface Project {
   notesNumbers: Set<string>;
   genre: Genre;
   field: FieldPack;
+  /** The AI-use policy selected by `venue`, when there is one for it. */
+  venue?: VenuePolicy;
   /** Problems in skill files, shown to the user instead of failing. */
   skillErrors: string[];
 }
@@ -127,6 +129,7 @@ export function loadProject(dir: string): Project {
     notesNumbers: numbersIn(notes),
     genre: findGenre(skills, config.genre ?? config.paperType),
     field: findField(skills, config.field),
+    venue: findVenue(skills, config.venue),
     skillErrors: skills.errors,
   };
 }

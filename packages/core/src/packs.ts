@@ -81,9 +81,29 @@ const FieldSchema = z.object({
 });
 export type FieldPack = z.infer<typeof FieldSchema> & { conventions: string[]; source: string };
 
+/** A publisher's or venue's rules on declaring AI use, read from its own pages on the date given. */
+const VenueSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  /** Other names that select this policy when they appear in the venue field. */
+  aliases: z.array(z.string()).default([]),
+  source: z.string().url(),
+  checked: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** The date the policy page itself gives, if it gives one. */
+  policyDate: z.string().optional(),
+  placement: z.enum(["before-references", "acknowledgments", "end"]),
+  heading: z.string(),
+  /** Statement wording for the two modes, with {tools} {purpose} {sections} {extent} {date} {evaluation}. */
+  write: z.string(),
+  revise: z.string(),
+  coverLetter: z.string().optional(),
+});
+export type VenuePolicy = z.infer<typeof VenueSchema> & { notes: string[]; source: string; file: string };
+
 export interface Skills {
   genres: Genre[];
   fields: FieldPack[];
+  venues: VenuePolicy[];
   errors: string[];
 }
 
@@ -101,16 +121,16 @@ function parseSkillFile(file: string): { meta: unknown; bullets: string[] } {
   return { meta: YAML.parse(m[1]!), bullets };
 }
 
-function readKind<T>(dir: string, schema: z.ZodType<T>, errors: string[]): (T & { bullets: string[]; source: string })[] {
+function readKind<T>(dir: string, schema: z.ZodType<T>, errors: string[], keepSource = false): (T & { bullets: string[]; source: string; file: string })[] {
   if (!existsSync(dir)) return [];
-  const out: (T & { bullets: string[]; source: string })[] = [];
+  const out: (T & { bullets: string[]; source: string; file: string })[] = [];
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".md")).sort()) {
     const file = join(dir, f);
     try {
       const { meta, bullets } = parseSkillFile(file);
       const parsed = schema.safeParse(meta);
       if (!parsed.success) errors.push(`${file}: ${z.prettifyError(parsed.error)}`);
-      else out.push({ ...parsed.data, bullets, source: file });
+      else out.push({ ...parsed.data, bullets, file, source: keepSource ? (parsed.data as { source: string }).source : file });
     } catch (e) {
       errors.push(`${file}: ${(e as Error).message}`);
     }
@@ -127,11 +147,14 @@ export function loadSkills(extraDirs: string[] = []): Skills {
   const errors: string[] = [];
   const genres = new Map<string, Genre>();
   const fields = new Map<string, FieldPack>();
+  const venues = new Map<string, VenuePolicy>();
   for (const d of dirs) {
+    // `source` in a venue file is the policy page; readKind's own "source" (the file path) is kept as `file`.
+    for (const v of readKind(join(d, "venues"), VenueSchema, errors, true)) venues.set(v.id, { ...v, notes: v.bullets });
     for (const g of readKind(join(d, "genres"), GenreSchema, errors)) genres.set(g.id, { ...g, style: g.bullets });
     for (const f of readKind(join(d, "fields"), FieldSchema, errors)) fields.set(f.id, { ...f, conventions: f.bullets });
   }
-  const skills = { genres: [...genres.values()], fields: [...fields.values()], errors };
+  const skills = { genres: [...genres.values()], fields: [...fields.values()], venues: [...venues.values()], errors };
   if (extraDirs.length === 0) builtinCache = skills;
   return skills;
 }
@@ -142,6 +165,16 @@ export function findGenre(skills: Skills, id: string | undefined): Genre {
 
 export function findField(skills: Skills, id: string | undefined): FieldPack {
   return skills.fields.find((f) => f.id === id) ?? skills.fields.find((f) => f.id === "general") ?? skills.fields[0]!;
+}
+
+/** The policy a venue name selects: its id, or one of its names appearing in it ("IEEE Access" selects IEEE). */
+export function findVenue(skills: Skills, venue: string | undefined): VenuePolicy | undefined {
+  const name = venue?.trim();
+  if (!name) return undefined;
+  const exact = skills.venues.find((v) => v.id === name.toLowerCase() || v.label.toLowerCase() === name.toLowerCase());
+  if (exact) return exact;
+  const mentions = (alias: string) => new RegExp(`(?<![\\p{L}\\d])${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, alias === alias.toUpperCase() ? "u" : "iu").test(name);
+  return skills.venues.find((v) => v.aliases.some(mentions));
 }
 
 // Older API, kept for callers that only need the built-ins.

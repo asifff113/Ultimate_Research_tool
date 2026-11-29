@@ -58,7 +58,20 @@ Both end with the same checks and exports.
 - **Checks reviewers would make**: numbers typed by hand, missing citations, vague comparisons ("significantly improves" with no number), stacked hedges, priority claims ("the first…"), sentences repeated across sections, generic openers, filler words.
 - **Consistency across the whole paper** (no model needed): the abstract against the results, one way of writing each quantity, abbreviations defined once and then used, one spelling per term. All rules are listed in [docs/CHECKS.md](docs/CHECKS.md).
 - **A specificity coach** (no model needed). Every comparison without a number ("improves", "higher than", "outperforms", "significantly") is looked up in your tables. When the sentence names the measure and what is compared, the coach offers the values as `{{table.row.column}}` links, one click (or `urt check --attach`) to add. When it cannot tell, or your table shows the opposite, it asks you instead. Claims without evidence get the same treatment before anything is written.
-- **Exports** to Word (.docx), LaTeX (.tex + refs.bib), Markdown and an HTML report. An AI-use statement is included by default and can be switched off per paper.
+- **Exports** to Word (.docx), LaTeX (.tex + refs.bib), Markdown and an HTML report. An [AI-use statement](#ai-use-statement-for-your-publisher) in your publisher's wording is included by default and can be switched off per paper.
+
+## AI-use statement for your publisher
+
+Choose a publisher in a paper's Settings (or `venue:` in `urt.yaml`, or `--venue`) and the export uses its wording and puts the statement where it asks:
+
+| `venue` | Where | Policy page checked |
+|---|---|---|
+| `elsevier` | its own declaration immediately before the references | 2026-11-30 (policy June 2026) |
+| `springer-nature` | "AI Use Declaration" before the references | 2026-11-30 |
+| `taylor-francis` | disclosure statement before the references | 2026-11-30 |
+| `ieee` · `wiley` · `acl` · `plos` · `icmje` | in the acknowledgments (ICMJE also gets a cover-letter sentence) | 2026-11-30 |
+
+Any venue name that mentions a publisher selects it ("IEEE Access"); other venues get the general statement. Each policy is a skill file in `packages/core/skills/venues/` with the source URL, the date it was checked and its main rules, shown beside the statement. Only policies read from the publisher's own page are included; add yours in `<project>/skills/venues/`. Policies change: read the linked page before you submit.
 
 ## Reference hygiene
 
@@ -142,19 +155,20 @@ my-paper/
 
 ## Skills: add your own genres and fields
 
-Genres and fields are Markdown files with a short YAML header — see `packages/core/skills/`. Copy one into `<project>/skills/genres/` (or `fields/`), change the sections, target lengths and style rules, and set `genre:` in `urt.yaml`. A project's own skills override the built-in ones with the same id.
+Genres, fields and publisher AI policies are Markdown files with a short YAML header — see `packages/core/skills/`. Copy one into `<project>/skills/genres/` (or `fields/`), change the sections, target lengths and style rules, and set `genre:` in `urt.yaml`. A project's own skills override the built-in ones with the same id.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `urt serve [folder]` | The web page: new paper from a paste, your papers, models and benchmark |
-| `urt quick <file>` / `urt revise <file>` | One-shot: paste file in, finished paper out (`--genre --field --title --provider --model --samples --out`) |
+| `urt quick <file>` / `urt revise <file>` | One-shot: paste file in, finished paper out (`--genre --field --venue --title --provider --model --samples --out`) |
 | `urt init [dir]` | Create an empty project to fill in by hand |
 | `urt write [dir]` | Claims → outline → sections → abstract → check → export (`--fresh` to start over) |
 | `urt ledger` / `outline` / `draft [--section id]` | Run one step; edit `.urt/ledger.json` in between |
 | `urt check [--attach] [--rules]` / `urt export --format docx,tex` | Check again (and add the values the coach found, or list the rules) / export again |
 | `urt refs <dir> [--offline] [--apply]` | Check references, look up DOIs and retractions at Crossref, apply changes after confirming |
+| `urt venues` | Publisher AI-use policies, with source and date checked |
 | `urt genres` · `urt providers` · `urt keys set <provider>` | Genres and fields · providers and key status · save a key |
 | `urt models [dir]` · `urt bench` | Test the configured model · benchmark a model |
 | `urt tools` | List the tools in the app |

@@ -306,6 +306,7 @@ export interface ReviseOptions {
   field?: string;
   title?: string;
   authors?: string[];
+  venue?: string;
   model: Partial<ModelConfig> & { provider: string; name: string };
 }
 
@@ -316,7 +317,7 @@ export function createRevisionProject(dir: string, original: string, opts: Revis
   const p = paths(dir);
   mkdirSync(p.samples, { recursive: true });
   const title = opts.title?.trim() || parsed.title || "Untitled paper";
-  const config = { title, authors: opts.authors ?? [], mode: "revise", genre: opts.genre ?? "research-article", field: opts.field ?? "general", spelling: "US", model: opts.model };
+  const config = { title, authors: opts.authors ?? [], mode: "revise", genre: opts.genre ?? "research-article", field: opts.field ?? "general", spelling: "US", ...(opts.venue ? { venue: opts.venue } : {}), model: opts.model };
   writeFileSync(p.config, `# Improve an existing draft (Ultimate Research Tool)\n${YAML.stringify(config)}`, "utf8");
   writeFileSync(join(dir, "original.md"), original, "utf8");
   writeFileSync(p.notes, "", "utf8");

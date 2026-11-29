@@ -102,7 +102,7 @@ export function libraryCatalog(p: Project): string {
 function paperContext(p: Project): string {
   return [
     `Paper title: ${p.config.title}`,
-    `Genre: ${p.genre.label}${p.genre.description ? ` (${p.genre.description})` : ""}. Field: ${p.field.label}.${p.config.venue ? ` Target venue: ${p.config.venue}.` : ""} Spelling: ${p.config.spelling} English.`,
+    `Genre: ${p.genre.label}${p.genre.description ? ` (${p.genre.description})` : ""}. Field: ${p.field.label}.${p.config.venue ? ` Target venue: ${p.venue && p.venue.id === p.config.venue ? p.venue.label : p.config.venue}.` : ""} Spelling: ${p.config.spelling} English.`,
     p.genre.style.length ? `How this genre is written:\n${p.genre.style.map((c) => `- ${c}`).join("\n")}` : "",
     p.field.conventions.length ? `Field conventions:\n${p.field.conventions.map((c) => `- ${c}`).join("\n")}` : "",
   ]

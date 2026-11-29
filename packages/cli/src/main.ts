@@ -56,6 +56,7 @@ Models:
   bench --list      Show the model leaderboard
 
   genres            List genres and fields (add your own as files in <project>/skills/)
+  venues            List publisher AI-use policies; pick one with --venue (or venue: in urt.yaml)
   tools             List the tools in the app (Writing, and those still planned)
 
 Learning (keeps improving the writing):
@@ -64,7 +65,7 @@ Learning (keeps improving the writing):
   learn --import <pack.json>    Add a knowledge pack built elsewhere
   learn --export <file.jsonl>   Training data for fine-tuning a model elsewhere
 
-Init options: --title "..." --genre <id> --field <id> --provider <id> --model <name>
+Init options: --title "..." --genre <id> --field <id> --venue <id> --provider <id> --model <name>
 `;
 
 async function main() {
@@ -84,6 +85,7 @@ async function main() {
       field: { type: "string" },
       type: { type: "string" },
       genre: { type: "string" },
+      venue: { type: "string" },
       out: { type: "string" },
       samples: { type: "string" },
       list: { type: "boolean" },
@@ -101,7 +103,7 @@ async function main() {
   if (cmd === "init") {
     const provider = values.provider ?? "ollama";
     const model = values.model ?? (provider === "ollama" ? await pickLocalModel() : undefined);
-    const files = initProject(dir, { title: values.title, field: values.field, paperType: values.genre ?? values.type, provider, model });
+    const files = initProject(dir, { title: values.title, field: values.field, paperType: values.genre ?? values.type, venue: values.venue, provider, model });
     if (provider === "ollama") console.log(dim(`Model: ${model} (change model.name in urt.yaml; test it with "urt models")`));
     console.log(green("Created a paper project:"));
     for (const f of files) console.log(`  ${f}`);
@@ -118,6 +120,13 @@ async function main() {
     }
     console.log(bold("\nFields (field:)"));
     for (const f of sk.fields) console.log(`  ${f.id.padEnd(20)} ${f.label}`);
+    return;
+  }
+  if (cmd === "venues") {
+    for (const v of loadSkills().venues) {
+      console.log(`  ${bold(v.id.padEnd(18))} ${v.label}\n${" ".repeat(21)}${dim(`statement: "${v.heading}", ${v.placement.replace("-", " ")} · checked ${v.checked}${v.policyDate ? ` · policy ${v.policyDate}` : ""}`)}\n${" ".repeat(21)}${dim(v.source)}`);
+    }
+    console.log(dim("\nChoose with --venue <id>, or write the venue's name in urt.yaml (venue:). Check the source page before you submit."));
     return;
   }
   if (cmd === "providers") {
@@ -148,6 +157,7 @@ async function main() {
       title: values.title,
       genre: values.genre,
       field: values.field,
+      venue: values.venue,
       model: { provider, name: values.model ?? (provider === "ollama" ? await pickLocalModel() : (PROVIDERS[provider]?.example ?? "")) },
       samples: values.samples ? readFileSync(resolve(values.samples), "utf8") : undefined,
     };

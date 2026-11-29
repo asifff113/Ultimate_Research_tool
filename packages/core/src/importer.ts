@@ -374,6 +374,7 @@ export interface ImportOptions {
   genre?: string;
   field?: string;
   authors?: string[];
+  venue?: string;
   model: Partial<ModelConfig> & { provider: string; name: string };
 }
 
@@ -421,6 +422,7 @@ export async function importPaste(dir: string, paste: string, opts: ImportOption
     genre: opts.genre ?? "research-article",
     field: opts.field ?? "general",
     spelling: "US",
+    ...(opts.venue ? { venue: opts.venue } : {}),
     model: opts.model,
     tables: Object.fromEntries(tables.filter((t) => t.caption).map((t) => [t.name, { caption: t.caption }])),
   };

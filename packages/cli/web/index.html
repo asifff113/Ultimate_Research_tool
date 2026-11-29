@@ -231,6 +231,11 @@ function pickedModel(prefix) {
 }
 function genreOptions(sel) { return H.genres.map((g) => `<option value="${g.id}" ${g.id === sel ? "selected" : ""}>${esc(g.label)}</option>`).join(""); }
 function fieldOptions(sel) { return H.fields.map((f) => `<option value="${f.id}" ${f.id === sel ? "selected" : ""}>${esc(f.label)}</option>`).join(""); }
+const venueChoice = (v) => (!v ? "" : H.venues.some((x) => x.id === v) ? v : "other");
+function venueOptions(v) {
+  const chosen = venueChoice(v);
+  return [["", "None (general statement)"], ...H.venues.map((x) => [x.id, x.label]), ["other", "Another venue…"]].map(([id, label]) => `<option value="${id}" ${id === chosen ? "selected" : ""}>${esc(label)}</option>`).join("");
+}
 function genreHint(id) {
   const g = H.genres.find((x) => x.id === id);
   if (!g) return "";
@@ -489,13 +494,16 @@ tabs.export = () => {
   const labels = { "paper.docx": "Word (.docx)", "paper.tex": "LaTeX (.tex)", "refs.bib": "refs.bib", "paper.md": "Markdown", "report.html": "HTML report" };
   return `<div class="card"><h2>Files</h2>${S.outputs.map((f) => `<a class="dl" href="/out/${f}" target="_blank">${labels[f] ?? f}</a>`).join("") || '<p class="muted">Press Export to create them.</p>'}
     <p class="muted">Saved in ${esc(S.dir)}\\out</p></div>
-    <div class="card"><h2>AI use statement</h2>${S.config.disclosure ? `<p>${esc(S.disclosure)}</p>` : '<p class="muted">Not included (turn it on in Settings).</p>'}</div>
+    <div class="card"><h2>AI use statement</h2>${!S.config.disclosure ? '<p class="muted">Not included (turn it on in Settings).</p>' : `<p><strong>${esc(S.disclosure.heading)}</strong> <span class="muted">· ${ { "before-references": "its own section before the references", acknowledgments: "in the acknowledgments", end: "at the end of the paper" }[S.disclosure.placement]}</span></p><p>${esc(S.disclosure.text)}</p>${S.disclosure.coverLetter ? `<p class="muted">For your cover letter: ${esc(S.disclosure.coverLetter)}</p>` : ""}`}
+      ${S.venue ? `<div class="hint"><strong>${esc(S.venue.label)}</strong>: <a href="${esc(S.venue.source)}" target="_blank" rel="noreferrer">policy page</a>, checked ${esc(S.venue.checked)}${S.venue.policyDate ? ` (policy dated ${esc(S.venue.policyDate)})` : ""}. Read it before you submit.<ul>${S.venue.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : '<div class="hint">A general statement. Choose your publisher in Settings to use its wording and placement.</div>'}</div>
     <div class="card"><h2>What was sent where</h2>${S.log.length ? `<table><thead><tr><th>When</th><th>Step</th><th>Model</th><th>Where</th><th>Characters</th></tr></thead><tbody>${S.log.slice().reverse().map((e) => `<tr><td>${esc(e.time.replace("T", " ").slice(0, 19))}</td><td>${esc(e.action)}</td><td>${esc(e.model)}</td><td>${e.remote ? "remote" : "this computer"}</td><td class="n">${e.inputChars.toLocaleString()}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">Nothing yet.</p>'}</div>`;
 };
 tabs.settings = () => `<div class="card"><h2>Settings for this paper</h2>
   <div class="grid g2"><div><label class="f">Title</label><input id="set-title" value="${esc(S.config.title)}"></div>
   <div><label class="f">Genre</label><select id="set-genre">${genreOptions(S.genre.id)}</select></div>
   <div><label class="f">Field</label><select id="set-field">${fieldOptions(S.field.id)}</select></div>
+  <div><label class="f">Publisher (AI statement)</label><select id="set-venue" onchange="document.getElementById('set-venue-name').style.display = this.value === 'other' ? '' : 'none'">${venueOptions(S.config.venue)}</select>
+    <input id="set-venue-name" style="margin-top:6px;${venueChoice(S.config.venue) === "other" ? "" : "display:none"}" placeholder="Name of the journal or conference" value="${venueChoice(S.config.venue) === "other" ? esc(S.config.venue) : ""}"></div>
   <div style="display:flex;align-items:end;gap:8px"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="set-disclosure" style="width:auto" ${S.config.disclosure ? "checked" : ""}> Add an AI use statement to exports</label></div></div>
   <div style="margin-top:14px">${modelPicker("set", S.config.model)}</div>
   <div class="row" style="margin-top:16px"><button onclick="saveSettings()">Save</button><button data-busy class="primary" onclick="saveSettings().then(()=>run(S.config.mode === 'revise' ? 'draft' : 'write', { fresh: true }))">Save and ${S.config.mode === "revise" ? "improve again" : "rewrite from scratch"}</button></div>
@@ -511,7 +519,7 @@ async function attachToClaim(id) {
   await load();
 }
 async function saveSettings() {
-  await api("/api/settings", { title: $("#set-title").value, genre: $("#set-genre").value, field: $("#set-field").value, disclosure: $("#set-disclosure").checked, model: pickedModel("set") }, "PUT");
+  await api("/api/settings", { title: $("#set-title").value, genre: $("#set-genre").value, field: $("#set-field").value, venue: $("#set-venue").value === "other" ? $("#set-venue-name").value.trim() : $("#set-venue").value, disclosure: $("#set-disclosure").checked, model: pickedModel("set") }, "PUT");
   await load();
 }
 function collectClaims() {

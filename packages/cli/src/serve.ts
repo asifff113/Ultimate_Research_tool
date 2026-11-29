@@ -14,7 +14,7 @@ import {
   Ledger, Outline, Draft, validateLedger, checkDraft, paperHtml, summarize, RULES, PAPER_CSS,
   dataCatalog, disclosureStatement, cellText, loadSkills, PROVIDERS, resolveKey, saveKey,
   ModelConfig, createModel, runBench, saveLocalBench, readLocalBench, leaderboard, missingSections, parsePaper,
-  cliInstalled, PROVIDER_GROUPS, genreSpecialties, TOOLS,
+  cliInstalled, PROVIDER_GROUPS, genreSpecialties, TOOLS, disclosure,
   listPacks, loadPack, savePack, emptyPack, learnFromTexts, mergePacks, readDocument, trainingData, readFeedback, appendFeedback, packPath, KnowledgePack, type BenchResult, type Revision,
 } from "@urt/core";
 import { runStep, quickWrite, quickRevise, newProjectDir, type Step } from "./run.ts";
@@ -121,6 +121,7 @@ export function serve(target: string, port: number) {
       projects: listProjects(),
       genres: sk.genres.map((g) => ({ id: g.id, label: g.label, description: g.description, sections: g.sections.map((s) => s.heading), focus: g.claimFocus, special: genreSpecialties(g), style: g.style })),
       fields: sk.fields.map((f) => ({ id: f.id, label: f.label })),
+      venues: sk.venues.map((v) => ({ id: v.id, label: v.label, source: v.source, checked: v.checked, policyDate: v.policyDate, notes: v.notes })),
       providerGroups: PROVIDER_GROUPS,
       providers: Object.entries(PROVIDERS).map(([id, p]) => ({
         id,
@@ -180,7 +181,8 @@ export function serve(target: string, port: number) {
       revisions,
       original,
       missing: p.config.mode === "revise" && original ? missingSections(p.genre, parsePaper(original).sections.map((s) => s.heading)) : [],
-      disclosure: draft ? disclosureStatement(p, draft) : "",
+      disclosure: draft ? disclosure(p, draft) : null,
+      venue: p.venue ? { id: p.venue.id, label: p.venue.label, source: p.venue.source, checked: p.venue.checked, policyDate: p.venue.policyDate, notes: p.venue.notes } : null,
       log: readLog(dir).slice(-50),
       outputs: ["paper.docx", "paper.tex", "refs.bib", "paper.md", "report.html"].filter((f) => existsSync(join(st.out, f))),
       catalogPreview: dataCatalog(p).slice(0, 4000),
@@ -226,14 +228,14 @@ export function serve(target: string, port: number) {
       // New paper from a paste: mode "write" (notes, results, references) or "revise" (an existing draft).
       if (req.method === "POST" && url.pathname === "/api/create") {
         if (job.running) return send(res, 409, { error: "Something is already running." });
-        const b = await json<{ mode: "write" | "revise"; text: string; title?: string; genre?: string; field?: string; samples?: string; model: { provider: string; name: string; baseUrl?: string; command?: string } }>();
+        const b = await json<{ mode: "write" | "revise"; text: string; title?: string; genre?: string; field?: string; venue?: string; samples?: string; model: { provider: string; name: string; baseUrl?: string; command?: string } }>();
         if (!b.text?.trim()) return send(res, 400, { error: "Paste something first." });
         if (!b.model?.name) return send(res, 400, { error: "Choose a model." });
         mkdirSync(dirname(SETTINGS), { recursive: true });
         writeFileSync(SETTINGS, JSON.stringify({ ...readJson(SETTINGS, {}), model: b.model }, null, 2));
         const firstLine = b.text.split("\n").find((l) => l.trim())?.replace(/^#+\s*/, "").slice(0, 80) ?? "paper";
         const dir = newProjectDir(workspace, b.title || firstLine);
-        const opts = { title: b.title, genre: b.genre, field: b.field, model: b.model, samples: b.samples };
+        const opts = { title: b.title, genre: b.genre, field: b.field, venue: b.venue, model: b.model, samples: b.samples };
         startJob(b.mode, (say) => (b.mode === "revise" ? quickRevise(dir, b.text, opts, say) : quickWrite(dir, b.text, opts, say)), dir);
         current = dir;
         return send(res, 202, { ok: true, dir });
@@ -364,7 +366,7 @@ export function serve(target: string, port: number) {
         return send(res, 200, { ok: true, ...applyRefChanges(dir, ids) });
       }
       if (req.method === "PUT" && url.pathname === "/api/settings") {
-        const b = await json<{ genre?: string; field?: string; title?: string; disclosure?: boolean; model?: { provider: string; name: string; baseUrl?: string } }>();
+        const b = await json<{ genre?: string; field?: string; venue?: string; title?: string; disclosure?: boolean; model?: { provider: string; name: string; baseUrl?: string } }>();
         updateConfig(dir, Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)));
         return send(res, 200, { ok: true });
       }

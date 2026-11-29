@@ -141,6 +141,7 @@ export interface NewPaperOptions {
   title?: string;
   genre?: string;
   field?: string;
+  venue?: string;
   model: { provider: string; name: string; baseUrl?: string };
   samples?: string;
 }
@@ -159,7 +160,7 @@ export function newProjectDir(workspace: string, title: string): string {
 export async function quickWrite(dir: string, paste: string, opts: NewPaperOptions, say: (s: string) => void = () => {}): Promise<{ report: ImportReport; result: RunResult }> {
   const cfg = ModelConfig.parse(opts.model);
   say("Sorting your text into notes, tables and references");
-  const report = await importPaste(dir, paste, { title: opts.title, genre: opts.genre, field: opts.field, model: opts.model }, createModel(cfg, (info) => appendLog(dir, { action: "import", ...info })), say);
+  const report = await importPaste(dir, paste, { title: opts.title, genre: opts.genre, field: opts.field, venue: opts.venue, model: opts.model }, createModel(cfg, (info) => appendLog(dir, { action: "import", ...info })), say);
   for (const m of report.messages) say(m);
   if (opts.samples?.trim()) {
     const { writeFileSync } = await import("node:fs");
@@ -171,6 +172,6 @@ export async function quickWrite(dir: string, paste: string, opts: NewPaperOptio
 
 /** Revise mode: paste an existing draft, get it rewritten with numbers and citations locked. */
 export async function quickRevise(dir: string, draftText: string, opts: NewPaperOptions, say: (s: string) => void = () => {}): Promise<RunResult> {
-  createRevisionProject(dir, draftText, { title: opts.title, genre: opts.genre, field: opts.field, model: opts.model }, opts.samples);
+  createRevisionProject(dir, draftText, { title: opts.title, genre: opts.genre, field: opts.field, venue: opts.venue, model: opts.model }, opts.samples);
   return runStep(dir, "write", { say });
 }

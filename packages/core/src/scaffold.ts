@@ -11,6 +11,8 @@ export interface InitOptions {
   paperType?: string;
   provider?: string;
   model?: string;
+  /** Publisher or venue; selects its AI-use statement (urt venues). */
+  venue?: string;
 }
 
 const NOTES = `# Notes
@@ -68,12 +70,14 @@ export function initProject(dir: string, opts: InitOptions = {}): string[] {
     field: opts.field ?? "general",
     paperType: opts.paperType ?? "research-article",
     spelling: "US",
+    ...(opts.venue ? { venue: opts.venue } : {}),
     model: { provider: opts.provider ?? "ollama", name: opts.model ?? "llama3.1:8b" },
     tables: {},
   };
   const header = `# Ultimate Research Tool project
 # field: general | cs-engineering | life-sciences | social-sciences | physical-sciences
 # paperType: research-article | conference-paper | short-paper
+# venue: elsevier | ieee | … ("urt venues") sets the wording and place of the AI-use statement
 # model.provider: ollama | anthropic | openai | gemini | openrouter | openai-compatible
 #   API keys come from environment variables (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY).
 `;
