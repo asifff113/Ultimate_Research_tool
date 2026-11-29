@@ -213,6 +213,8 @@ export function paragraphHtml(p: Project, text: string, order: string[]): string
     if (m[0].startsWith("{{")) {
       try {
         const r = evaluateRef(m[1]!, p.cells);
+        // As in the other exports: "p = " before a stored "< .001" loses its extra sign.
+        if (/^\s*[<>≤≥]/.test(r.text)) pieces[pieces.length - 1] = pieces.at(-1)!.replace(/(?:=|&lt;|&gt;|≤|≥)(\s*)$/, "$1");
         const src = r.refs.map((ref) => {
           const c = p.cells.get(ref)!;
           return `${c.table} › ${c.row} › ${c.col} = ${cellText(c)}`;

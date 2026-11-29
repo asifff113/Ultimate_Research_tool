@@ -5,6 +5,7 @@
 // and we fill in the value here, deterministically. Citations are [@key] or [@a; @b] and must exist.
 
 import { type Cell, cellText } from "./tables.ts";
+import { type BibEntry, lastName } from "./bib.ts";
 
 export const REF_RE = /\{\{\s*([^{}]+?)\s*\}\}/g;
 export const CITE_RE = /\[((?:\s*@[\w:./-]+\s*;?)+)\]/g;
@@ -166,8 +167,8 @@ export function renderRefs(text: string, cells: Map<string, Cell>): { text: stri
       return `[?${expr.trim()}]`;
     }
   });
-  // A value stored with its comparison sign ("< .001") written after "=" would read "p = < .001".
-  return { text: out.replace(/=\s*([<>≤≥]\s?[-.\d])/g, "$1"), uses, errors };
+  // A value stored with its comparison sign ("< .001") after "=" or "<" would read "p = < .001" or "p < < .001".
+  return { text: out.replace(/[=<>≤≥]\s*([<>≤≥]\s?[-.\d])/g, "$1"), uses, errors };
 }
 
 export function citationKeys(text: string): string[] {
@@ -179,6 +180,24 @@ export function citationKeys(text: string): string[] {
     }
   }
   return keys;
+}
+
+/** "(Bakker & Demerouti 2017)", "(Smith et al., 2020)": a citation written as text. */
+const TYPED_CITATION = /\(\s*([\p{Lu}][\p{L}'’-]+(?:\s+et al\.?|(?:\s*(?:,|&|and)\s*(?:and\s+)?[\p{Lu}][\p{L}'’-]+)*),?\s+(?:19|20)\d{2}[a-z]?(?:\s*;\s*[\p{Lu}][^;()]{2,60}?(?:19|20)\d{2}[a-z]?)*)\s*\)/gu;
+const plainName = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+export const typedCitations = (text: string): string[] => [...text.matchAll(TYPED_CITATION)].map((m) => m[0]);
+
+/** Turns citations a model typed as text into keys of the library, or [citation needed] when none matches. */
+export function linkTypedCitations(text: string, bib: BibEntry[]): string {
+  return text.replace(TYPED_CITATION, (_m, inner: string) => {
+    const keys = inner.split(";").map((one) => {
+      const first = plainName(one.trim().split(/[\s,&]+/)[0] ?? "");
+      const year = /(?:19|20)\d{2}/.exec(one)?.[0];
+      return bib.find((b) => b.year.startsWith(year ?? "-") && plainName(lastName(b.authors[0] ?? "")) === first)?.key;
+    });
+    return keys.every(Boolean) ? `[${keys.map((k) => `@${k}`).join("; ")}]` : CITATION_NEEDED;
+  });
 }
 
 /** Drops citation keys that are not in the library; a group with no valid key becomes [citation needed]. */

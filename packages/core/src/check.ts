@@ -5,7 +5,7 @@ import type { Project } from "./project.ts";
 import type { Draft, Ledger } from "./writer.ts";
 import { suggestFor, unquantifiedComparison, attachToSentence, type Suggestion } from "./coach.ts";
 import { consistencyFindings } from "./consistency.ts";
-import { renderRefs, findStrayNumbers, citationKeys, percentMismatches, sampleSizeMismatches, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, CITATION_NEEDED, REF_RE } from "./refs.ts";
+import { renderRefs, findStrayNumbers, citationKeys, percentMismatches, sampleSizeMismatches, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, typedCitations, CITATION_NEEDED, REF_RE } from "./refs.ts";
 import { fieldRate } from "./learn.ts";
 import { readRefReport } from "./refcheck.ts";
 
@@ -46,6 +46,7 @@ export const RULES: Record<string, { title: string; severity: Severity; explain?
   URT010: { title: "Arithmetic across different measures", severity: "warning" },
   URT011: { title: "Cites a retracted work", severity: "error", explain: "From the last online reference check (urt refs): Crossref lists a retraction for this entry." },
   URT012: { title: "Group size without its group", severity: "warning" },
+  URT013: { title: "Citation typed as text", severity: "warning" },
   // Genre-specific checks (switched on in each genre file).
   URT201: { title: "Uncited claim about the literature", severity: "warning" },
   URT202: { title: "Too hedged for this genre", severity: "warning" },
@@ -113,6 +114,8 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
       for (const t of statisticMismatches(para, p.cells)) add("URT008", t, "The value shown here is listed in your data as a different statistic.", "Use the right name, or the right cell.");
       for (const c of significanceConflicts(para, p.cells)) add("URT009", c.sentence, `The sentence calls the result ${c.claims}, but its p-value says otherwise at the .05 level.`, "Check the p-value and the wording; if you use another threshold, say which.");
       for (const t of mixedMeasureMath(para, p.cells)) add("URT010", t, "This computes a number from two different measures.", "Subtract or compare values of the same measure only.");
+      // A revised draft keeps its own citation style.
+      if (p.config.mode !== "revise") for (const c of typedCitations(para)) add("URT013", c, "This citation is not linked to your library, so it gets no number and no reference entry.", "Write it as [@key] with a key from refs.bib.");
       for (const g of unnamedGroupSizes(para, p.cells)) add("URT012", g.sentence, `This number is the size of the group "${g.row}" only, and the sentence does not name it.`, "Name the group, or use the total.");
       for (const t of percentMismatches(para, p.cells)) add("URT006", t, "A percent sign follows a value whose column in your data is not a percentage.", "Remove the % or use the right unit (points, hours, …).");
       for (const s of findStrayNumbers(para, p.notesNumbers)) {

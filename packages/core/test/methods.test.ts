@@ -5,7 +5,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { splitPaste, extractResultTables } from "../src/importer.ts";
 import { coverMethods, keepLooseNumbers, noteSentences, settleRefs, type Claim } from "../src/writer.ts";
-import { sampleSizeMismatches, dropBadSampleSizes, numbersIn, findStrayNumbers, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, renderRefs } from "../src/refs.ts";
+import { sampleSizeMismatches, dropBadSampleSizes, numbersIn, findStrayNumbers, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, renderRefs, linkTypedCitations, typedCitations } from "../src/refs.ts";
+import { parseBib } from "../src/bib.ts";
 import type { Project } from "../src/project.ts";
 import { cellsOf, parseNumber, tableFromCsv } from "../src/tables.ts";
 import type { ChatModel } from "../src/llm.ts";
@@ -74,6 +75,17 @@ test("wrong statistic names, contradicted significance and mixed arithmetic are 
   assert.deepEqual(mixedMeasureMath("A gap of {{w.hybrid.weekly_hours - w.remote.weekly_hours}} hours.", cells), []);
   const transposed = new Map(cellsOf(tableFromCsv("lang", "l.csv", "Language,BM25,Ours\nSwahili,63.5,72.8\n")).map((c) => [c.ref, c]));
   assert.deepEqual(mixedMeasureMath("A gain of {{lang.swahili.ours - lang.swahili.bm25}} points.", transposed), []);
+});
+
+test("a comparison sign is never doubled, and typed citations become library keys", () => {
+  const cells = new Map(cellsOf(tableFromCsv("s", "s.csv", "Test,p\nmain,< .001\n")).map((c) => [c.ref, c]));
+  // Both from a real run.
+  assert.equal(renderRefs("significant (d = 0.48, p < {{s.main.p}}) and p = {{s.main.p}}.", cells).text, "significant (d = 0.48, p < .001) and p < .001.");
+  const bib = parseBib("@article{bakker2017, author = {Bakker, A. B. and Demerouti, E.}, title = {T}, year = {2017}}");
+  assert.equal(linkTypedCitations("the model (Bakker & Demerouti 2017).", bib), "the model [@bakker2017].");
+  assert.equal(linkTypedCitations("as shown (Bakker et al., 2017; Smith, 2020).", bib), "as shown [citation needed].");
+  assert.equal(linkTypedCitations("surveyed in spring (March 2024 onwards) in 38 schools (2017).", bib), "surveyed in spring (March 2024 onwards) in 38 schools (2017).");
+  assert.deepEqual(typedCitations("See (Smith, 2020) and [@bakker2017]."), ["(Smith, 2020)"]);
 });
 
 test("one group's size is not the whole sample", () => {

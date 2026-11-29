@@ -9,7 +9,7 @@ import { type ChatModel, structured, stripThinking } from "./llm.ts";
 import { type Project, paths, readState, writeState } from "./project.ts";
 import { fieldPack, paperType, type SectionSpec } from "./packs.ts";
 import { cellText } from "./tables.ts";
-import { renderRefs, sanitizeCitations, findStrayNumbers, numbersIn, percentMismatches, sampleSizeMismatches, dropBadSampleSizes, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, REF_RE } from "./refs.ts";
+import { renderRefs, sanitizeCitations, findStrayNumbers, numbersIn, percentMismatches, sampleSizeMismatches, dropBadSampleSizes, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, linkTypedCitations, REF_RE } from "./refs.ts";
 import { shortCite } from "./bib.ts";
 import { learnedExamples, sectionKind } from "./learn.ts";
 
@@ -510,7 +510,7 @@ Output only the section's paragraphs as plain text separated by blank lines: no 
       }),
     );
   }
-  text = settleRefs(p, dropBadSampleSizes(sanitizeCitations(text, p.bibKeys).text, p.cells), ledger.claims);
+  text = settleRefs(p, dropBadSampleSizes(sanitizeCitations(linkTypedCitations(text, p.bib), p.bibKeys).text, p.cells), ledger.claims);
   return { id: section.id, heading: section.heading, text };
 }
 
@@ -563,7 +563,7 @@ Write this single paragraph, about ${words} words. Output only the paragraph tex
     if (problems) {
       text = cleanProse(await model.complete({ system, maxTokens: 900, user: `${user}\n\nYour paragraph:\n"""${text}"""\n\nFix these problems and return the corrected paragraph only:\n${problems}` })).replace(/\s*\n\s*/g, " ");
     }
-    if (text) written.push(settleRefs(p, dropBadSampleSizes(sanitizeCitations(text, p.bibKeys).text, p.cells), [...byId.values()]));
+    if (text) written.push(settleRefs(p, dropBadSampleSizes(sanitizeCitations(linkTypedCitations(text, p.bib), p.bibKeys).text, p.cells), [...byId.values()]));
   }
   return { id: section.id, heading: section.heading, text: written.join("\n\n") };
 }
@@ -588,7 +588,7 @@ Write a single-paragraph abstract of 150–250 words: the problem, what was done
   let text = cleanProse(await model.complete(request));
   const problems = repairList(p, text);
   if (problems) text = cleanProse(await model.complete({ ...request, user: `${request.user}\n\nYour abstract:\n"""\n${text}\n"""\n\nFix these problems and return the full corrected abstract only:\n${problems}` }));
-  const clean = sanitizeCitations(text.replace(/\n+/g, " "), new Set()).text.replace(/\s*\[citation needed\]/g, "");
+  const clean = sanitizeCitations(linkTypedCitations(text.replace(/\n+/g, " "), p.bib), new Set()).text.replace(/\s*\[citation needed\]/g, "");
   return settleRefs(p, dropBadSampleSizes(clean, p.cells), claims);
 }
 
