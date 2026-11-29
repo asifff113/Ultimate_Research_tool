@@ -7,6 +7,7 @@ import { suggestFor, unquantifiedComparison, attachToSentence, type Suggestion }
 import { consistencyFindings } from "./consistency.ts";
 import { renderRefs, findStrayNumbers, citationKeys, percentMismatches, sampleSizeMismatches, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, CITATION_NEEDED, REF_RE } from "./refs.ts";
 import { fieldRate } from "./learn.ts";
+import { readRefReport } from "./refcheck.ts";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -43,6 +44,7 @@ export const RULES: Record<string, { title: string; severity: Severity; explain?
   URT008: { title: "Statistic under the wrong name", severity: "error" },
   URT009: { title: "Significance contradicts the p-value", severity: "error" },
   URT010: { title: "Arithmetic across different measures", severity: "warning" },
+  URT011: { title: "Cites a retracted work", severity: "error", explain: "From the last online reference check (urt refs): Crossref lists a retraction for this entry." },
   URT012: { title: "Group size without its group", severity: "warning" },
   // Genre-specific checks (switched on in each genre file).
   URT201: { title: "Uncited claim about the literature", severity: "warning" },
@@ -150,6 +152,7 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
       }
     });
   }
+  flags.push(...retractedCitations(p, parts));
   flags.push(...repeatedSentences(parts));
   for (const f of consistencyFindings(p, parts, draft.title)) flags.push({ ...f, severity: RULES[f.rule]!.severity, excerpt: clip(f.excerpt) });
   flags.push(...genreFlags(p, parts));
@@ -179,6 +182,19 @@ function repeatedSentences(parts: { heading: string; text: string; id?: string }
     });
   }
   return flags;
+}
+
+/** Citations of works that the last online reference check found retracted or under an expression of concern. */
+function retractedCitations(p: Project, parts: { heading: string; text: string }[]): Flag[] {
+  const bad = new Map((readRefReport(p.dir)?.issues ?? []).filter((i) => i.kind === "retracted" || i.kind === "concern").map((i) => [i.key, i]));
+  if (!bad.size) return [];
+  return parts.flatMap((part) =>
+    part.text.split(/\n\s*\n/).flatMap((para, i) =>
+      citationKeys(para)
+        .filter((k) => bad.has(k) && p.bibKeys.has(k))
+        .map((k) => ({ rule: "URT011", severity: bad.get(k)!.kind === "retracted" ? ("error" as const) : ("warning" as const), section: part.heading, paragraph: i + 1, excerpt: `[@${k}]`, message: bad.get(k)!.message, fix: "Remove the citation, or say that the work was retracted and why you still mention it." })),
+    ),
+  );
 }
 
 /** Sections whose comparisons are the authors' own findings, so they need numbers. */

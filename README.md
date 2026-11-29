@@ -60,6 +60,15 @@ Both end with the same checks and exports.
 - **A specificity coach** (no model needed). Every comparison without a number ("improves", "higher than", "outperforms", "significantly") is looked up in your tables. When the sentence names the measure and what is compared, the coach offers the values as `{{table.row.column}}` links, one click (or `urt check --attach`) to add. When it cannot tell, or your table shows the opposite, it asks you instead. Claims without evidence get the same treatment before anything is written.
 - **Exports** to Word (.docx), LaTeX (.tex + refs.bib), Markdown and an HTML report. An AI-use statement is included by default and can be switched off per paper.
 
+## Reference hygiene
+
+`urt refs <dir>` (or **References** in a paper's Check tab) checks `refs.bib`:
+
+- on this computer: duplicates, incomplete entries, malformed DOIs, and volume or pages typed into the journal field;
+- at Crossref, when you ask: missing DOIs and fields, DOIs that belong to another paper, and **retractions**, corrections and expressions of concern. A paper that cites a retracted work gets an error in its checks.
+
+A lookup sends each reference's DOI, or its title with first author and year, to `api.crossref.org`, with the client name `UltimateResearchTool/0.1` and nothing else; `--offline` sends nothing. Proposed changes are listed first and applied only when you confirm (`--apply`); existing fields are never overwritten by Crossref, and the old file is kept in `.urt/`.
+
 ## Quick start
 
 Requires Node.js 22.18+ and pnpm.
@@ -145,6 +154,7 @@ Genres and fields are Markdown files with a short YAML header — see `packages/
 | `urt write [dir]` | Claims → outline → sections → abstract → check → export (`--fresh` to start over) |
 | `urt ledger` / `outline` / `draft [--section id]` | Run one step; edit `.urt/ledger.json` in between |
 | `urt check [--attach] [--rules]` / `urt export --format docx,tex` | Check again (and add the values the coach found, or list the rules) / export again |
+| `urt refs <dir> [--offline] [--apply]` | Check references, look up DOIs and retractions at Crossref, apply changes after confirming |
 | `urt genres` · `urt providers` · `urt keys set <provider>` | Genres and fields · providers and key status · save a key |
 | `urt models [dir]` · `urt bench` | Test the configured model · benchmark a model |
 | `urt tools` | List the tools in the app |

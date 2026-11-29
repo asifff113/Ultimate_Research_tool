@@ -19,6 +19,7 @@ Every check is deterministic: no model is involved, and each finding names the s
 | URT009 | "Significant" (or "not significant") against the p-value beside it, at .05 |
 | URT010 | Arithmetic between two different measures |
 | URT012 | One group's size used without naming the group |
+| URT011 | A citation of a work that the last online reference check (`urt refs`) found retracted or under concern |
 
 ## Writing
 

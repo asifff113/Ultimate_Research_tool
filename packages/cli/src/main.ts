@@ -10,6 +10,7 @@ import {
   TOOLS, KnowledgePack, mergePacks, loadPack, emptyPack, savePack, trainingData, listPacks, readFeedback, learnFromTexts, readDocument,
   PROVIDERS, PROVIDER_GROUPS, cliInstalled, resolveKey, saveKey, ModelConfig, runBench, saveLocalBench, readLocalBench, leaderboard, type BenchResult,
   renderRefs, claimSpecificity, readState, paths, Ledger, type Project,
+  checkReferences, applyRefChanges, type RefReport,
 } from "@urt/core";
 import { runStep, type Step, quickWrite, quickRevise, newProjectDir } from "./run.ts";
 import { serve } from "./serve.ts";
@@ -41,6 +42,9 @@ Step by step:
                     The specificity coach finds comparisons without a number and looks them up in your tables.
                     --attach   add the values it found to those sentences
                     --rules    list every rule and what it looks for
+  refs [dir]        Check refs.bib: duplicates, incomplete entries, and at api.crossref.org (titles and DOIs
+                    are sent there) missing DOIs and fields and retractions. Proposed changes are shown first.
+                    --offline  local checks only   --apply  make the changes after asking   --yes  without asking
   export [dir]      Write out/paper.md, paper.tex, paper.docx, report.html
                     --format md,tex,docx,html
   models [dir]      Test the configured model with a small request
@@ -69,6 +73,9 @@ async function main() {
     options: {
       fresh: { type: "boolean" },
       attach: { type: "boolean" },
+      offline: { type: "boolean" },
+      apply: { type: "boolean" },
+      yes: { type: "boolean" },
       rules: { type: "boolean" },
       section: { type: "string" },
       format: { type: "string" },
@@ -155,6 +162,7 @@ async function main() {
     console.log(dim(`\nOpen it in the web page: urt serve "${target}"`));
     return;
   }
+  if (cmd === "refs") return refsCommand(dir, values);
   if (cmd === "serve") return serve(dir, Number(values.port ?? 4477));
   if (cmd === "models") return probe(dir);
 
@@ -209,6 +217,37 @@ function printCoach(p: Project, flags: Flag[]) {
     console.log(`      ${dim(values(item.s.question))}`);
   }
   if (items.some((i) => i.s.attach)) console.log(dim("\nAdd the suggested values to the draft with: urt check --attach"));
+}
+
+async function refsCommand(dir: string, values: { offline?: boolean; apply?: boolean; yes?: boolean }) {
+  loadProject(dir); // a clear error when this is not a paper project
+  const report = await checkReferences(dir, { online: !values.offline, say: (s) => console.log(`${cyan("›")} ${s}`) });
+  printRefReport(report);
+  if (!report.changes.length) return;
+  if (!values.apply && !values.yes) return void console.log(dim("\nNothing was changed. To make these changes: urt refs <dir> --apply"));
+  if (!values.yes) {
+    if (!process.stdin.isTTY) return void console.log(dim("\nNothing was changed: add --yes to apply without a question."));
+    process.stdout.write(`\nApply these ${report.changes.length} change(s) to refs.bib? (y/N) `);
+    const answer = await new Promise<string>((ok) => process.stdin.once("data", (d) => ok(String(d).trim())));
+    process.stdin.pause();
+    if (!/^y(?:es)?$/i.test(answer)) return void console.log(dim("Nothing was changed."));
+  }
+  const done = applyRefChanges(dir, report.changes.map((c) => c.id));
+  console.log(green(`Changed refs.bib (${done.applied} change(s)). The previous file is kept at ${done.backup}`));
+}
+
+function printRefReport(r: RefReport) {
+  console.log(`\n${bold("References")}: ${r.entries} entries, ${r.issues.length} finding(s)${r.online ? "" : " (local checks only)"}`);
+  for (const i of r.issues) {
+    const tag = i.kind === "retracted" ? red(i.kind.toUpperCase()) : i.kind === "concern" || i.kind === "mismatch" || i.kind === "duplicate" ? yellow(i.kind) : dim(i.kind);
+    console.log(`  ${bold(i.key)}  ${tag}  ${i.message}${i.url ? dim(` ${i.url}`) : ""}`);
+  }
+  if (!r.changes.length) return;
+  console.log(`\n${bold("Proposed changes to refs.bib")}`);
+  for (const c of r.changes) {
+    const what = c.kind === "remove-duplicate" ? `remove (cite ${c.to} instead)` : c.kind === "add" ? `${green("+")} ${c.field} = {${c.to}}` : `${c.field}: {${c.from}} → {${c.to}}`;
+    console.log(`  ${bold(c.key)}  ${what}  ${dim(`from ${c.source}`)}`);
+  }
 }
 
 /** Picks an installed Ollama model, preferring ones without a thinking mode (they draft much faster). */

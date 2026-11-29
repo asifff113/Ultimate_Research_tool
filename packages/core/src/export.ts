@@ -11,7 +11,7 @@ import { fullReference } from "./bib.ts";
 import { cellText } from "./tables.ts";
 
 export function disclosureStatement(p: Project, draft?: Draft): string {
-  const models = new Set(readLog(p.dir).map((e) => `${e.model}${e.remote ? "" : ", run locally"}`));
+  const models = new Set(readLog(p.dir).filter((e) => e.kind !== "lookup").map((e) => `${e.model}${e.remote ? "" : ", run locally"}`));
   if (draft && models.size === 0) models.add(draft.model);
   const list = [...models].join("; ") || "a language model";
   if (p.config.mode === "revise")

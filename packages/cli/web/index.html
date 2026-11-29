@@ -444,8 +444,33 @@ tabs.inputs = () => {
     <div class="card"><h2>Your writing samples</h2>${S.samples.map((f) => `<div>${esc(f)}</div>`).join("") || '<p class="muted">None.</p>'}</div></div></div>${tables}`;
 };
 const flagBox = (f) => `<div class="flag ${f.severity}"><strong>${esc(S.rules[f.rule]?.title ?? f.rule)}</strong> <span class="muted">${f.rule} · ${esc(f.section)} ¶${f.paragraph}</span><br>${esc(f.message)}<br><code>${esc(f.excerpt)}</code>${f.fix ? `<br><em>${esc(f.fix)}</em>` : ""}</div>`;
+function refsCard() {
+  const r = S.refReport;
+  const open = r ? r.changes : [];
+  const label = { retracted: "Retracted", concern: "Expression of concern", corrected: "Corrected", duplicate: "Duplicate", incomplete: "Incomplete", mismatch: "Does not match", "not-found": "Not found", unchecked: "Not checked", format: "Format" };
+  return `<div class="card"><h2>References: ${S.bib.length}</h2>
+    <p class="muted">Looking up sends each reference's title or DOI (with first author and year) to <strong>api.crossref.org</strong>, nothing else. The local check sends nothing.</p>
+    <div class="row"><button data-busy class="primary" onclick="checkRefs(true)" ${S.bib.length ? "" : "disabled"}>Look up at Crossref</button><button data-busy onclick="checkRefs(false)" ${S.bib.length ? "" : "disabled"}>Local check only</button>
+      ${r ? `<span class="muted">Checked ${new Date(r.checkedAt).toLocaleString()}${r.online ? "" : " (local only)"}: ${plural(r.issues.length, "finding")}</span>` : ""}</div>
+    ${r ? r.issues.map((i) => `<div class="flag ${i.kind === "retracted" ? "error" : ["concern", "mismatch", "duplicate"].includes(i.kind) ? "warning" : ""}"><strong>${label[i.kind] ?? esc(i.kind)}</strong> <span class="tag">@${esc(i.key)}</span><br>${esc(i.message)} ${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noreferrer">${esc(i.url)}</a>` : ""}</div>`).join("") : ""}
+    ${open.length ? `<h3 class="rule">Proposed changes to refs.bib</h3><p class="muted">Nothing changes until you confirm. The old file is kept in the paper's .urt folder.</p>
+      <table><thead><tr><th></th><th>Entry</th><th>Change</th><th>From</th></tr></thead><tbody>${open.map((c) => `<tr><td><input type="checkbox" class="ref-change" value="${esc(c.id)}" checked style="width:auto"></td><td>@${esc(c.key)}</td>
+      <td>${c.kind === "remove-duplicate" ? `Remove this entry and cite @${esc(c.to)}` : c.kind === "add" ? `Add ${esc(c.field)}: <code>${esc(c.to)}</code>` : `${esc(c.field)}: <code>${esc(c.from)}</code> → <code>${esc(c.to)}</code>`}${c.note ? `<div class="hint">${esc(c.note)}</div>` : ""}</td><td class="muted">${esc(c.source)}</td></tr>`).join("")}</tbody></table>
+      <div class="row" style="margin-top:10px"><button data-busy onclick="applyRefs()">Apply the ticked changes</button></div>` : r ? '<p class="muted">No changes to propose.</p>' : ""}</div>`;
+}
+async function checkRefs(online) {
+  try { await api("/api/refs/check", { online }); } catch (e) { return alert(e.message); }
+  showJob({ running: true, kind: "references", messages: [online ? "Looking up your references…" : "Checking your references…"] });
+}
+async function applyRefs() {
+  const ids = [...document.querySelectorAll(".ref-change:checked")].map((x) => x.value);
+  if (!ids.length) return alert("Tick at least one change.");
+  if (!confirm(`Write ${plural(ids.length, "change")} into refs.bib?`)) return;
+  try { await api("/api/refs/apply", { ids }); } catch (e) { return alert(e.message); }
+  await load();
+}
 tabs.check = () => {
-  if (!S.draft) return `<div class="card empty">Nothing to check yet.</div>`;
+  if (!S.draft) return `<div class="card empty">Nothing to check in the text yet.</div>${refsCard()}`;
   const order = { error: 0, warning: 1, info: 2 };
   const flags = [...S.flags].sort((a, b) => order[a.severity] - order[b.severity]);
   const coached = S.flags.filter((f) => f.coach);
@@ -457,7 +482,7 @@ tabs.check = () => {
   const consistency = cross.length ? `<div class="card"><h2>Consistency across the paper</h2>${[...new Set(cross.map((f) => f.rule))].map((r) => `<h3 class="rule">${esc(S.rules[r]?.title ?? r)} <span class="muted">${r}</span></h3><p class="muted">${esc(S.rules[r]?.explain ?? "")}</p>${cross.filter((f) => f.rule === r).map(flagBox).join("")}`).join("")}</div>` : "";
   return `${coach}${consistency}<div class="card"><h2>${S.flagSummary.errors} errors · ${S.flagSummary.warnings} warnings · ${S.flagSummary.info} notes</h2>
     <p class="muted">Errors break the link to your data or references. Warnings are things reviewers notice. Notes are style suggestions.</p>
-    ${flags.filter((f) => !f.coach && !/^URT3/.test(f.rule)).map(flagBox).join("") || `<p>No ${coached.length || cross.length ? "other " : ""}issues found.</p>`}</div>`;
+    ${flags.filter((f) => !f.coach && !/^URT3/.test(f.rule)).map(flagBox).join("") || `<p>No ${coached.length || cross.length ? "other " : ""}issues found.</p>`}</div>${refsCard()}`;
 };
 tabs.export = () => {
   if (!S.draft) return `<div class="card empty">Nothing to export yet.</div>`;

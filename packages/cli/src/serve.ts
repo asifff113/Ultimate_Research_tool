@@ -10,6 +10,7 @@ import { homedir, tmpdir } from "node:os";
 import YAML from "yaml";
 import {
   loadProject, paths, readState, writeState, readLog, renderRefs, claimSpecificity, attachSuggestion, exportAll,
+  checkReferences, applyRefChanges, readRefReport,
   Ledger, Outline, Draft, validateLedger, checkDraft, paperHtml, summarize, RULES, PAPER_CSS,
   dataCatalog, disclosureStatement, cellText, loadSkills, PROVIDERS, resolveKey, saveKey,
   ModelConfig, createModel, runBench, saveLocalBench, readLocalBench, leaderboard, missingSections, parsePaper,
@@ -173,6 +174,7 @@ export function serve(target: string, port: number) {
       paperHtml: draft ? paperHtml(p, draft) : "",
       flags,
       claimQuestions,
+      refReport: readRefReport(dir),
       flagSummary: summarize(flags),
       rules: RULES,
       revisions,
@@ -347,6 +349,19 @@ export function serve(target: string, port: number) {
         writeState(paths(dir).draft, draft);
         await exportAll(p, draft, checkDraft(p, draft));
         return send(res, 200, { ok: true });
+      }
+      // Reference check: looking up is the user's choice, and nothing in refs.bib changes until confirmed.
+      if (req.method === "POST" && url.pathname === "/api/refs/check") {
+        if (job.running) return send(res, 409, { error: "Something is already running." });
+        const { online } = await json<{ online?: boolean }>();
+        startJob("references", (say) => checkReferences(dir, { online: online === true, say }));
+        return send(res, 202, { ok: true });
+      }
+      if (req.method === "POST" && url.pathname === "/api/refs/apply") {
+        if (job.running) return send(res, 409, { error: "Something is already running." });
+        const { ids } = await json<{ ids: string[] }>();
+        if (!Array.isArray(ids) || !ids.length) return send(res, 400, { error: "Choose at least one change." });
+        return send(res, 200, { ok: true, ...applyRefChanges(dir, ids) });
       }
       if (req.method === "PUT" && url.pathname === "/api/settings") {
         const b = await json<{ genre?: string; field?: string; title?: string; disclosure?: boolean; model?: { provider: string; name: string; baseUrl?: string } }>();
