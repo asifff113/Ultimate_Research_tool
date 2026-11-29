@@ -18,6 +18,7 @@ import {
 } from "@urt/core";
 import { runStep, type Step, quickWrite, quickRevise, newProjectDir, pickLocalModel, openPaperArg, toolModel, whereItRuns } from "./run.ts";
 import { serve } from "./serve.ts";
+import { serveMcp } from "./mcp.ts";
 
 const tty = process.stdout.isTTY;
 const c = (code: string) => (s: string) => (tty ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -75,7 +76,9 @@ Models:
 
   genres            List genres and fields (add your own as files in <project>/skills/)
   venues            List publisher AI-use policies; pick one with --venue (or venue: in urt.yaml)
-  tools             List the tools in the app (Writing, and those still planned)
+  tools             List the tools in the app
+  mcp               Run as an MCP server (stdio) so other AI assistants can write, revise, check and export
+                    --workspace <folder>   --provider --model --base-url   --allow-remote
 
 Learning (keeps improving the writing):
   learn <folder> --field <id>   Learn from real papers (PDF, Markdown, text, LaTeX) in that field
@@ -109,6 +112,9 @@ async function main() {
       to: { type: "string" },
       reading: { type: "boolean" },
       ask: { type: "string" },
+      workspace: { type: "string" },
+      "base-url": { type: "string" },
+      "allow-remote": { type: "boolean" },
       rules: { type: "boolean" },
       section: { type: "string" },
       format: { type: "string" },
@@ -178,6 +184,7 @@ async function main() {
     console.log(dim("\nOpen them all from the web page: urt serve"));
     return;
   }
+  if (cmd === "mcp") return serveMcp({ workspace: resolve(values.workspace ?? dirArg ?? "papers"), provider: values.provider, model: values.model, baseUrl: values["base-url"], allowRemote: values["allow-remote"] });
   if (cmd === "learn") return learnCommand(positionals.slice(1), values);
   if (cmd === "keys") return keysCommand(positionals.slice(1));
   if (cmd === "bench") return bench(values.provider, values.model, values.list);

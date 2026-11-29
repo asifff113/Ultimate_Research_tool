@@ -185,6 +185,14 @@ The **Models** page shows the project's results (`benchmarks/leaderboard.json`) 
 
 **Local models:** prefer models without a thinking mode for drafting — thinking-only models can spend their whole output budget reasoning. Local models write one paragraph per request (steadier); hosted models write whole sections (better flow). Override with `model.draftUnit`.
 
+## Use it from other AI assistants
+
+`urt mcp` is a small [MCP](https://modelcontextprotocol.io) server with tools to write, revise, check and export papers, limited to your papers folder and to local models unless you set up another. Setup for Claude Code, Claude Desktop and others: [docs/MCP.md](docs/MCP.md).
+
+```bash
+claude mcp add research -- node /path/to/ultimate-research-tool/packages/cli/src/main.ts mcp --workspace /path/to/papers
+```
+
 ## A paper project
 
 Each paper is a plain folder (the web page keeps them in `papers/`):
@@ -225,6 +233,7 @@ Genres, fields and publisher AI policies are Markdown files with a short YAML he
 | `urt genres` · `urt providers` · `urt keys set <provider>` | Genres and fields · providers and key status · save a key |
 | `urt models [dir]` · `urt bench` | Test the configured model · benchmark a model |
 | `urt tools` | List the tools in the app |
+| `urt mcp [--workspace <folder>]` | MCP server for other AI assistants |
 | `urt learn <folder> --field <id>` · `--list` · `--import <pack.json>` · `--export <file.jsonl>` | Learn from real papers · see what was learned · bring in a pack built elsewhere · export training data |
 
 ## Development
@@ -234,7 +243,7 @@ pnpm test        # unit tests (no model needed)
 pnpm typecheck
 ```
 
-`packages/core` is the engine (tables, references, writer, reviser, importer, checks, exports, model adapters, benchmark, skills); `packages/cli` is the command line and the local web page. Plan and roadmap: [docs/vision-and-writing-module.md](docs/vision-and-writing-module.md).
+`packages/core` is the engine (tables, references, writer, reviser, importer, checks, exports, the research tools, model adapters, benchmark, skills); `packages/cli` is the command line, the local web page and the MCP server. Plan and roadmap: [docs/vision-and-writing-module.md](docs/vision-and-writing-module.md).
 
 ## License
 
