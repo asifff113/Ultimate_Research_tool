@@ -7,6 +7,7 @@ export * from "./llm.ts";
 export * from "./writer.ts";
 export * from "./check.ts";
 export * from "./coach.ts";
+export { consistencyFindings, longFormBefore } from "./consistency.ts";
 export * from "./export.ts";
 export * from "./scaffold.ts";
 export * from "./importer.ts";

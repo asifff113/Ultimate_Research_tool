@@ -4,6 +4,7 @@
 import type { Project } from "./project.ts";
 import type { Draft, Ledger } from "./writer.ts";
 import { suggestFor, unquantifiedComparison, attachToSentence, type Suggestion } from "./coach.ts";
+import { consistencyFindings } from "./consistency.ts";
 import { renderRefs, findStrayNumbers, citationKeys, percentMismatches, sampleSizeMismatches, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, CITATION_NEEDED, REF_RE } from "./refs.ts";
 import { fieldRate } from "./learn.ts";
 
@@ -21,7 +22,7 @@ export interface Flag {
   coach?: Suggestion & { sectionId: string; sentence: string };
 }
 
-export const RULES: Record<string, { title: string; severity: Severity }> = {
+export const RULES: Record<string, { title: string; severity: Severity; explain?: string }> = {
   URT001: { title: "Invalid data reference", severity: "error" },
   URT002: { title: "Number typed by hand, not linked to your data", severity: "warning" },
   URT003: { title: "Citation needed", severity: "warning" },
@@ -51,6 +52,19 @@ export const RULES: Record<string, { title: string; severity: Severity }> = {
   URT205: { title: "No contributions statement", severity: "info" },
   URT206: { title: "Personal opinion", severity: "warning" },
   URT207: { title: "Chapter not signposted", severity: "info" },
+  // Consistency across the whole manuscript.
+  URT301: { title: "Abstract number missing from the paper", severity: "warning", explain: "Every number in the abstract should be reported in the body, normally in the Results." },
+  URT302: { title: "Abstract and results disagree", severity: "error", explain: "Where both talk about the same values, they must say the same about significance and direction." },
+  URT303: { title: "Claim only in the abstract", severity: "info", explain: "The abstract summarises the paper; it should not say things the paper never discusses." },
+  URT304: { title: "Same quantity written differently", severity: "warning", explain: "One value, one number of decimals everywhere." },
+  URT305: { title: "Mixed number style", severity: "info", explain: "Choose one way to write p-values, percentages and thousands, and keep it." },
+  URT306: { title: "Abbreviation used before its definition", severity: "warning", explain: "Define an abbreviation where it first appears (the abstract and the body are read separately)." },
+  URT307: { title: "Abbreviation defined twice", severity: "info", explain: "Define each abbreviation once, then use it." },
+  URT308: { title: "Abbreviation never defined", severity: "info", explain: "Readers outside your niche need the full name once. Names from your tables and common abbreviations are not reported." },
+  URT309: { title: "Long form after the abbreviation", severity: "info", explain: "Once defined, use the abbreviation." },
+  URT310: { title: "Term written in different ways", severity: "warning", explain: "Hyphenation and capital letters of a key term should not change from section to section." },
+  URT311: { title: "Mixed US and UK spelling", severity: "info", explain: "The paper's spelling setting decides which form is expected." },
+  URT312: { title: "Different words for the same people", severity: "info", explain: "Switching between 'participants', 'subjects' and 'respondents' suggests different groups." },
 };
 
 const sentences = (para: string) => para.split(/(?<=[.!?])\s+(?=[A-Z[{(])/).filter(Boolean);
@@ -137,6 +151,7 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
     });
   }
   flags.push(...repeatedSentences(parts));
+  for (const f of consistencyFindings(p, parts, draft.title)) flags.push({ ...f, severity: RULES[f.rule]!.severity, excerpt: clip(f.excerpt) });
   flags.push(...genreFlags(p, parts));
   return flags;
 }

@@ -55,6 +55,7 @@ label.f{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
 .seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
 .tag{display:inline-block;font-size:12px;font-family:ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin:2px 3px 2px 0}
 .problem{color:var(--warn);font-size:13px}
+h3.rule{font-size:14px;margin:14px 0 2px}h3.rule+p{margin:0 0 6px;font-size:13px}
 .coach{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:4px}
 .flag{margin:.5em 0;padding:.6em .8em;border-left:4px solid #bbb;background:var(--bg);border-radius:0 6px 6px 0;font-size:14px}
 .flag.error{border-color:var(--err)}.flag.warning{border-color:var(--warn)}
@@ -442,6 +443,7 @@ tabs.inputs = () => {
     <div><div class="card"><h2>References: ${S.bib.length}</h2>${S.bib.map((b) => `<div style="margin:6px 0"><span class="tag">@${esc(b.key)}</span> ${esc(b.title)} <span class="muted">${esc(b.year)}</span></div>`).join("") || '<p class="muted">None: statements needing a source are marked [citation needed].</p>'}</div>
     <div class="card"><h2>Your writing samples</h2>${S.samples.map((f) => `<div>${esc(f)}</div>`).join("") || '<p class="muted">None.</p>'}</div></div></div>${tables}`;
 };
+const flagBox = (f) => `<div class="flag ${f.severity}"><strong>${esc(S.rules[f.rule]?.title ?? f.rule)}</strong> <span class="muted">${f.rule} · ${esc(f.section)} ¶${f.paragraph}</span><br>${esc(f.message)}<br><code>${esc(f.excerpt)}</code>${f.fix ? `<br><em>${esc(f.fix)}</em>` : ""}</div>`;
 tabs.check = () => {
   if (!S.draft) return `<div class="card empty">Nothing to check yet.</div>`;
   const order = { error: 0, warning: 1, info: 2 };
@@ -451,9 +453,11 @@ tabs.check = () => {
     ${coached.map((f, i) => `<div class="coach"><div><span class="muted">${esc(f.section)} ¶${f.paragraph}</span><br>${esc(f.coach.sentence).replace(/\{\{[^{}]+\}\}/g, "…")}</div>
       <div class="hint">${esc(f.coach.questionText)}</div>
       ${f.coach.attach ? `<div class="row"><button data-busy class="small" onclick="attachValue(${i})">Add ${esc(f.coach.attachText.trim())}</button>${f.coach.refs.map((r) => `<span class="tag">${esc(r)}</span>`).join("")}</div>` : ""}</div>`).join("")}</div>` : "";
-  return `${coach}<div class="card"><h2>${S.flagSummary.errors} errors · ${S.flagSummary.warnings} warnings · ${S.flagSummary.info} notes</h2>
+  const cross = flags.filter((f) => /^URT3/.test(f.rule)).sort((a, b) => a.rule.localeCompare(b.rule));
+  const consistency = cross.length ? `<div class="card"><h2>Consistency across the paper</h2>${[...new Set(cross.map((f) => f.rule))].map((r) => `<h3 class="rule">${esc(S.rules[r]?.title ?? r)} <span class="muted">${r}</span></h3><p class="muted">${esc(S.rules[r]?.explain ?? "")}</p>${cross.filter((f) => f.rule === r).map(flagBox).join("")}`).join("")}</div>` : "";
+  return `${coach}${consistency}<div class="card"><h2>${S.flagSummary.errors} errors · ${S.flagSummary.warnings} warnings · ${S.flagSummary.info} notes</h2>
     <p class="muted">Errors break the link to your data or references. Warnings are things reviewers notice. Notes are style suggestions.</p>
-    ${flags.filter((f) => !f.coach).map((f) => `<div class="flag ${f.severity}"><strong>${esc(S.rules[f.rule]?.title ?? f.rule)}</strong> <span class="muted">${f.rule} · ${esc(f.section)} ¶${f.paragraph}</span><br>${esc(f.message)}<br><code>${esc(f.excerpt)}</code>${f.fix ? `<br><em>${esc(f.fix)}</em>` : ""}</div>`).join("") || `<p>No ${coached.length ? "other " : ""}issues found.</p>`}</div>`;
+    ${flags.filter((f) => !f.coach && !/^URT3/.test(f.rule)).map(flagBox).join("") || `<p>No ${coached.length || cross.length ? "other " : ""}issues found.</p>`}</div>`;
 };
 tabs.export = () => {
   if (!S.draft) return `<div class="card empty">Nothing to export yet.</div>`;

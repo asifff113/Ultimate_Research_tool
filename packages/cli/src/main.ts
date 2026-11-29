@@ -40,6 +40,7 @@ Step by step:
   check [dir]       Check the draft: unlinked numbers, missing citations, vague claims, filler.
                     The specificity coach finds comparisons without a number and looks them up in your tables.
                     --attach   add the values it found to those sentences
+                    --rules    list every rule and what it looks for
   export [dir]      Write out/paper.md, paper.tex, paper.docx, report.html
                     --format md,tex,docx,html
   models [dir]      Test the configured model with a small request
@@ -68,6 +69,7 @@ async function main() {
     options: {
       fresh: { type: "boolean" },
       attach: { type: "boolean" },
+      rules: { type: "boolean" },
       section: { type: "string" },
       format: { type: "string" },
       port: { type: "string" },
@@ -156,6 +158,10 @@ async function main() {
   if (cmd === "serve") return serve(dir, Number(values.port ?? 4477));
   if (cmd === "models") return probe(dir);
 
+  if (cmd === "check" && values.rules) {
+    for (const [id, r] of Object.entries(RULES).sort(([a], [b]) => a.localeCompare(b))) console.log(`  ${bold(id)}  ${r.title} ${dim(`(${r.severity})`)}${r.explain ? `\n          ${dim(r.explain)}` : ""}`);
+    return;
+  }
   const steps: Step[] = ["write", "ledger", "outline", "draft", "check", "export"];
   if (!steps.includes(cmd as Step)) {
     console.error(red(`Unknown command "${cmd}".`) + "\n\n" + HELP);

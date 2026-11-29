@@ -56,6 +56,7 @@ Both end with the same checks and exports.
   | Research proposal | Background · Aims · Approach · Expected Outcomes and Risks | flags planned work written in the past tense |
 - **Fields.** General, CS & engineering, life sciences, social sciences, physical sciences, humanities.
 - **Checks reviewers would make**: numbers typed by hand, missing citations, vague comparisons ("significantly improves" with no number), stacked hedges, priority claims ("the first…"), sentences repeated across sections, generic openers, filler words.
+- **Consistency across the whole paper** (no model needed): the abstract against the results, one way of writing each quantity, abbreviations defined once and then used, one spelling per term. All rules are listed in [docs/CHECKS.md](docs/CHECKS.md).
 - **A specificity coach** (no model needed). Every comparison without a number ("improves", "higher than", "outperforms", "significantly") is looked up in your tables. When the sentence names the measure and what is compared, the coach offers the values as `{{table.row.column}}` links, one click (or `urt check --attach`) to add. When it cannot tell, or your table shows the opposite, it asks you instead. Claims without evidence get the same treatment before anything is written.
 - **Exports** to Word (.docx), LaTeX (.tex + refs.bib), Markdown and an HTML report. An AI-use statement is included by default and can be switched off per paper.
 
@@ -143,7 +144,7 @@ Genres and fields are Markdown files with a short YAML header — see `packages/
 | `urt init [dir]` | Create an empty project to fill in by hand |
 | `urt write [dir]` | Claims → outline → sections → abstract → check → export (`--fresh` to start over) |
 | `urt ledger` / `outline` / `draft [--section id]` | Run one step; edit `.urt/ledger.json` in between |
-| `urt check [--attach]` / `urt export --format docx,tex` | Check again (and add the values the coach found) / export again |
+| `urt check [--attach] [--rules]` / `urt export --format docx,tex` | Check again (and add the values the coach found, or list the rules) / export again |
 | `urt genres` · `urt providers` · `urt keys set <provider>` | Genres and fields · providers and key status · save a key |
 | `urt models [dir]` · `urt bench` | Test the configured model · benchmark a model |
 | `urt tools` | List the tools in the app |
