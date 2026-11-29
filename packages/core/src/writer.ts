@@ -9,19 +9,26 @@ import { type ChatModel, structured, stripThinking } from "./llm.ts";
 import { type Project, paths, readState, writeState } from "./project.ts";
 import { fieldPack, paperType, type SectionSpec } from "./packs.ts";
 import { cellText } from "./tables.ts";
-import { renderRefs, sanitizeCitations, findStrayNumbers, REF_RE } from "./refs.ts";
+import { renderRefs, sanitizeCitations, findStrayNumbers, numbersIn, percentMismatches, sampleSizeMismatches, dropBadSampleSizes, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, REF_RE } from "./refs.ts";
 import { shortCite } from "./bib.ts";
 import { learnedExamples, sectionKind } from "./learn.ts";
 
 // ---------- schemas ----------
 
-export const Claim = z.object({
+/** What the model returns for each claim. */
+const ModelClaim = z.object({
   id: z.string(),
   type: z.enum(["background", "method", "observation", "interpretation", "limitation", "contribution"]),
   text: z.string(),
   cells: z.array(z.string()),
   citations: z.array(z.string()),
   strength: z.enum(["direct", "supported", "tentative"]),
+});
+const ModelLedger = z.object({ claims: z.array(ModelClaim) });
+
+export const Claim = ModelClaim.extend({
+  /** The sentences of the researcher's notes this claim stands for, so no setting is lost on the way. */
+  source: z.string().optional(),
 });
 export type Claim = z.infer<typeof Claim>;
 
@@ -69,7 +76,7 @@ const NUMBER_RULES = `Numbers and citations (strict):
 - Never mention claim ids such as C3 in the text.
 - Never type a result value yourself. Insert values from the data ONLY as references in double braces, exactly as listed, e.g. {{main.ours.accuracy}}. Write the unit after it yourself, e.g. {{main.ours.accuracy}}%.
 - For a difference write {{a - b}}; for a relative change in percent write {{pct(a, b)}}; a and b are references from the list.
-- Counts and settings that appear in the researcher's notes may be written as plain numbers.
+- Counts, settings and other numbers that appear in the researcher's notes and have no reference may be written as plain numbers, exactly as the notes give them.
 - Cite only with [@key] using keys from the library list, e.g. [@smith2020] or [@smith2020; @lee2021]. If a statement needs a source that is not in the library, write [citation needed]. Never invent a reference.`;
 
 /** The data references the writer may use; `only` limits it to the cells a section needs (smaller, faster prompts). */
@@ -127,6 +134,78 @@ function voiceExamples(p: Project, sectionHeading: string, maxChars = 1800): str
 
 // ---------- 1. ledger ----------
 
+/** The notes as single statements: headings, table rows and bracketed asides about the file are left out. */
+export function noteSentences(notes: string): string[] {
+  return notes
+    .split(/\n\s*\n/)
+    .flatMap((block) =>
+      block
+        .split("\n")
+        .filter((l) => !/^\s*(?:#{1,6}\s|\|)/.test(l) && !/^\s*\(.*\)\s*$/.test(l))
+        .join("\n")
+        // Wrapped lines belong together; list items stay apart.
+        .replace(/\n(?!\s*(?:[-*•]|\d+[.)])\s)/g, " ")
+        .split(/\n|(?<!\b(?:e\.g|i\.e|vs|al|cf|approx|Fig|no)\.)(?<=[.!?])\s+(?=[\p{L}\d(])/u),
+    )
+    .map((s) => s.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim())
+    .filter((s) => s.length > 12);
+}
+
+const METHOD_CUE =
+  /\b(?:survey\w*|sampl\w+|participants?|recruit\w*|enrol\w*|measur\w+|assess\w+|instruments?|inventory|questionnaires?|subscale|interview\w*|dataset|corpus|collect\w*|randomi[sz]\w*|procedure|protocol|trained|fine-?tun\w*|implement\w*|annotat\w+|coded|asked|groups?|conditions?|baselines?|hyperparameters?|regression|anova|t-tests?|mixed (?:effects )?models?|we (?:used|ran|built|compared|analy[sz]ed|recorded|extracted|split))\b/i;
+const NOT_METHOD =
+  /\bp\s*[<=>]|\b(?:significan\w*|higher|lower|lowest|highest|increas\w*|decreas\w*|improv\w*|outperform\w*|reduc\w*|mediat\w+|effect size|results?|found|finding\w*|we (?:think|believe|suspect|expect|wanted)|suggests?|might|because|limitations?|contributions?|future work|whether|hypothes\w+)\b/i;
+
+const stemsOf = (s: string) => new Set((s.toLowerCase().match(/\p{L}{4,}/gu) ?? []).map((w) => w.slice(0, 5)));
+
+/**
+ * Models tend to boil the methods down to a few bare sentences. Every note sentence that describes what was
+ * done is attached to the method claim it belongs to, or becomes a method claim of its own, so settings,
+ * group definitions, scales and counts reach the Methods section.
+ */
+export function coverMethods(notes: string, claims: Claim[]): Claim[] {
+  const out = claims.map((c) => ({ ...c }));
+  const methods = out.filter((c) => c.type === "method").map((c) => ({ claim: c, stems: stemsOf(c.text), numbers: numbersIn(c.text) }));
+  const added: Claim[] = [];
+  for (const sentence of noteSentences(notes)) {
+    if (!METHOD_CUE.test(sentence) || NOT_METHOD.test(sentence)) continue;
+    const words = stemsOf(sentence);
+    const numbers = numbersIn(sentence);
+    let best: (typeof methods)[number] | undefined;
+    let score = 0;
+    for (const m of methods) {
+      const shared = [...words].filter((w) => m.stems.has(w)).length + 2 * [...numbers].filter((n) => m.numbers.has(n)).length;
+      if (shared > score) [best, score] = [m, shared];
+    }
+    // Two shared words (or one shared number) mean the claim is about this sentence.
+    if (best && score >= 2) best.claim.source = best.claim.source ? `${best.claim.source} ${sentence}` : sentence;
+    else added.push({ id: "", type: "method", text: sentence, cells: [], citations: [], strength: "direct" });
+  }
+  const lastMethod = out.map((c) => c.type).lastIndexOf("method");
+  // (method sentences first, so ids stay in reading order)
+  const at = lastMethod >= 0 ? lastMethod + 1 : out.findIndex((c) => c.type === "observation");
+  out.splice(at < 0 ? out.length : at, 0, ...added);
+  return out.map((c, i) => ({ ...c, id: `C${i + 1}` }));
+}
+
+/**
+ * A result number that is in the notes but in no table (say, "41% of the effect") has no reference to carry it.
+ * Its sentence is attached to the claim about it, so the number is not silently lost.
+ */
+export function keepLooseNumbers(notes: string, claims: Claim[], inTables: string[]): Claim[] {
+  const known = new Set(inTables.flatMap((v) => [...numbersIn(v)]));
+  const out = claims.map((c) => ({ ...c }));
+  const about = out.filter((c) => c.type === "observation" || c.type === "interpretation");
+  for (const sentence of noteSentences(notes)) {
+    const loose = [...numbersIn(sentence)].filter((n) => !known.has(n) && !/^\d$/.test(n) && !out.some((c) => numbersIn(`${c.text} ${c.source ?? ""}`).has(n)));
+    if (!loose.length) continue;
+    const words = stemsOf(sentence);
+    const best = about.map((c) => ({ c, shared: [...words].filter((w) => stemsOf(c.text).has(w)).length })).sort((a, b) => b.shared - a.shared)[0];
+    if (best && best.shared >= 2) best.c.source = best.c.source ? `${best.c.source} ${sentence}` : sentence;
+  }
+  return out;
+}
+
 export function validateLedger(p: Project, ledger: Ledger): ClaimProblem[] {
   const problems: ClaimProblem[] = [];
   for (const c of ledger.claims) {
@@ -139,7 +218,7 @@ export function validateLedger(p: Project, ledger: Ledger): ClaimProblem[] {
 }
 
 export async function buildLedger(p: Project, model: ChatModel): Promise<Ledger> {
-  const raw = await structured(model, Ledger, {
+  const raw = await structured(model, ModelLedger, {
     system: "You turn a researcher's notes and results into the list of claims their paper will make. You never add information that is not in the notes, the tables, or the library.",
     user: `${paperContext(p)}
 
@@ -156,12 +235,12 @@ ${libraryCatalog(p)}
 
 List every claim the paper should make, in a sensible order:
 - background: what is already known (cite library keys that support it; leave citations empty if none fits)
-- method: what the researchers did (from the notes)
+- method: what the researchers did (from the notes). Give one claim to each aspect the notes describe (who or what was studied and where; each group or condition and how it is defined; each measure and its scale; the procedure; the analysis), and keep every number, name and setting in it exactly as the notes write it
 - observation: a result; list the exact cell references it rests on in "cells"
 - interpretation: what the researchers think the results mean (from the notes)
 - limitation: weaknesses the notes mention
 - contribution: what this paper offers
-Use ids C1, C2, ... Write each claim as one plain sentence without numbers (the numbers live in "cells").
+Use ids C1, C2, ... Write each claim as one plain sentence. Leave a result value out of the sentence when it has a cell reference (it lives in "cells"); a result number that has no cell stays in the sentence as the notes write it.
 strength: "direct" for measured results, "supported" for well-supported statements, "tentative" for interpretations or speculation.
 Keep every claim exactly as strong as the notes put it. Never add words such as "first", "novel", "significant", "state-of-the-art", or "comprehensive" unless the notes use them.
 ${p.genre.claimFocus ? `In this genre: ${p.genre.claimFocus}
@@ -174,7 +253,7 @@ ${p.genre.claimFocus ? `In this genre: ${p.genre.claimFocus}
     cells: c.cells.map((r) => r.replace(/[{}\s]/g, "")).filter((r) => p.cells.has(r)),
     citations: c.citations.map((k) => k.replace(/^@/, "")).filter((k) => p.bibKeys.has(k)),
   }));
-  const ledger = { claims };
+  const ledger = { claims: keepLooseNumbers(p.notes, coverMethods(p.notes, claims), [...p.cells.values()].map((c) => c.raw)) };
   writeState(paths(p.dir).ledger, ledger);
   return ledger;
 }
@@ -210,7 +289,11 @@ function describeClaims(p: Project, claims: Claim[], earlier?: Map<string, strin
       const note = seen ? `, ALREADY STATED in ${seen}: do not repeat that wording; refer back briefly or add new detail` : "";
       const cells = c.cells.map((r) => `{{${r}}} = ${p.cells.get(r) ? cellText(p.cells.get(r)!) : "?"}`).join(", ");
       const cites = c.citations.map((k) => `[@${k}]`).join(" ");
-      return `${c.id} (${c.type}, ${c.strength}${note}): ${linkClaimText(p, c)}${cells ? `\n    data: ${cells}` : ""}${cites ? `\n    cite: ${cites}` : ""}`;
+      const source = c.source && c.source !== c.text ? `\n    details from the notes (include every one, unchanged): "${c.source}"` : "";
+      // Numbers with no data reference must be typed; saying so stops models inventing references for them.
+      const loose = c.type === "observation" || c.type === "interpretation" ? [...numbersIn(`${c.text} ${c.source ?? ""}`)].filter((n) => !/^\d$/.test(n) && !c.cells.some((r) => p.cells.get(r)?.raw.includes(n))) : [];
+      const plain = loose.length ? `\n    no data reference exists for ${loose.join(", ")}: write as plain text, exactly as given` : "";
+      return `${c.id} (${c.type}, ${c.strength}${note}): ${linkClaimText(p, c)}${source}${plain}${cells ? `\n    data: ${cells}` : ""}${cites ? `\n    cite: ${cites}` : ""}`;
     })
     .join("\n");
 }
@@ -310,13 +393,48 @@ export interface SectionIssues {
   unknownRefs: string[];
   typedNumbers: string[];
   unknownCitations: string[];
+  /** Units or labels that contradict the value beside them ("n = " before a scale range). */
+  wrongLabels: string[];
 }
 
 export function sectionIssues(p: Project, text: string): SectionIssues {
   const rendered = renderRefs(text, p.cells);
   const stray = findStrayNumbers(text, p.notesNumbers).filter((s) => !s.inNotes);
   const unknown = sanitizeCitations(text, p.bibKeys).unknown;
-  return { unknownRefs: rendered.errors.map((e) => `${e.token} (${e.message})`), typedNumbers: stray.map((s) => `${s.number} in "…${s.context}…"`), unknownCitations: unknown };
+  const wrongLabels = [
+    ...sampleSizeMismatches(text, p.cells).map((x) => `"${x}": that value is not a count, so do not call it n`),
+    ...percentMismatches(text, p.cells).map((x) => `"${x}": that value is not a percentage, so do not put % after it`),
+    ...statisticMismatches(text, p.cells).map((x) => `"${x}": that value is a different statistic; give it its own name`),
+    ...significanceConflicts(text, p.cells).map((x) => `"${x.sentence}": it says the result is ${x.claims}, but ${x.p} shows the opposite`),
+    ...mixedMeasureMath(text, p.cells).map((x) => `"${x}": it combines two different measures; remove it`),
+    ...unnamedGroupSizes(text, p.cells).map((x) => `"${x.ref}" is the size of the group "${x.row}" only: name that group in the sentence, or remove the number`),
+  ];
+  return { unknownRefs: rendered.errors.map((e) => `${e.token} (${e.message})`), typedNumbers: stray.map((s) => `${s.number} in "…${s.context}…"`), unknownCitations: unknown, wrongLabels };
+}
+
+/**
+ * Last resort for references a model still gets wrong after its repair pass: a claim id used as a reference,
+ * or typed numbers dressed up as one, become the number the researcher actually wrote.
+ */
+export function settleRefs(p: Project, text: string, claims: Claim[]): string {
+  return text.replace(REF_RE, (token, expr: string) => {
+    if (!renderRefs(token, p.cells).errors.length) return token;
+    const claim = claims.find((c) => c.id === expr.trim());
+    const from = claim ? `${claim.text} ${claim.source ?? ""}` : /[A-Za-z_]\w*\.\w/.test(expr) ? "" : expr;
+    const inTables = new Set([...p.cells.values()].flatMap((c) => [...numbersIn(c.raw)]));
+    const own = [...numbersIn(from)].filter((n) => p.notesNumbers.has(n) && (!claim || !inTables.has(n)));
+    return own.length === 1 ? own[0]! : token;
+  });
+}
+
+/** The repair list sent back to the model; empty when there is nothing to fix. */
+function repairList(p: Project, text: string): string {
+  const issues = sectionIssues(p, text);
+  return [
+    ...issues.unknownRefs.map((x) => `- invalid data reference ${x}`),
+    ...issues.typedNumbers.map((x) => `- typed number ${x}: replace it with a {{reference}} from the list, or remove it if it is not in the data or notes`),
+    ...issues.wrongLabels.map((x) => `- wrong label ${x}`),
+  ].join("\n");
 }
 
 /** Internal claim ids such as [C19] or (C3, C4) must never reach the paper. */
@@ -325,6 +443,8 @@ export const CLAIM_ID_RE = /\s*[[(]\s*C\d+(?:\s*[,;]\s*C\d+)*\s*[\])]/g;
 function cleanProse(s: string): string {
   return stripThinking(s)
     .replace(CLAIM_ID_RE, "")
+    // Some models wrap statistics in LaTeX math, which every export would print literally.
+    .replace(/\$\s*([\p{L}²]{1,3}\s*[<>=≤≥]\s*(?:\{\{[^{}]+\}\}|[-−]?\d*\.?\d+))\s*\$/gu, "$1")
     .replace(/^```[a-z]*\s*|```\s*$/gi, "")
     .split("\n")
     .filter((line) => !/^\s*#{1,6}\s/.test(line) && !/^\s*\*\*[^*]+\*\*\s*$/.test(line))
@@ -380,12 +500,8 @@ Output only the section's paragraphs as plain text separated by blank lines: no 
   const maxTokens = 350 * Math.max(1, section.paragraphs.length) + 400;
   let text = cleanProse(await model.complete({ system, user, maxTokens }));
   // One repair pass for problems we can detect deterministically.
-  const issues = sectionIssues(p, text);
-  if (issues.unknownRefs.length || issues.typedNumbers.length) {
-    const problems = [
-      ...issues.unknownRefs.map((x) => `- invalid data reference ${x}`),
-      ...issues.typedNumbers.map((x) => `- typed number ${x}: replace it with a {{reference}} from the list, or remove it if it is not in the data or notes`),
-    ].join("\n");
+  const problems = repairList(p, text);
+  if (problems) {
     text = cleanProse(
       await model.complete({
         system,
@@ -394,7 +510,7 @@ Output only the section's paragraphs as plain text separated by blank lines: no 
       }),
     );
   }
-  text = sanitizeCitations(text, p.bibKeys).text;
+  text = settleRefs(p, dropBadSampleSizes(sanitizeCitations(text, p.bibKeys).text, p.cells), ledger.claims);
   return { id: section.id, heading: section.heading, text };
 }
 
@@ -414,10 +530,13 @@ async function draftByParagraph(
   model: ChatModel,
 ): Promise<{ id: string; heading: string; text: string }> {
   const system = `You write one paragraph of a research paper from the researcher's claims.\n\n${FACT_RULE}\n\n${NUMBER_RULES}\n\n${STYLE_RULES}`;
-  const words = spec ? Math.max(60, Math.round(spec.words / Math.max(1, section.paragraphs.length) / 10) * 10) : 120;
+  const share = spec ? Math.max(60, Math.round(spec.words / Math.max(1, section.paragraphs.length) / 10) * 10) : 120;
   const written: string[] = [];
   for (const [i, para] of section.paragraphs.entries()) {
     const claims = para.claims.map((id) => byId.get(id)).filter((c): c is Claim => !!c);
+    // A paragraph with little to say stays short: asking for more only makes a model invent things.
+    const facts = claims.reduce((n, c) => n + 1 + (c.source ? noteSentences(c.source).length : 0), 0);
+    const words = Math.min(share, 60 + 50 * facts);
     const keys = new Set(claims.flatMap((c) => c.citations));
     const library = keys.size
       ? p.bib.filter((b) => keys.has(b.key)).map((b) => `  @${b.key} — ${shortCite(b)}: ${b.title}`).join("\n")
@@ -440,22 +559,18 @@ ${prev ? `\nPrevious paragraph (continue from it; do not repeat it):\n"""${prev}
 Write this single paragraph, about ${words} words. Output only the paragraph text.`;
 
     let text = cleanProse(await model.complete({ system, user, maxTokens: 900 })).replace(/\s*\n\s*/g, " ");
-    const issues = sectionIssues(p, text);
-    if (issues.unknownRefs.length || issues.typedNumbers.length) {
-      const problems = [
-        ...issues.unknownRefs.map((x) => `- invalid data reference ${x}`),
-        ...issues.typedNumbers.map((x) => `- typed number ${x}: replace it with a {{reference}} from the list, or remove it`),
-      ].join("\n");
+    const problems = repairList(p, text);
+    if (problems) {
       text = cleanProse(await model.complete({ system, maxTokens: 900, user: `${user}\n\nYour paragraph:\n"""${text}"""\n\nFix these problems and return the corrected paragraph only:\n${problems}` })).replace(/\s*\n\s*/g, " ");
     }
-    if (text) written.push(sanitizeCitations(text, p.bibKeys).text);
+    if (text) written.push(settleRefs(p, dropBadSampleSizes(sanitizeCitations(text, p.bibKeys).text, p.cells), [...byId.values()]));
   }
   return { id: section.id, heading: section.heading, text: written.join("\n\n") };
 }
 
-export async function draftAbstract(p: Project, sections: { heading: string; text: string }[], model: ChatModel): Promise<string> {
+export async function draftAbstract(p: Project, sections: { heading: string; text: string }[], model: ChatModel, claims: Claim[] = []): Promise<string> {
   const body = sections.map((s) => `${s.heading}\n${s.text}`).join("\n\n");
-  const text = await model.complete({
+  const request = {
     maxTokens: 700,
     system: `You write abstracts for research papers from the paper's own text. You add nothing that is not in the paper.\n\n${NUMBER_RULES}\n\n${STYLE_RULES}`,
     user: `${paperContext(p)}
@@ -469,8 +584,12 @@ Available data references:
 ${dataCatalog(p)}
 
 Write a single-paragraph abstract of 150–250 words: the problem, what was done, the main results with their key numbers (as references), and what they mean. No citations in the abstract. Output only the abstract.`,
-  });
-  return sanitizeCitations(cleanProse(text).replace(/\n+/g, " "), new Set()).text.replace(/\s*\[citation needed\]/g, "");
+  };
+  let text = cleanProse(await model.complete(request));
+  const problems = repairList(p, text);
+  if (problems) text = cleanProse(await model.complete({ ...request, user: `${request.user}\n\nYour abstract:\n"""\n${text}\n"""\n\nFix these problems and return the full corrected abstract only:\n${problems}` }));
+  const clean = sanitizeCitations(text.replace(/\n+/g, " "), new Set()).text.replace(/\s*\[citation needed\]/g, "");
+  return settleRefs(p, dropBadSampleSizes(clean, p.cells), claims);
 }
 
 export interface DraftProgress {
@@ -496,7 +615,7 @@ export async function writePaper(p: Project, model: ChatModel, opts: { fresh?: b
     sections.push(await draftSection(p, ledger, outline, s.id, model));
   }
   say("Writing the abstract");
-  const abstract = await draftAbstract(p, sections, model);
+  const abstract = await draftAbstract(p, sections, model, ledger.claims);
   const draft: Draft = { title: p.config.title, abstract, sections, model: `${model.provider}:${model.model}`, generatedAt: new Date().toISOString() };
   writeState(st.draft, draft);
   return draft;

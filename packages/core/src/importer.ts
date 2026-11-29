@@ -12,6 +12,7 @@ import { z } from "zod";
 import { type ChatModel, structured } from "./llm.ts";
 import { parseBib, lastName } from "./bib.ts";
 import { parseCsv, slug } from "./tables.ts";
+import { STATISTIC_RE, labelForStatistic, statisticName } from "./refs.ts";
 import { paths, type ModelConfig } from "./project.ts";
 
 export interface PastedTable {
@@ -168,9 +169,45 @@ const ExtractedTables = z.object({
   ),
 });
 
+// Details of how a study was done are not results: they stay in the notes, where the writer reads them.
+const RANGE = /^\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?$/i;
+const RANGE_IS_RESULT = /\b(?:ci|confidence|credible|interval|iqr|quartile)\b/i;
+const DESIGN_TABLE = /\b(?:demograph\w*|parameters?|settings?|study design|design details|scales?|instruments?|sample (?:size|characteristics|description)|study (?:details|characteristics|information|overview|setup|sample))\b/i;
+
+export interface Statistic {
+  /** p, d, r, F, β, OR … */
+  symbol: string;
+  /** "=", "<" … */
+  op: string;
+  value: string;
+  /** The words of the sentence it belongs to. */
+  statement: string;
+}
+
+/** Statistics written as "d = 0.48" or "p < .001", read without any model. */
+export function reportedStatistics(text: string): Statistic[] {
+  const out: Statistic[] = [];
+  for (const sentence of text.split(/\n+|(?<=[.!?])\s+(?=\S)/)) {
+    const found = [...sentence.matchAll(STATISTIC_RE)].filter((m) => !m[3]!.startsWith("{{"));
+    if (!found.length) continue;
+    const words = sentence.slice(0, found[0]!.index).replace(/[([{,;:\s-]+$/, "").split(/[;:]\s+/).at(-1)!.trim().split(/\s+/);
+    const statement = words.slice(-12).join(" ") || sentence.slice(0, 60);
+    for (const m of found) out.push({ symbol: statisticName(m[1]!), op: m[2]!, value: m[3]!, statement });
+  }
+  return out;
+}
+
+const asWritten = (s: Statistic) => (s.op === "=" ? s.value : `${s.op} ${s.value}`);
+const numberIn = (v: string) => /[-−]?(?:\d+(?:\.\d+)?|\.\d+)/.exec(v)?.[0] ?? "";
+
 /** Pulls results stated in sentences into tables. Values that do not appear in the text are dropped. */
-export async function extractResultTables(text: string, model: ChatModel, taken: Set<string> = new Set()): Promise<{ tables: PastedTable[]; dropped: number }> {
-  if (!/\d/.test(text)) return { tables: [], dropped: 0 };
+export async function extractResultTables(
+  text: string,
+  model: ChatModel,
+  taken: Set<string> = new Set(),
+  exact: PastedTable[] = [],
+): Promise<{ tables: PastedTable[]; dropped: number; design: number; mislabelled: number }> {
+  if (!/\d/.test(text)) return { tables: [], dropped: 0, design: 0, mislabelled: 0 };
   const raw = await structured(model, ExtractedTables, {
     system: "You turn quantitative results stated in a researcher's text into tables. You copy numbers exactly and never compute, round, or invent them.",
     user: `Text:
@@ -182,36 +219,88 @@ Collect every quantitative result in the text (measured values, scores, counts, 
 - Group related results into one table: rows are conditions, methods, or groups; columns are measures.
 - Copy each number exactly as written in the text, including signs and decimals. Never calculate, round, or convert.
 - Keep a comparison sign that belongs to the value: "p < .001" becomes "< .001", not ".001".
+- Results only. Leave out how the study was done: the overall sample size, number of sites, scale ranges such as "1-5", durations, dates and settings. Those stay in the text.
 - Use an empty string where a value is not stated.
 - name: a short lowercase name for the table, e.g. "main_results". caption: one sentence describing it.
 - If the text states no quantitative results, return {"tables": []}.`,
   });
   const source = norm(text);
   let dropped = 0;
+  let design = 0;
+  let mislabelled = 0;
+  const statistics = reportedStatistics(text);
+  const covered = new Set<Statistic>();
+  // How often a number occurs in the text: one that only ever appears as "d = …" is that statistic.
+  const occurrences = (n: string) => [...text.matchAll(new RegExp(`(?<![\\d.])${n.replace(/\./g, "\\.")}(?!\\.?\\d)`, "g"))].length;
+  /** The value as it may be kept, or "" when the model put a statistic under another one's name. */
+  const verified = (v: string, label: string) => {
+    const n = numberIn(v);
+    const same = statistics.filter((s) => s.value === n);
+    if (!same.length || same.length < occurrences(n)) return v;
+    const match = same.find((s) => labelForStatistic(s.symbol, label) === "yes") ?? same.find((s) => labelForStatistic(s.symbol, label) === "neutral");
+    if (!match) {
+      mislabelled++;
+      return "";
+    }
+    for (const s of same) if (s.symbol === match.symbol) covered.add(s);
+    // "p < .001" copied as ".001" would change what it says.
+    return match.op !== "=" && !/[<>≤≥]/.test(v) ? asWritten(match) : v;
+  };
   const tables: PastedTable[] = [];
   for (const t of raw.tables) {
     const rows = t.rows
       .map((r) => [
         r.label,
-        ...t.columns.map((_, ci) => {
+        ...t.columns.map((column, ci) => {
           const v = (r.values[ci] ?? "").trim();
           if (!v) return "";
           if (!source.includes(norm(v).replace(/\s*%$/, ""))) {
             dropped++;
             return "";
           }
-          return v;
+          if (RANGE.test(v) && !RANGE_IS_RESULT.test(`${column} ${r.label} ${t.caption}`)) {
+            design++;
+            return "";
+          }
+          return verified(v, `${column} | ${r.label}`);
         }),
       ])
       .filter((r) => r.slice(1).some(Boolean));
     if (rows.length === 0) continue;
+    // A table of nothing but whole numbers that describes the study (sample, sites, scales) is not a result.
+    const values = rows.flatMap((r) => r.slice(1).filter(Boolean));
+    if (DESIGN_TABLE.test(`${t.name.replace(/_/g, " ")} ${t.caption} ${t.columns.join(" ")}`) && values.every((v) => /^\d[\d,]*$/.test(v))) {
+      design += values.length;
+      continue;
+    }
+    // Columns left without any value are removed.
+    const used = t.columns.map((_, ci) => rows.some((r) => r[ci + 1]));
+    const columns = t.columns.filter((_, ci) => used[ci]);
+    const kept = rows.map((r) => [r[0]!, ...r.slice(1).filter((_, ci) => used[ci])]);
     let name = slug(t.name) || `results${tables.length + 1}`;
     if (/^\d/.test(name)) name = `t${name}`;
     for (let k = 2; taken.has(name); k++) name = `${slug(t.name) || "results"}_${k}`;
     taken.add(name);
-    tables.push({ name, caption: t.caption, rows: [[t.rowHeader || "Condition", ...t.columns], ...rows], source: "extracted" });
+    tables.push({ name, caption: t.caption, rows: [[t.rowHeader || "Condition", ...columns], ...kept], source: "extracted" });
   }
-  return { tables, dropped };
+  // Statistics the model missed or mislabelled get their own table, under their own names.
+  const inExact = (s: Statistic) => exact.some((t) => t.rows.slice(1).some((r) => r.some((v, ci) => ci > 0 && numberIn(v) === s.value && labelForStatistic(s.symbol, `${t.rows[0]![ci]} | ${r[0]}`) === "yes")));
+  const missing = statistics.filter((s) => !covered.has(s) && !inExact(s));
+  if (missing.length) {
+    const symbols = [...new Set(missing.map((s) => s.symbol))];
+    const rows: string[][] = [];
+    for (const s of missing) {
+      const at = symbols.indexOf(s.symbol) + 1;
+      let row = rows.find((r) => r[0] === s.statement && !r[at]);
+      if (!row) rows.push((row = [s.statement, ...symbols.map(() => "")]));
+      row[at] = asWritten(s);
+    }
+    let name = "reported_statistics";
+    for (let k = 2; taken.has(name); k++) name = `reported_statistics_${k}`;
+    taken.add(name);
+    tables.push({ name, caption: "Statistics as written in the notes", rows: [["Statement", ...symbols], ...rows], source: "extracted" });
+  }
+  return { tables, dropped, design, mislabelled };
 }
 
 const ExtractedRefs = z.object({
@@ -308,9 +397,11 @@ export async function importPaste(dir: string, paste: string, opts: ImportOption
 
   if (model) {
     say("Reading results written in your text");
-    const ex = await extractResultTables(split.rest, model, new Set(tables.map((t) => t.name)));
+    const ex = await extractResultTables(split.rest, model, new Set(tables.map((t) => t.name)), split.tables);
     tables.push(...ex.tables);
     if (ex.dropped) messages.push(`${ex.dropped} extracted value(s) were dropped because they do not appear in your text.`);
+    if (ex.mislabelled) messages.push(`${ex.mislabelled} value(s) the model filed under the wrong statistic were corrected from your text.`);
+    if (ex.design) messages.push(`${ex.design} study-design value(s) (sample description, scale ranges) stay in your notes and are not treated as results.`);
     if (split.references) {
       say("Reading your reference list");
       const refs = await referencesToBibtex(split.references, model, keys);

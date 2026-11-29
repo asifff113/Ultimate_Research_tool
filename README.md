@@ -38,6 +38,7 @@ Both end with the same checks and exports.
 ## What makes it different
 
 - **Numbers by reference.** When writing from research, the model never types a result: it writes `{{table.row.column}}` and the tool fills in the value from your data. Differences and relative changes are computed, not guessed. Hover any number in the report to see its source.
+- **Nothing lost, nothing mislabelled.** Every sentence of your notes that describes what was done reaches the Methods. Statistics written as `d = 0.48` or `p < .001` are read by the tool, not guessed by the model, and design details (sample size, scale ranges) never turn into "results". The checks catch `n =` before something that is not a count, a statistic under another one's name, "significant" next to a p-value that says otherwise, and arithmetic across different measures.
 - **Citations by key.** The model can only cite references you provided. A claim that needs a missing source is marked `[citation needed]`. References are never invented.
 - **Genres that really differ.** Each genre has its own sections and target lengths, writing style, what the claim list focuses on, and genre-specific checks:
 

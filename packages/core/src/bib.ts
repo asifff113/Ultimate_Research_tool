@@ -97,6 +97,7 @@ export function shortCite(e: BibEntry): string {
 
 export function fullReference(e: BibEntry): string {
   const authors = e.authors.length > 6 ? `${e.authors.slice(0, 6).join(", ")}, et al.` : e.authors.join(", ");
-  const bits = [authors, e.year ? `(${e.year})` : "", e.title ? `${e.title}.` : "", e.venue ? `${e.venue}.` : "", e.doi ? `https://doi.org/${e.doi}` : e.url ?? ""];
+  const sentence = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
+  const bits = [authors, e.year ? `(${e.year})` : "", e.title ? sentence(e.title) : "", e.venue ? sentence(e.venue) : "", e.doi ? `https://doi.org/${e.doi}` : e.url ?? ""];
   return bits.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 }

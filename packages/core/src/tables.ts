@@ -68,7 +68,8 @@ export function parseCsv(text: string): string[][] {
 export function parseNumber(raw: string): { value: number | null; decimals: number } {
   const s = raw.replace(/−/g, "-").trim();
   const m = s.match(/^[<>≈~]?\s*([-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)/);
-  if (!m || /^[<>]/.test(s)) return { value: null, decimals: 0 };
+  // "0-54" or "1–7" is a range, not the number 0 or 1.
+  if (!m || /^[<>]/.test(s) || /^\d+(?:\.\d+)?\s*[-–—]\s*\d/.test(s)) return { value: null, decimals: 0 };
   const numText = m[1]!.replace(/,/g, "");
   const value = Number(numText);
   if (!Number.isFinite(value)) return { value: null, decimals: 0 };

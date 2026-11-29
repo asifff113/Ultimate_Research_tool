@@ -91,7 +91,7 @@ export async function runStep(dir: string, step: Step, opts: { fresh?: boolean; 
     }
     const ordered = outline.sections.map((s) => sections.find((x) => x.id === s.id)).filter((x): x is NonNullable<typeof x> => !!x);
     say("Writing the abstract");
-    const abstract = await draftAbstract(p, ordered, model!);
+    const abstract = await draftAbstract(p, ordered, model!, ledger.claims);
     const draft: Draft = { title: p.config.title, abstract, sections: ordered, model: `${model!.provider}:${model!.model}`, generatedAt: new Date().toISOString() };
     writeState(st.draft, draft);
     return { draft, ...(await checkAndExport(p, draft, opts.formats, say)) };

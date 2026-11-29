@@ -3,7 +3,7 @@
 
 import type { Project } from "./project.ts";
 import type { Draft } from "./writer.ts";
-import { renderRefs, findStrayNumbers, citationKeys, CITATION_NEEDED, REF_RE, CITE_RE } from "./refs.ts";
+import { renderRefs, findStrayNumbers, citationKeys, percentMismatches, sampleSizeMismatches, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, CITATION_NEEDED, REF_RE } from "./refs.ts";
 import { fieldRate } from "./learn.ts";
 
 export type Severity = "error" | "warning" | "info";
@@ -34,6 +34,11 @@ export const RULES: Record<string, { title: string; severity: Severity }> = {
   URT109: { title: "Repeated sentence", severity: "warning" },
   URT005: { title: "Internal claim id in the text", severity: "error" },
   URT006: { title: "Unit not supported by your data", severity: "warning" },
+  URT007: { title: "Sample size that is not a count", severity: "error" },
+  URT008: { title: "Statistic under the wrong name", severity: "error" },
+  URT009: { title: "Significance contradicts the p-value", severity: "error" },
+  URT010: { title: "Arithmetic across different measures", severity: "warning" },
+  URT012: { title: "Group size without its group", severity: "warning" },
   // Genre-specific checks (switched on in each genre file).
   URT201: { title: "Uncited claim about the literature", severity: "warning" },
   URT202: { title: "Too hedged for this genre", severity: "warning" },
@@ -43,21 +48,6 @@ export const RULES: Record<string, { title: string; severity: Severity }> = {
   URT206: { title: "Personal opinion", severity: "warning" },
   URT207: { title: "Chapter not signposted", severity: "info" },
 };
-
-/** A "%" written after a value whose table column is not a percentage (e.g. a score of 25.9 written as "25.9%"). */
-function percentMismatches(p: Project, para: string): string[] {
-  const out: string[] = [];
-  for (const m of para.matchAll(/\{\{\s*([^{}]+?)\s*\}\}\s*%/g)) {
-    const expr = m[1]!;
-    if (/pct\(/.test(expr)) continue;
-    const refs = expr.match(/[A-Za-z_]\w*(?:\.\w+)+/g) ?? [];
-    const cells = refs.map((r) => p.cells.get(r)).filter((c): c is NonNullable<typeof c> => !!c);
-    // Metrics usually reported as percentages are fine even when the column header doesn't say "%".
-    const pctLike = /%|percent|rate|proportion|share|recall|precision|accuracy|\bacc\b|f1|auc|coverage|agreement/i;
-    if (cells.length && cells.every((c) => !/%/.test(c.raw) && !pctLike.test(c.col))) out.push(m[0]);
-  }
-  return out;
-}
 
 const sentences = (para: string) => para.split(/(?<=[.!?])\s+(?=[A-Z[{(])/).filter(Boolean);
 const clip = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -99,7 +89,12 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
         flags.push({ rule, severity: severity ?? RULES[rule]!.severity, section: part.heading, paragraph: pi + 1, excerpt: clip(excerpt), message, fix });
 
       for (const e of renderRefs(para, p.cells).errors) add("URT001", e.token, `${e.message}.`, "Use a reference from your tables, or fix the table.");
-      for (const t of percentMismatches(p, para)) add("URT006", t, "A percent sign follows a value whose column in your data is not a percentage.", "Remove the % or use the right unit (points, hours, …).");
+      for (const t of sampleSizeMismatches(para, p.cells)) add("URT007", t, '"n =" is followed by a value that is not a whole number of participants or items.', "Use the value that holds the count, or drop the n.");
+      for (const t of statisticMismatches(para, p.cells)) add("URT008", t, "The value shown here is listed in your data as a different statistic.", "Use the right name, or the right cell.");
+      for (const c of significanceConflicts(para, p.cells)) add("URT009", c.sentence, `The sentence calls the result ${c.claims}, but its p-value says otherwise at the .05 level.`, "Check the p-value and the wording; if you use another threshold, say which.");
+      for (const t of mixedMeasureMath(para, p.cells)) add("URT010", t, "This computes a number from two different measures.", "Subtract or compare values of the same measure only.");
+      for (const g of unnamedGroupSizes(para, p.cells)) add("URT012", g.sentence, `This number is the size of the group "${g.row}" only, and the sentence does not name it.`, "Name the group, or use the total.");
+      for (const t of percentMismatches(para, p.cells)) add("URT006", t, "A percent sign follows a value whose column in your data is not a percentage.", "Remove the % or use the right unit (points, hours, …).");
       for (const s of findStrayNumbers(para, p.notesNumbers)) {
         // In revise mode numbers are locked to the original draft instead of tables.
         if (!s.inNotes && p.config.mode !== "revise") add("URT002", s.context, `"${s.number}" does not come from your tables or notes.`, "Replace it with a {{reference}} to the cell it came from, or delete it.");
