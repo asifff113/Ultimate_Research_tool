@@ -55,9 +55,28 @@ export function sectionKind(heading: string): SectionKind {
 const HEADING_LINE =
   /^(?:(?:\d+(?:\.\d+)*\.?|[IVX]+\.)\s+)?(?:abstract|introduction|background|related work|literature review|methods?|methodology|materials and methods|experimental setup|experiments?|results?|findings|results and discussion|discussion|conclusions?|limitations|future work|acknowledge?ments?|references|bibliography)\b[\w ,&:-]{0,40}$/i;
 
+// TeX bitmap fonts (T1 encoding) carry no Unicode map, so a PDF reader returns slot numbers instead of
+// characters. Slots 0x0E to 0x16 are quote marks and dashes. (0x0D, a low single quote, looks like a
+// line break and is left alone.) Slots 0x1B to 0x1F are ligatures, replaced only as part of a word.
+// The opening single quote sits where ASCII has a backtick: replaced only where an apostrophe closes it.
+const TEX_SLOT = /[\x0e-\x16\x1b-\x1f]/;
+const TEX_PUNCTUATION = "‹›“”„«»–—";
+const TEX_LIGATURES = ["ff", "fi", "fl", "ffi", "ffl"];
+const TEX_LIGATURE = /(?<=\p{Script=Latin})[\x1b-\x1f]|[\x1b-\x1f](?=(?:-\r?\n\s*)?\p{Script=Latin})/gu;
+const TEX_OPENING_QUOTE = /`(?=[\p{L}\p{N}](?:[^`']|'(?=\p{L})){0,80}'(?!\p{L}))/gu;
+
+function repairTexSlots(text: string): string {
+  // Text without any of these codes did not come from such a font and is not touched.
+  if (!TEX_SLOT.test(text)) return text;
+  return text
+    .replace(/[\x0e-\x16]/g, (c) => TEX_PUNCTUATION[c.charCodeAt(0) - 0x0e]!)
+    .replace(TEX_LIGATURE, (c) => TEX_LIGATURES[c.charCodeAt(0) - 0x1b]!)
+    .replace(TEX_OPENING_QUOTE, "‘");
+}
+
 /** Turns text extracted from a PDF (one line per printed line) back into headings and paragraphs. */
 export function pdfTextToParagraphs(raw: string): string {
-  const lines = raw.split(/\r?\n/).map((l) => l.trim());
+  const lines = repairTexSlots(raw).split(/\r?\n/).map((l) => l.trim());
   const lengths = lines.filter((l) => l.length > 20).map((l) => l.length).sort((a, b) => a - b);
   const median = lengths[Math.floor(lengths.length / 2)] ?? 80;
   const out: string[] = [];

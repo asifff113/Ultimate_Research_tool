@@ -4,11 +4,18 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDocument, documentFrom, findQuote, ground, summarizeDocument, askDocument, relevantPassages, keySentences, readingMarkdown } from "../src/reader.ts";
+import { pdfTextToParagraphs, readDocument } from "../src/learn.ts";
 import type { ChatModel } from "../src/llm.ts";
 
 /** A small but valid PDF with one text line per entry, page by page. */
-function pdf(pages: string[][]): Buffer {
+function pdf(pages: string[][], font: "helvetica" | "tex-bitmap" = "helvetica"): Buffer {
   const objects: string[] = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  if (font === "tex-bitmap") {
+    // As pdfTeX writes its bitmap fonts: Type 3, glyphs named by slot number, no Unicode map.
+    const glyph = objects.push("<< /Length 8 >>\nstream\n500 0 d0\nendstream");
+    const slots = Array.from({ length: 128 }, (_, i) => i);
+    objects[2] = `<< /Type /Font /Subtype /Type3 /FontMatrix [0.001 0 0 0.001 0 0] /FontBBox [0 0 500 700] /FirstChar 0 /LastChar 127 /Widths [${slots.map(() => 500).join(" ")}] /Encoding << /Type /Encoding /Differences [0 ${slots.map((i) => `/a${i}`).join(" ")}] >> /CharProcs << ${slots.map((i) => `/a${i} ${glyph} 0 R`).join(" ")} >> >>`;
+  }
   const kids: string[] = [];
   for (const lines of pages) {
     const stream = `BT /F1 10 Tf 40 780 Td ${lines.map((l) => `(${l.replace(/[()\\]/g, "\\$&")}) Tj 0 -14 Td`).join(" ")} ET`;
@@ -68,6 +75,40 @@ test("a PDF is read page by page", async () => {
   const hit = findQuote(d, "Recall was higher after spaced practice than after massed practice")!;
   assert.equal(hit.page, 2);
   assert.equal(findQuote(d, "Spaced practice is thought to improve how much")!.page, 1);
+});
+
+test("ligatures from a TeX font without a Unicode map are read as letters, by the reader and by learning", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), "urt-pdf-")), "tex.pdf");
+  writeFileSync(file, pdf([[
+    "Results",
+    "The \x1crst con\x1cgurations were e\x1bective for the work\x1dow, which was su\x1eciently ba\x1fing.",
+    "A second run con\x1crmed the o\x1b-the-shelf baseline and a speci-",
+    "\x1cc setting that stayed e\x1e-",
+    "cient across all of the collections that we tested.",
+  ]], "tex-bitmap"));
+  const expected = "The first configurations were effective for the workflow, which was sufficiently baffling. A second run confirmed the off-the-shelf baseline and a specific setting that stayed efficient across all of the collections that we tested.";
+  assert.equal((await openDocument(file)).passages.map((p) => p.text).join(" "), expected);
+  assert.ok((await readDocument(file)).includes(expected));
+});
+
+test("quote marks and dashes from a TeX font without a Unicode map are read as such", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), "urt-pdf-")), "tex.pdf");
+  writeFileSync(file, pdf([[
+    "Results",
+    "The \x10hybrid\x11 system \x16 see pages 333\x15389 \x16 was called `the user's choice' by",
+    "two teams, as \x13ideal\x14, \x12robust\x10 or \x0efair\x0f across all of the collections.",
+  ]], "tex-bitmap"));
+  const expected = "The “hybrid” system — see pages 333–389 — was called ‘the user's choice' by two teams, as «ideal», „robust“ or ‹fair› across all of the collections.";
+  assert.equal((await openDocument(file)).passages.map((p) => p.text).join(" "), expected);
+  assert.ok((await readDocument(file)).includes(expected));
+});
+
+test("ordinary text from a PDF is left as it is", () => {
+  const unchanged = (raw: string) => assert.equal(pdfTextToParagraphs(raw), `${raw.replace("\n", " ")}\n`);
+  // Without any TeX slot code, backticks stay even around quoted words.
+  unchanged("The first “effective” workflow – 333–389 pages – ran `grep 'x'`\nand the authors' `own' script.");
+  // A ligature code outside a word, and a backtick that no apostrophe closes, stay as well.
+  unchanged("A lone \x1c sign, 4\x1b5 between digits, and the `ls` command\nin the users' shell.");
 });
 
 test("a sentence broken across two pages stays one passage", () => {
