@@ -8,7 +8,8 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "urt": "node packages/cli/src/main.ts",
-    "test": "node --test \"packages/*/test/**/*.test.ts\"",
+    "desktop": "pnpm install --frozen-lockfile && pnpm --dir desktop install --frozen-lockfile && node desktop/build.ts",
+    "test": "node --test \"packages/*/test/**/*.test.ts\" \"desktop/test/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

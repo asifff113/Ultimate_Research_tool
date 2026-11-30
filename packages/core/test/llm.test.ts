@@ -33,3 +33,23 @@ test("structured retries with the validation error until the reply is valid", as
   assert.deepEqual(r, { n: 3 });
   assert.match(seen[1]!, /previous reply was not valid/);
 });
+
+test("command-line providers send the prompt on stdin and read the reply from stdout", async () => {
+  const { createModel } = await import("../src/llm.ts");
+  const { ModelConfig } = await import("../src/project.ts");
+  // A stand-in for a vendor CLI: echoes a JSON reply that includes how many characters it received.
+  const script = 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify({ok:true,got:s.length>20})))';
+  const cfg = ModelConfig.parse({ provider: "command", name: "default", command: `node -e ${JSON.stringify(script)}` });
+  const m = createModel(cfg);
+  assert.equal(m.remote, true);
+  assert.equal(m.draftUnit, "section");
+  const r = await structured(m, z.object({ ok: z.boolean(), got: z.boolean() }), { system: "sys", user: "user prompt" });
+  assert.deepEqual(r, { ok: true, got: true });
+});
+
+test("a missing command-line tool gives an install hint", async () => {
+  const { createModel } = await import("../src/llm.ts");
+  const { ModelConfig } = await import("../src/project.ts");
+  const m = createModel(ModelConfig.parse({ provider: "command", name: "default", command: "definitely-not-a-real-ai-cli-xyz" }));
+  await assert.rejects(m.complete({ system: "s", user: "u" }), /exited with code|not installed|Could not start/);
+});

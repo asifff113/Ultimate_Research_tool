@@ -126,3 +126,12 @@ test("leaked claim ids and repeated sentences are flagged", () => {
   assert.ok(rules.includes("URT005"));
   assert.ok(rules.includes("URT109"));
 });
+
+test("a percent sign on a non-percentage value is flagged; comparison signs render cleanly", async () => {
+  const { renderRefs } = await import("../src/refs.ts");
+  const d: Draft = { ...draft, sections: [{ id: "results", heading: "Results", text: "Latency was {{main.bm25.latency_ms}}% of the budget, and accuracy {{main.bm25.accuracy}}%." }] };
+  const flags = checkDraft(p, d).filter((f) => f.rule === "URT006");
+  assert.equal(flags.length, 1, "latency is not a percentage; the accuracy column header has (%)");
+  const cells = new Map([["t.r.p", { ref: "t.r.p", table: "t", row: "r", col: "p", raw: "< .001", value: null, decimals: 0 }]]);
+  assert.equal(renderRefs("significant (p = {{t.r.p}}).", cells).text, "significant (p < .001).");
+});

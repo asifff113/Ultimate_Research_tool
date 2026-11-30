@@ -1,0 +1,97 @@
+[
+  {
+    "model": "gemma4:12b",
+    "provider": "ollama",
+    "local": true,
+    "date": "2026-11-29",
+    "score": 81,
+    "reliability": 50,
+    "quality": 30,
+    "speed": 1,
+    "seconds": 292,
+    "tasks": [
+      {
+        "name": "claims",
+        "ok": true,
+        "seconds": 214.454,
+        "detail": "6 claims, 100% of results tied to table cells"
+      },
+      {
+        "name": "draft",
+        "ok": true,
+        "seconds": 44.993,
+        "detail": "4 linked numbers, 0 typed by hand, 0 invalid, 0 style flags, 42 words"
+      },
+      {
+        "name": "revise",
+        "ok": true,
+        "seconds": 32.762,
+        "detail": "rewritten; style flags 9 → 0"
+      }
+    ]
+  },
+  {
+    "model": "gemma4-coder:latest",
+    "provider": "ollama",
+    "local": true,
+    "date": "2026-11-29",
+    "score": 84,
+    "reliability": 50,
+    "quality": 30,
+    "speed": 4,
+    "seconds": 246,
+    "tasks": [
+      {
+        "name": "claims",
+        "ok": true,
+        "seconds": 194.976,
+        "detail": "6 claims, 100% of results tied to table cells"
+      },
+      {
+        "name": "draft",
+        "ok": true,
+        "seconds": 34.395,
+        "detail": "4 linked numbers, 0 typed by hand, 0 invalid, 0 style flags, 43 words"
+      },
+      {
+        "name": "revise",
+        "ok": true,
+        "seconds": 16.148,
+        "detail": "rewritten; style flags 9 → 0"
+      }
+    ]
+  },
+  {
+    "model": "qwen3-vl:8b",
+    "provider": "ollama",
+    "local": true,
+    "date": "2026-11-29",
+    "score": 25,
+    "reliability": 25,
+    "quality": 0,
+    "speed": 0,
+    "seconds": 3790,
+    "tasks": [
+      {
+        "name": "claims",
+        "ok": true,
+        "seconds": 67.222,
+        "detail": "7 claims, 100% of results tied to table cells"
+      },
+      {
+        "name": "draft",
+        "ok": false,
+        "seconds": 1923.06,
+        "detail": "no paragraph",
+        "error": "The operation was aborted due to timeout"
+      },
+      {
+        "name": "revise",
+        "ok": false,
+        "seconds": 1800.049,
+        "detail": "no result",
+        "error": "The model did not finish within model.timeoutSeconds (http://localhost:11434/api/chat)."
+      }
+    ]
+  }
+]

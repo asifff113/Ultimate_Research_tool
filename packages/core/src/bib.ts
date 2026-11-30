@@ -42,6 +42,41 @@ function readValue(src: string, i: number): { value: string; end: number } {
   return { value: src.slice(i, j), end: j };
 }
 
+export interface BibSpan {
+  key: string;
+  /** Position of "@" and of the character after the closing brace. */
+  start: number;
+  end: number;
+  /** Where each field's value (with its braces or quotes) sits. */
+  fields: { name: string; start: number; end: number }[];
+}
+
+/** Where entries and their field values are in the text, so single fields can be edited in place. */
+export function bibSpans(text: string): BibSpan[] {
+  const spans: BibSpan[] = [];
+  const re = /@(\w+)\s*\{\s*([^,\s]+)\s*,/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (/^(?:comment|string|preamble)$/i.test(m[1]!)) continue;
+    const fields: BibSpan["fields"] = [];
+    let i = re.lastIndex;
+    while (i < text.length) {
+      while (/[\s,]/.test(text[i] ?? "")) i++;
+      if (text[i] === "}" || i >= text.length) break;
+      const name = /^([A-Za-z][\w-]*)\s*=\s*/.exec(text.slice(i));
+      if (!name) break;
+      i += name[0].length;
+      const { end } = readValue(text, i);
+      fields.push({ name: name[1]!.toLowerCase(), start: i, end });
+      i = end;
+    }
+    while (i < text.length && text[i] !== "}") i++;
+    spans.push({ key: m[2]!, start: m.index, end: Math.min(text.length, i + 1), fields });
+    re.lastIndex = i;
+  }
+  return spans;
+}
+
 const clean = (s: string) => s.replace(/[{}]/g, "").replace(/\\["'`^~=.]/g, "").replace(/\s+/g, " ").trim();
 
 export function parseBib(text: string): BibEntry[] {
@@ -82,7 +117,9 @@ export function parseBib(text: string): BibEntry[] {
 
 export function lastName(author: string): string {
   if (author.includes(",")) return author.split(",")[0]!.trim();
-  const parts = author.split(/\s+/);
+  const parts = author.trim().split(/\s+/);
+  // Vancouver style puts initials last: "Mander BA", "Walker M.P."
+  if (parts.length > 1 && /^(?:[A-Z]{1,3}|(?:[A-Z]\.){1,3})$/.test(parts[parts.length - 1]!)) return parts[0]!;
   return parts[parts.length - 1] ?? author;
 }
 
@@ -95,6 +132,7 @@ export function shortCite(e: BibEntry): string {
 
 export function fullReference(e: BibEntry): string {
   const authors = e.authors.length > 6 ? `${e.authors.slice(0, 6).join(", ")}, et al.` : e.authors.join(", ");
-  const bits = [authors, e.year ? `(${e.year})` : "", e.title ? `${e.title}.` : "", e.venue ? `${e.venue}.` : "", e.doi ? `https://doi.org/${e.doi}` : e.url ?? ""];
+  const sentence = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
+  const bits = [authors, e.year ? `(${e.year})` : "", e.title ? sentence(e.title) : "", e.venue ? sentence(e.venue) : "", e.doi ? `https://doi.org/${e.doi}` : e.url ?? ""];
   return bits.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 }

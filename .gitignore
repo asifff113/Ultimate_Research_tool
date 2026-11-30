@@ -6,3 +6,4 @@ dist/
 # generated per project
 **/.urt/
 **/out/
+papers/
