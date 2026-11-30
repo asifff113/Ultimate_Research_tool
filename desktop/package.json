@@ -1,0 +1,12 @@
+{
+  "name": "urt-desktop",
+  "private": true,
+  "description": "Builds the Windows installer. Kept apart so that using the CLI needs none of these downloads.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2"
+  }
+}

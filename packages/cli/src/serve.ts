@@ -3,6 +3,7 @@
 // open existing ones, set up models and keys, and run the benchmark.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { readFileSync, existsSync, writeFileSync, readdirSync, statSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join, basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,9 +58,10 @@ export function refusal(method: string | undefined, headers: { host?: string; or
 }
 
 export interface ServeOptions {
-  /** Desktop app: stop after this long without a request, when nothing is running. */
+  /** `urt app`: stop the process after this long without a request, when nothing is running. */
   idleMinutes?: number;
-  onListening?: () => void;
+  /** Called with the port in use, which differs from the one asked for when that was 0 (any free port). */
+  onListening?: (port: number) => void;
 }
 
 export function serve(target: string, port: number, options: ServeOptions = {}) {
@@ -232,9 +234,10 @@ export function serve(target: string, port: number, options: ServeOptions = {}) 
   const tools = toolRoutes({ workspace, job, startJob, send, readBody, readRaw, projects: () => listProjects() });
 
   let lastRequest = Date.now();
+  let bound = port;
   const server = createServer(async (req, res) => {
     try {
-      const refused = refusal(req.method, req.headers, port);
+      const refused = refusal(req.method, req.headers, bound);
       if (refused) return send(res, 403, { error: refused });
       lastRequest = Date.now();
       const url = new URL(req.url ?? "/", "http://localhost");
@@ -431,8 +434,9 @@ export function serve(target: string, port: number, options: ServeOptions = {}) 
     }
   });
   server.listen(port, "127.0.0.1", () => {
-    console.log(`Ultimate Research Tool is running at http://localhost:${port}\nPapers folder: ${workspace}${current ? `\nOpen paper: ${current}` : ""}\nPress Ctrl+C to stop.`);
-    options.onListening?.();
+    bound = (server.address() as AddressInfo).port;
+    console.log(`Ultimate Research Tool is running at http://localhost:${bound}\nPapers folder: ${workspace}${current ? `\nOpen paper: ${current}` : ""}\nPress Ctrl+C to stop.`);
+    options.onListening?.(bound);
   });
   if (options.idleMinutes) {
     const idle = options.idleMinutes * 60_000;
@@ -443,5 +447,6 @@ export function serve(target: string, port: number, options: ServeOptions = {}) 
       process.exit(0);
     }, Math.min(30_000, idle / 2));
   }
-  return server;
+  /** The job in progress, so that a program holding the server can ask before stopping it. */
+  return Object.assign(server, { busy: () => (job.running ? (job.kind ?? "job") : null) });
 }

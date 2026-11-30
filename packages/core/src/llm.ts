@@ -8,7 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { Agent, fetch as undiciFetch } from "undici";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { ModelConfig } from "./project.ts";
@@ -417,6 +417,23 @@ export function cliInstalled(command: string): boolean {
     .some((d) => names.some((n) => existsSync(join(d, n))));
 }
 
+const runningCommands = new Set<ChildProcess>();
+let closing = false;
+
+/**
+ * Ends the command-line AI tools still working, with the programs they started, and starts no more: for an
+ * app that is closing. Without the second part, a step that retries a failed call would start a new one.
+ */
+export function stopCommands() {
+  closing = true;
+  for (const child of runningCommands) {
+    // On Windows the child is the shell, and killing only the shell leaves the tool running.
+    if (process.platform === "win32" && child.pid) spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true });
+    else child.kill();
+  }
+  runningCommands.clear();
+}
+
 function commandModel(cfg: ModelConfig): ChatModel {
   const preset = PROVIDERS[cfg.provider];
   const base = (cfg.command ?? preset?.command ?? "").trim();
@@ -429,9 +446,12 @@ function commandModel(cfg: ModelConfig): ChatModel {
     remote: true,
     complete: (req) =>
       new Promise<string>((resolveReply, reject) => {
+        if (closing) return reject(new Error("The app is closing."));
         const prompt = `${req.system}\n\n---\n\n${req.user}${req.jsonSchema ? "\n\nReply with the JSON only, no other text." : ""}`;
         const cwd = mkdtempSync(join(tmpdir(), "urt-cli-"));
         const child = spawn(command, { shell: true, cwd, windowsHide: true, env: { ...process.env, PATH: cliPath(), NO_COLOR: "1" } });
+        runningCommands.add(child);
+        child.on("close", () => runningCommands.delete(child));
         let out = "";
         let err = "";
         const timer = setTimeout(() => {

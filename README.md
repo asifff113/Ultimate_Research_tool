@@ -131,9 +131,15 @@ Any venue name that mentions a publisher selects it ("IEEE Access"); other venue
 
 A lookup sends each reference's DOI, or its title with first author and year, to `api.crossref.org`, with the client name `UltimateResearchTool/0.1` and nothing else; `--offline` sends nothing. Proposed changes are listed first and applied only when you confirm (`--apply`); existing fields are never overwritten by Crossref, and the old file is kept in `.urt/`.
 
+## Install on Windows
+
+The installer gives you the app in its own window, with nothing else to install: no Node.js, no pnpm, no terminal. Run `Ultimate-Research-Tool-Setup-<version>.exe`; your papers are kept in `Documents\Ultimate Research Tool`. AI models are not included, so connect one under **Models**. The installer is not signed, so Windows warns before running a downloaded copy.
+
+No release is published yet: build the installer from this folder (with Node.js and pnpm) with `pnpm desktop`, and find it in `dist/desktop/installer/`. Details: [docs/DESKTOP.md](docs/DESKTOP.md).
+
 ## Quick start
 
-Requires Node.js 22.18+ and pnpm.
+From the source folder. Requires Node.js 22.18+ and pnpm.
 
 ```bash
 pnpm install
@@ -246,9 +252,10 @@ Genres, fields and publisher AI policies are Markdown files with a short YAML he
 ```bash
 pnpm test        # unit tests (no model needed)
 pnpm typecheck
+pnpm desktop     # the Windows installer (downloads the packaging tools the first time)
 ```
 
-`packages/core` is the engine (tables, references, writer, reviser, importer, checks, exports, the research tools, model adapters, benchmark, skills); `packages/cli` is the command line, the local web page and the MCP server. Plan and roadmap: [docs/vision-and-writing-module.md](docs/vision-and-writing-module.md).
+`packages/core` is the engine (tables, references, writer, reviser, importer, checks, exports, the research tools, model adapters, benchmark, skills); `packages/cli` is the command line, the local web page and the MCP server; `desktop` is the Windows app and its installer, a pnpm project of its own. Plan and roadmap: [docs/vision-and-writing-module.md](docs/vision-and-writing-module.md).
 
 ## License
 

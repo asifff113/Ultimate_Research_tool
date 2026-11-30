@@ -1,0 +1,3 @@
+# Marks this folder as its own pnpm project: the root workspace does not install the packaging tools.
+packages:
+  - "."
