@@ -200,13 +200,33 @@ export function linkTypedCitations(text: string, bib: BibEntry[]): string {
   });
 }
 
+/**
+ * The library key a model meant. Small models garble long keys ("bakker2017demercources" for
+ * "bakker2017demandsresources"); such a key is the library's when it starts with the same author and year
+ * and one key shares clearly the most of its beginning.
+ */
+export function resolveCitationKey(key: string, known: Set<string>): string | undefined {
+  if (known.has(key)) return key;
+  const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const want = norm(key);
+  const stem = /^[a-z]+(?:19|20)\d{2}/.exec(want)?.[0];
+  if (!stem) return undefined;
+  const common = (k: string) => {
+    let i = 0;
+    while (i < k.length && k[i] === want[i]) i++;
+    return i;
+  };
+  const hits = [...known].filter((k) => norm(k).startsWith(stem)).map((k) => ({ k, n: common(norm(k)) })).sort((a, b) => b.n - a.n);
+  return hits.length === 1 || (hits.length > 1 && hits[0]!.n > hits[1]!.n) ? hits[0]!.k : undefined;
+}
+
 /** Drops citation keys that are not in the library; a group with no valid key becomes [citation needed]. */
 export function sanitizeCitations(text: string, known: Set<string>): { text: string; unknown: string[] } {
   const unknown: string[] = [];
   const out = text.replace(CITE_RE, (_m, inner: string) => {
     const keys = inner.split(";").map((k) => k.trim().replace(/^@/, "")).filter(Boolean);
-    const good = keys.filter((k) => known.has(k));
-    unknown.push(...keys.filter((k) => !known.has(k)));
+    const good = [...new Set(keys.map((k) => resolveCitationKey(k, known)).filter((k): k is string => !!k))];
+    unknown.push(...keys.filter((k) => !resolveCitationKey(k, known)));
     return good.length ? `[${good.map((k) => `@${k}`).join("; ")}]` : CITATION_NEEDED;
   });
   return { text: out, unknown };

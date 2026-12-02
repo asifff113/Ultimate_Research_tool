@@ -8,6 +8,7 @@ import { consistencyFindings } from "./consistency.ts";
 import { renderRefs, findStrayNumbers, citationKeys, percentMismatches, sampleSizeMismatches, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, typedCitations, CITATION_NEEDED, REF_RE } from "./refs.ts";
 import { fieldRate } from "./learn.ts";
 import { readRefReport } from "./refcheck.ts";
+import { FILLERS, HOLLOW, OPENERS, CLOSERS, VAGUE, STACKED, PRIORITY, APPEAL, OVERUSED, HAS_CITE, sentencesOf, wordSet, overlap } from "./style.ts";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -70,30 +71,10 @@ export const RULES: Record<string, { title: string; severity: Severity; explain?
   URT312: { title: "Different words for the same people", severity: "info", explain: "Switching between 'participants', 'subjects' and 'respondents' suggests different groups." },
 };
 
-const sentences = (para: string) => para.split(/(?<=[.!?])\s+(?=[A-Z[{(])/).filter(Boolean);
+const sentences = sentencesOf;
 const clip = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const HAS_REF = /\{\{[^{}]+\}\}/;
-const HAS_CITE = /\[@[^\]]+\]/;
 const hasSpecifics = (s: string) => HAS_REF.test(s) ||/\d/.test(s.replace(REF_RE, "")) || /\bp\s*[<=>]/.test(s);
-
-const FILLERS: [RegExp, string][] = [
-  [/\bit is (?:worth|important to) not(?:e|ing) that\b/i, "Drop the lead-in and state the point."],
-  [/\bplays? an? (?:crucial|vital|pivotal|key|important|central) role\b/i, "Say what it does, e.g. 'X reduces Y'."],
-  [/\bin today'?s (?:rapidly )?(?:evolving|changing)\b/i, "Remove; start with the specific problem."],
-  [/\bsheds? (?:new )?light on\b/i, "Say what was learned."],
-  [/\bpaves? the way\b/i, "Name the concrete next step it enables."],
-  [/\bopens? (?:up )?new avenues\b/i, "Name the avenue."],
-  [/\ba testament to\b/i, "State the evidence directly."],
-  [/\bnot only\b[^.]{3,80}\bbut also\b/i, "Two plain statements usually read better."],
-];
-
-const OPENERS = /^(?:in recent years|recently, there has been|over the past (?:few|several) (?:years|decades)|in today'?s|with the (?:rapid )?(?:advent|development|rise) of)\b|\bhas (?:garnered|attracted|received) (?:significant|considerable|increasing|growing|much) (?:attention|interest)\b/i;
-const CLOSERS = /^(?:overall|taken together|in summary|collectively|in conclusion|ultimately|these (?:findings|results) (?:highlight|underscore|demonstrate|emphasi[sz]e))\b/i;
-const VAGUE = /\b(?:significantly|substantially|greatly|markedly|considerably|dramatically|remarkably|vastly)\s+(?:improv|outperform|reduc|increas|enhanc|better|lower|higher|faster|boost)/i;
-const STACKED = /\b(?:may|might|could)\s+(?:potentially|possibly|perhaps|conceivably)\b|\b(?:appears?|seems?)\s+to\s+(?:suggest|indicate)\b|\bpossibly\s+(?:suggest|indicate)/i;
-const PRIORITY = /\b(?:the|our) first (?:to|work|study|paper|method|approach|system|controlled|systematic|comprehensive|large-scale|evaluation|comparison|analysis)\b|\bfor the first time\b|\bis the first\b|\bno (?:prior|previous|existing) (?:work|study|studies) ha(?:s|ve)\b/i;
-const APPEAL =/\b(?:studies|research|prior work|previous work|literature) (?:has|have) (?:shown|demonstrated|found)\b|\bit is (?:well[- ]known|widely (?:accepted|recognized|believed))\b/i;
-const OVERUSED = /\b(delv(?:e|es|ing)|underscor(?:e|es|ed|ing)|showcas(?:e|es|ed|ing)|tapestry|realm|intricate|multifaceted|meticulous(?:ly)?|noteworthy|groundbreaking|transformative|paramount|seamless(?:ly)?|bolster(?:s|ed|ing)?|garner(?:s|ed|ing)?|foster(?:s|ed|ing)?|pivotal(?! (?:trial|study|phase)))\b/gi;
 
 export function checkDraft(p: Project, draft: Draft): Flag[] {
   const flags: Flag[] = [];
@@ -138,6 +119,7 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
         }
         if (STACKED.test(s)) add("URT102", s, "More than one hedge on the same claim weakens it without adding precision.", "Keep one hedge: 'suggests' or 'may'.");
         for (const [re, fix] of FILLERS) if (re.test(s)) add("URT103", s, "Adds words without information.", fix);
+        for (const [re, fix] of HOLLOW) if (re.test(s)) add("URT103", s, "Tells the reader the point matters instead of saying what follows from it.", fix);
         if (APPEAL.test(s) && !HAS_CITE.test(s)) add("URT107", s, "Claims prior work without citing it.", "Cite the specific papers, or remove the appeal.");
         if (PRIORITY.test(s)) add("URT108", s, "A claim to be first. Reviewers check these, and a wrong one costs credibility.", "Keep it only if you have checked the literature; otherwise drop 'first'.");
         if (si === 0 && pi === 0 && OPENERS.test(s)) add("URT104", s, "A generic opener that could start any paper in the field.", "Open with the specific problem or finding.");
@@ -162,8 +144,6 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
   return flags;
 }
 
-const words = (s: string) => new Set(s.replace(REF_RE, " N ").replace(/\[[^\]]*\]/g, " ").toLowerCase().match(/[a-z]+/g) ?? []);
-
 /** Near-duplicate sentences anywhere in the paper (word overlap ≥ 75%), e.g. Related Work repeating the Introduction. */
 function repeatedSentences(parts: { heading: string; text: string; id?: string }[]): Flag[] {
   const seen: { heading: string; paragraph: number; set: Set<string>; text: string }[] = [];
@@ -172,13 +152,9 @@ function repeatedSentences(parts: { heading: string; text: string; id?: string }
     if (part.id === "abstract" || part.id === "conclusion") continue; // these restate the paper by design
     part.text.split(/\n\s*\n/).forEach((para, pi) => {
       for (const s of sentences(para)) {
-        const set = words(s);
+        const set = wordSet(s);
         if (set.size < 8) continue;
-        const twin = seen.find((x) => {
-          let shared = 0;
-          for (const w of set) if (x.set.has(w)) shared++;
-          return shared / (set.size + x.set.size - shared) >= 0.75;
-        });
+        const twin = seen.find((x) => overlap(set, x.set) >= 0.75);
         if (twin) flags.push({ rule: "URT109", severity: "warning", section: part.heading, paragraph: pi + 1, excerpt: clip(s), message: `Says nearly the same thing as ${twin.heading} ¶${twin.paragraph}.`, fix: "Cut one, or make this one add something new." });
         else seen.push({ heading: part.heading, paragraph: pi + 1, set, text: s });
       }

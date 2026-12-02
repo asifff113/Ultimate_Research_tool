@@ -41,7 +41,7 @@ sections:
     takes: [interpretation, limitation]
   - id: conclusion
     heading: Conclusion
-    purpose: The contribution in two or three sentences and concrete future work.
+    purpose: The contribution in two or three sentences and the future work the researcher names (none if the notes give none).
     words: 150
     takes: [contribution]
 ---

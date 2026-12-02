@@ -9,9 +9,10 @@ import { type ChatModel, structured, stripThinking } from "./llm.ts";
 import { type Project, paths, readState, writeState } from "./project.ts";
 import { fieldPack, paperType, type SectionSpec } from "./packs.ts";
 import { cellText } from "./tables.ts";
-import { renderRefs, sanitizeCitations, findStrayNumbers, numbersIn, percentMismatches, sampleSizeMismatches, dropBadSampleSizes, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, linkTypedCitations, REF_RE } from "./refs.ts";
+import { renderRefs, sanitizeCitations, findStrayNumbers, numbersIn, percentMismatches, sampleSizeMismatches, dropBadSampleSizes, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, linkTypedCitations, citationKeys, REF_RE } from "./refs.ts";
 import { shortCite } from "./bib.ts";
 import { learnedExamples, sectionKind } from "./learn.ts";
+import { proseIssues, repeatedFrom, sentencesOf } from "./style.ts";
 
 // ---------- schemas ----------
 
@@ -67,17 +68,21 @@ export interface ClaimProblem {
 
 const STYLE_RULES = `Writing rules:
 - Write like an experienced researcher in this field: specific, direct, and plain. Prefer the concrete result over its significance.
+- Open each paragraph with its point. Never open a section with a general statement about the field.
 - Every comparison names the metric, the dataset or condition, and what it is compared against.
 - Match hedging to the claim's strength: "direct" = no hedge, "supported" = plain statement, "tentative" = exactly one hedge (e.g. "suggests", "may").
+- State what a finding is and what follows from it. Never rate it ("important", "valuable", "nuanced", "meaningful", "critical"), and never say it "provides insight" or "a deeper understanding".
+- Say what earlier research found only where a claim cites it. Never describe "previous research" or "the literature" in general terms.
+- Spend words on connecting and explaining the claims: what a result answers, how one claim leads to the next, why a limitation matters for the findings. Never spend them on rating a claim or on facts the claims do not give.
 - Vary sentence length. Do not end paragraphs with a sentence that restates the paragraph.
-- Never use: delve, pivotal, crucial, underscore, showcase, tapestry, realm, intricate, multifaceted, meticulous, groundbreaking, transformative, "it is worth noting", "plays a crucial/vital role", "in today's rapidly evolving", "not only ... but also", "sheds light on", "paves the way", stacked hedges such as "may potentially".`;
+- Never use: delve, pivotal, crucial, underscore, showcase, foster, bolster, tapestry, realm, intricate, multifaceted, meticulous, groundbreaking, transformative, "serves as a key/critical/primary ...", "valuable insights", "highlights the importance", "contributes to the growing body", "it is worth noting", "plays a crucial/vital role", "in today's rapidly evolving", "not only ... but also", "sheds light on", "paves the way", stacked hedges such as "may potentially".`;
 
 const NUMBER_RULES = `Numbers and citations (strict):
 - Never mention claim ids such as C3 in the text.
 - Never type a result value yourself. Insert values from the data ONLY as references in double braces, exactly as listed, e.g. {{main.ours.accuracy}}. Write the unit after it yourself, e.g. {{main.ours.accuracy}}%.
 - For a difference write {{a - b}}; for a relative change in percent write {{pct(a, b)}}; a and b are references from the list.
 - Counts, settings and other numbers that appear in the researcher's notes and have no reference may be written as plain numbers, exactly as the notes give them.
-- Cite only with [@key] using keys from the library list, e.g. [@smith2020] or [@smith2020; @lee2021]. If a statement needs a source that is not in the library, write [citation needed]. Never invent a reference.`;
+- Cite only with [@key] using keys from the library list, e.g. [@smith2020] or [@smith2020; @lee2021]. If a statement about other people's work needs a source that is not in the library, write [citation needed]. This study's own methods, results, limitations and contributions need no citation. Never invent a reference.`;
 
 /** The data references the writer may use; `only` limits it to the cells a section needs (smaller, faster prompts). */
 export function dataCatalog(p: Project, only?: Set<string>): string {
@@ -157,18 +162,26 @@ const NOT_METHOD =
   /\bp\s*[<=>]|\b(?:significan\w*|higher|lower|lowest|highest|increas\w*|decreas\w*|improv\w*|outperform\w*|reduc\w*|mediat\w+|effect size|results?|found|finding\w*|we (?:think|believe|suspect|expect|wanted)|suggests?|might|because|limitations?|contributions?|future work|whether|hypothes\w+)\b/i;
 
 const stemsOf = (s: string) => new Set((s.toLowerCase().match(/\p{L}{4,}/gu) ?? []).map((w) => w.slice(0, 5)));
+/** Adjacent word pairs: two texts that share several use the same phrases. */
+const pairsOf = (s: string) => {
+  const w = s.toLowerCase().match(/\p{L}+/gu) ?? [];
+  return new Set(w.slice(1).map((x, i) => `${w[i]} ${x}`));
+};
 
 /**
  * Models tend to boil the methods down to a few bare sentences. Every note sentence that describes what was
  * done is attached to the method claim it belongs to, or becomes a method claim of its own, so settings,
  * group definitions, scales and counts reach the Methods section.
  */
-export function coverMethods(notes: string, claims: Claim[]): Claim[] {
+export function coverMethods(notes: string, claims: Claim[], inTables: string[] = []): Claim[] {
   const out = claims.map((c) => ({ ...c }));
   const methods = out.filter((c) => c.type === "method").map((c) => ({ claim: c, stems: stemsOf(c.text), numbers: numbersIn(c.text) }));
   const added: Claim[] = [];
+  // A number that is in no table and in no result sentence is a detail of the design ("1,200 questions per language").
+  const tableNumbers = new Set(inTables.flatMap((v) => [...numbersIn(v)]));
+  const designNumber = (s: string) => inTables.length > 0 && [...numbersIn(s)].some((n) => !/^\d$/.test(n) && !/^(?:19|20)\d\d$/.test(n) && !tableNumbers.has(n));
   for (const sentence of noteSentences(notes)) {
-    if (!METHOD_CUE.test(sentence) || NOT_METHOD.test(sentence)) continue;
+    if (!(METHOD_CUE.test(sentence) || designNumber(sentence)) || NOT_METHOD.test(sentence)) continue;
     const words = stemsOf(sentence);
     const numbers = numbersIn(sentence);
     let best: (typeof methods)[number] | undefined;
@@ -197,13 +210,93 @@ export function keepLooseNumbers(notes: string, claims: Claim[], inTables: strin
   const out = claims.map((c) => ({ ...c }));
   const about = out.filter((c) => c.type === "observation" || c.type === "interpretation");
   for (const sentence of noteSentences(notes)) {
-    const loose = [...numbersIn(sentence)].filter((n) => !known.has(n) && !/^\d$/.test(n) && !out.some((c) => numbersIn(`${c.text} ${c.source ?? ""}`).has(n)));
+    // (a year is a citation's, not a result)
+    const loose = [...numbersIn(sentence)].filter((n) => !known.has(n) && !/^\d$/.test(n) && !/^(?:19|20)\d\d$/.test(n) && !out.some((c) => numbersIn(`${c.text} ${c.source ?? ""}`).has(n)));
     if (!loose.length) continue;
     const words = stemsOf(sentence);
     const best = about.map((c) => ({ c, shared: [...words].filter((w) => stemsOf(c.text).has(w)).length })).sort((a, b) => b.shared - a.shared)[0];
     if (best && best.shared >= 2) best.c.source = best.c.source ? `${best.c.source} ${sentence}` : sentence;
   }
   return out;
+}
+
+/** Hedges a researcher may put on a claim; a claim that drops one says more than the notes do. */
+const NOTE_HEDGE = /\b(?:as far as (?:we|i) (?:know|can tell)|to (?:the best of )?(?:our|my) knowledge|we (?:think|believe|suspect|guess)|probably|possibly|perhaps|might|likely|seems?|appears?|roughly|approximately|tentative(?:ly)?|preliminary)\b/gi;
+/** A note sentence that continues the one before it ("which fits that") belongs to the same claim. */
+const POINTS_BACK = /\b(?:which|that|this|it) (?:fits|supports|matches|explains|confirms|backs|is consistent with|agrees with)\b|\b(?:consistent|in line) with (?:this|that)\b/i;
+
+/** The study's aim or question, which belongs with what the paper offers. */
+const AIM = /\b(?:we (?:wanted|aimed|set out|sought|tried) to|our (?:aim|goal|question)|the (?:aim|goal|purpose) (?:of|was|is)|research questions?|we asked (?:whether|if|how))\b/i;
+
+/**
+ * Every sentence of the notes should reach the paper. Models drop sentences that carry no number: the aim of the
+ * study, an argument for an interpretation, a hedge such as "as far as we know". Such a sentence is attached to
+ * the claim it belongs to, when that is clear: the claim that says most of it (for a dropped hedge), the claim
+ * of the sentence before it (for "which fits that"), the contribution (for the aim), or a claim that shares
+ * clearly more words with it than any other. Method sentences are left to `coverMethods`.
+ */
+export function keepEveryNote(notes: string, claims: Claim[]): Claim[] {
+  const out = claims.map((c) => ({ ...c }));
+  if (!out.length) return out;
+  const attach = (c: Claim, s: string) => {
+    if (!(c.source ?? "").includes(s)) c.source = c.source ? `${c.source} ${s}` : s;
+  };
+  let previous: Claim | undefined;
+  for (const sentence of noteSentences(notes)) {
+    const words = stemsOf(sentence);
+    if (words.size < 2) continue;
+    const shared = (text: string) => {
+      const own = stemsOf(text);
+      return [...words].filter((w) => own.has(w)).length;
+    };
+    const cover = out.map((c) => ({ c, n: shared(`${c.text} ${c.source ?? ""}`) })).reduce((a, b) => (b.n > a.n ? b : a));
+    if (cover.n / words.size >= 0.7) {
+      // Already said, but perhaps without the researcher's hedge.
+      const said = `${cover.c.text} ${cover.c.source ?? ""}`.toLowerCase();
+      if ([...sentence.matchAll(NOTE_HEDGE)].some((m) => !said.includes(m[0].toLowerCase()))) attach(cover.c, sentence);
+      previous = cover.c;
+      continue;
+    }
+    if (METHOD_CUE.test(sentence) && !NOT_METHOD.test(sentence)) continue;
+    let target: Claim | undefined;
+    if (AIM.test(sentence)) target = out.find((c) => c.type === "contribution") ?? out.filter((c) => c.type === "background").at(-1);
+    else if (previous && previous.type !== "method" && POINTS_BACK.test(sentence)) target = previous;
+    else {
+      // Shared words plus shared word pairs (the same phrase), scored on each claim's own text so that
+      // sentences attached earlier never pull in more. Only a clear winner gets the sentence.
+      const grams = pairsOf(sentence);
+      const [first, second] = out
+        .filter((c) => c.type !== "method")
+        .map((c) => {
+          const n = shared(c.text);
+          return { c, n, score: n + [...pairsOf(c.text)].filter((g) => grams.has(g)).length };
+        })
+        .sort((a, b) => b.score - a.score);
+      if (first && first.n >= 3 && first.score >= 1.5 * (second?.score ?? 0)) target = first.c;
+    }
+    if (target) attach(target, sentence);
+    previous = target ?? cover.c;
+  }
+  return out;
+}
+
+const COMPARES = /\b(?:lowest|highest|lower|higher|best|worst|most|least|fewer|fewest|greater|smaller|larger|outperform\w*|exceed\w*|than|compared|versus|vs\.?|relative to)\b/i;
+
+/**
+ * "Hybrid teachers had the lowest exhaustion" needs the other groups' values too, or the paper can only say
+ * "lowest" without numbers. A comparing observation whose cells all sit in one column also gets the other
+ * rows of that column (small tables only).
+ */
+export function addComparisonCells(p: Project, claims: Claim[]): Claim[] {
+  return claims.map((c) => {
+    if (c.type !== "observation" || !c.cells.length || !COMPARES.test(c.text)) return c;
+    const cells = c.cells.map((r) => p.cells.get(r)).filter((x): x is NonNullable<typeof x> => !!x);
+    const first = cells[0];
+    if (!first || cells.some((x) => x.table !== first.table || x.col !== first.col)) return c;
+    const siblings = [...p.cells.values()].filter((x) => x.table === first.table && x.col === first.col && x.raw.trim() && !c.cells.includes(x.ref));
+    if (!siblings.length || siblings.length > 6) return c;
+    return { ...c, cells: [...c.cells, ...siblings.map((x) => x.ref)] };
+  });
 }
 
 export function validateLedger(p: Project, ledger: Ledger): ClaimProblem[] {
@@ -215,6 +308,14 @@ export function validateLedger(p: Project, ledger: Ledger): ClaimProblem[] {
     if (c.type === "background" && c.citations.length === 0) problems.push({ claim: c.id, problem: "background claim with no citation: it will be marked [citation needed]" });
   }
   return problems;
+}
+
+/** The checks that make a model's claim list complete: every method detail, loose number and note sentence kept, comparisons given their values. */
+export function completeLedger(p: Project, claims: Claim[]): Claim[] {
+  const inTables = [...p.cells.values()].map((c) => c.raw);
+  const withMethods = coverMethods(p.notes, claims, inTables);
+  const withNumbers = keepLooseNumbers(p.notes, withMethods, inTables);
+  return addComparisonCells(p, keepEveryNote(p.notes, withNumbers));
 }
 
 export async function buildLedger(p: Project, model: ChatModel): Promise<Ledger> {
@@ -253,7 +354,7 @@ ${p.genre.claimFocus ? `In this genre: ${p.genre.claimFocus}
     cells: c.cells.map((r) => r.replace(/[{}\s]/g, "")).filter((r) => p.cells.has(r)),
     citations: c.citations.map((k) => k.replace(/^@/, "")).filter((k) => p.bibKeys.has(k)),
   }));
-  const ledger = { claims: keepLooseNumbers(p.notes, coverMethods(p.notes, claims), [...p.cells.values()].map((c) => c.raw)) };
+  const ledger = { claims: completeLedger(p, claims) };
   writeState(paths(p.dir).ledger, ledger);
   return ledger;
 }
@@ -282,14 +383,69 @@ export function claimsUsedBefore(outline: Outline, sectionId: string): Map<strin
   return used;
 }
 
-function describeClaims(p: Project, claims: Claim[], earlier?: Map<string, string>): string {
+/**
+ * Claims this section only previews: a later section is where their type belongs (the Introduction giving
+ * the main result that Results reports in full). Mapped to that later section's heading.
+ */
+export function claimsPreviewed(p: Project, ledger: Ledger, outline: Outline, sectionId: string): Map<string, string> {
+  const takes = (id: string) => p.genre.sections.find((s) => s.id === id)?.takes ?? [];
+  const type = new Map(ledger.claims.map((c) => [c.id, c.type]));
+  const at = outline.sections.findIndex((s) => s.id === sectionId);
+  const own = new Set(outline.sections[at]?.paragraphs.flatMap((x) => x.claims) ?? []);
+  const out = new Map<string, string>();
+  for (const s of outline.sections.slice(at + 1))
+    for (const id of s.paragraphs.flatMap((x) => x.claims)) {
+      const t = type.get(id);
+      if (own.has(id) && t && !out.has(id) && takes(s.id).includes(t) && !takes(sectionId).includes(t)) out.set(id, s.heading);
+    }
+  return out;
+}
+
+/**
+ * Words a paragraph can fill without padding: its share of the section, capped by how much its claims have to
+ * say. Methods and results are stated, not explained, so they get far fewer words per fact than an
+ * interpretation, a limitation or the background, where words go on reasoning.
+ */
+export function paragraphWords(spec: SectionSpec | undefined, paragraphs: number, claims: Claim[]): number {
+  const share = spec ? Math.max(60, Math.round(spec.words / Math.max(1, paragraphs) / 10) * 10) : 120;
+  const factual = (c: Claim) => c.type === "method" || c.type === "observation";
+  const said = (c: Claim) => (c.source ? noteSentences(c.source).length : 0);
+  const room = claims.reduce((n, c) => n + (factual(c) ? 20 + 20 * said(c) + 5 * Math.max(0, c.cells.length - 1) : 50 + 50 * said(c)), 0);
+  const words = (claims.length && claims.every(factual) ? 20 : 60) + room;
+  return Math.min(share, Math.round(words / 10) * 10);
+}
+
+/**
+ * Sentences earlier sections already wrote about these claims (same values, same sources, or most of the
+ * claim's words), so the model can see the wording it must not reuse.
+ */
+export function alreadyWritten(before: { heading: string; text: string }[], claims: Claim[], max = 6): string {
+  if (!before.length || !claims.length) return "";
+  const refs = claims.flatMap((c) => c.cells);
+  const keys = claims.flatMap((c) => c.citations);
+  const claimStems = claims.map((c) => stemsOf(c.text)).filter((s) => s.size >= 4);
+  const about = (s: string) => {
+    if (refs.some((r) => s.includes(r)) || keys.some((k) => s.includes(`@${k}`))) return true;
+    const own = stemsOf(s);
+    return claimStems.some((cs) => [...cs].filter((w) => own.has(w)).length / cs.size >= 0.5);
+  };
+  const hits = before.flatMap((b) => b.text.split(/\n\s*\n/).flatMap(sentencesOf).filter(about).map((s) => `- ${b.heading}: "${s}"`)).slice(0, max);
+  return hits.length ? `\nAlready written in earlier sections (do not write these sentences again; refer back in a few words, or add what is new here):\n${hits.join("\n")}\n` : "";
+}
+
+function describeClaims(p: Project, claims: Claim[], earlier?: Map<string, string>, previews?: Map<string, string>): string {
   return claims
     .map((c) => {
       const seen = earlier?.get(c.id);
-      const note = seen ? `, ALREADY STATED in ${seen}: do not repeat that wording; refer back briefly or add new detail` : "";
+      const later = previews?.get(c.id);
+      const note = seen
+        ? `, ALREADY STATED in ${seen}: do not repeat that wording; refer back briefly or add new detail`
+        : later
+          ? `, PREVIEW ONLY: state the headline in plain words in one sentence, with at most one value; ${later} reports it in full`
+          : "";
       const cells = c.cells.map((r) => `{{${r}}} = ${p.cells.get(r) ? cellText(p.cells.get(r)!) : "?"}`).join(", ");
       const cites = c.citations.map((k) => `[@${k}]`).join(" ");
-      const source = c.source && c.source !== c.text ? `\n    details from the notes (include every one, unchanged): "${c.source}"` : "";
+      const source = c.source && c.source !== c.text ? `\n    from the notes (keep every fact, number, name and hedge exactly; the wording is yours): "${c.source}"` : "";
       // Numbers with no data reference must be typed; saying so stops models inventing references for them.
       const loose = c.type === "observation" || c.type === "interpretation" ? [...numbersIn(`${c.text} ${c.source ?? ""}`)].filter((n) => !/^\d$/.test(n) && !c.cells.some((r) => p.cells.get(r)?.raw.includes(n))) : [];
       const plain = loose.length ? `\n    no data reference exists for ${loose.join(", ")}: write as plain text, exactly as given` : "";
@@ -363,6 +519,22 @@ export function repairOutline(p: Project, ledger: Ledger, raw: Outline): Outline
     return { id: spec.id, heading: spec.heading, paragraphs: unique };
   });
 
+  // A section previews at most one claim of each type that a later section presents in full: the Introduction
+  // says what was done and gives the main result; Methods and Results report all of it.
+  sections.forEach((s, i) => {
+    const later = new Set(sections.slice(i + 1).flatMap((x) => x.paragraphs.flatMap((para) => para.claims.filter((id) => takes(x.id).includes(byId.get(id)!.type)))));
+    const previewed = new Set<string>();
+    for (const para of s.paragraphs)
+      para.claims = para.claims.filter((id) => {
+        const t = byId.get(id)!.type;
+        if (takes(s.id).includes(t) || !later.has(id)) return true;
+        if (previewed.has(t)) return false;
+        previewed.add(t);
+        return true;
+      });
+    s.paragraphs = s.paragraphs.filter((para) => para.claims.length > 0);
+  });
+
   const chunk = (ids: string[], size: number) => Array.from({ length: Math.ceil(ids.length / size) }, (_, i) => ids.slice(i * size, i * size + size));
   const claimsOfTypes = (types: Claim["type"][]) => ledger.claims.filter((c) => types.includes(c.type)).map((c) => c.id);
 
@@ -434,7 +606,70 @@ function repairList(p: Project, text: string): string {
     ...issues.unknownRefs.map((x) => `- invalid data reference ${x}`),
     ...issues.typedNumbers.map((x) => `- typed number ${x}: replace it with a {{reference}} from the list, or remove it if it is not in the data or notes`),
     ...issues.wrongLabels.map((x) => `- wrong label ${x}`),
+    ...issues.unknownCitations.map((k) => `- [@${k}] is not in the library: copy the key exactly as the library lists it, or write [citation needed]`),
   ].join("\n");
+}
+
+/** Where a piece of text sits, for the style checks: its section, whether it opens it, and what came before. */
+interface StyleContext {
+  sectionId: string;
+  start: boolean;
+  before: { heading: string; text: string }[];
+  /** The researcher's notes: a claim to be first is held to what they claim. */
+  notes?: string;
+}
+
+const clip = (s: string, n = 160) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** Style problems and repeats of earlier sections, as repair lines; empty when there is nothing to fix. */
+export function styleRepairList(text: string, ctx: StyleContext): string {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const i of proseIssues(text, ctx)) lines.push(`- "${clip(i.sentence)}": ${i.problem}`);
+  for (const r of repeatedFrom(text, ctx.before)) {
+    if (seen.has(r.sentence)) continue;
+    seen.add(r.sentence);
+    lines.push(`- "${clip(r.sentence)}" repeats ${r.heading} ("${clip(r.twin, 110)}"). Write it in new words with what this part adds, refer back in a short clause, or cut it.`);
+  }
+  return lines.join("\n");
+}
+
+/** Lower is better: data problems weigh most, then lost citations, then style. */
+function badness(p: Project, text: string, ctx: StyleContext, cites: string[]): number {
+  if (!text.trim()) return Infinity;
+  const d = sectionIssues(p, text);
+  const data = d.unknownRefs.length + d.typedNumbers.length + d.wrongLabels.length + d.unknownCitations.length;
+  const style = proseIssues(text, ctx).length + repeatedFrom(text, ctx.before).length;
+  const lost = cites.filter((k) => !text.includes(`@${k}`)).length;
+  return data * 10 + lost * 5 + style;
+}
+
+const REPAIR_SCOPE = "Change only what the list names; keep every other sentence, every {{reference}} and every [@key] as it is.";
+
+/**
+ * One repair pass for everything we can detect without a model: data problems, style problems, and sentences
+ * that repeat an earlier section. A repair that loses half the text or makes the text worse is thrown away.
+ */
+async function repair(p: Project, text: string, where: StyleContext, ask: (problems: string) => Promise<string>): Promise<string> {
+  const ctx = { ...where, notes: p.notes };
+  const problems = [repairList(p, text), styleRepairList(text, ctx)].filter(Boolean).join("\n");
+  if (!problems) return text;
+  const fixed = await ask(problems);
+  if (fixed.length < text.length * 0.5) return text;
+  const cites = citationKeys(text).filter((k) => p.bibKeys.has(k));
+  return badness(p, fixed, ctx, cites) <= badness(p, text, ctx, cites) ? fixed : text;
+}
+
+const OWN_WORK = /\b(?:this|the present|the current|our) (?:study|research|paper|work|analysis|survey|sample|design|article|chapter|findings|results)\b|\bwe\b/i;
+const OTHERS_WORK = /\b(?:prior|previous|earlier|other|existing|past) (?:stud(?:y|ies)|research|work|literature)\b|\bliterature\b/i;
+
+/** The paper's own claims need no source: small models still mark them [citation needed]. Sentences about others' work keep the mark. */
+export function dropOwnCitationNeeded(text: string): string {
+  let out = text;
+  for (const s of text.split(/\n\s*\n/).flatMap(sentencesOf)) {
+    if (s.includes("[citation needed]") && OWN_WORK.test(s) && !OTHERS_WORK.test(s)) out = out.replace(s, () => s.replace(/\s*\[citation needed\]/g, ""));
+  }
+  return out;
 }
 
 /** Internal claim ids such as [C19] or (C3, C4) must never reach the paper. */
@@ -454,7 +689,18 @@ function cleanProse(s: string): string {
     .trim();
 }
 
-export async function draftSection(p: Project, ledger: Ledger, outline: Outline, sectionId: string, model: ChatModel): Promise<{ id: string; heading: string; text: string }> {
+/**
+ * Writes one section. `before` holds the text of sections already written, so this one does not repeat them
+ * (when one section is rewritten alone, pass every other section).
+ */
+export async function draftSection(
+  p: Project,
+  ledger: Ledger,
+  outline: Outline,
+  sectionId: string,
+  model: ChatModel,
+  before: { heading: string; text: string }[] = [],
+): Promise<{ id: string; heading: string; text: string }> {
   const section = outline.sections.find((s) => s.id === sectionId);
   if (!section) throw new Error(`No section "${sectionId}" in the outline.`);
   const spec: SectionSpec | undefined = p.genre.sections.find((s) => s.id === sectionId);
@@ -463,29 +709,31 @@ export async function draftSection(p: Project, ledger: Ledger, outline: Outline,
   // Claims an earlier section already presented, unless this section is where that kind of claim belongs
   // (Results still reports a result the Introduction previewed).
   const earlier = new Map([...claimsUsedBefore(outline, sectionId)].filter(([id]) => !spec?.takes.includes(byId.get(id)?.type as Claim["type"])));
+  const previews = claimsPreviewed(p, ledger, outline, sectionId);
+  const others = before.filter((b) => b.heading !== section.heading);
+  const claimsOf = (para: Outline["sections"][number]["paragraphs"][number]) => para.claims.map((id) => byId.get(id)).filter((c): c is Claim => !!c);
+  const budgets = section.paragraphs.map((para) => paragraphWords(spec, section.paragraphs.length, claimsOf(para)));
   const plan = section.paragraphs
-    .map((para, i) => {
-      const claims = para.claims.map((id) => byId.get(id)).filter((c): c is Claim => !!c);
-      return `Paragraph ${i + 1} (job: ${para.point})\n${describeClaims(p, claims, earlier) || "(no specific claims: keep it short)"}`;
-    })
+    .map((para, i) => `Paragraph ${i + 1} (job: ${para.point}; about ${budgets[i]} words)\n${describeClaims(p, claimsOf(para), earlier, previews) || "(no specific claims: keep it short)"}`)
     .join("\n\n");
+  const words = budgets.reduce((a, b) => a + b, 0);
   const paperMap = outline.sections.map((s) => `${s.heading}: ${s.paragraphs.map((x) => x.point).join(" / ")}`).join("\n");
   // Sections that present results see every table; the others see only the cells their claims rest on.
   const usesAllData = spec?.takes.includes("observation") ?? /result/.test(sectionId);
   const sectionRefs = usesAllData ? undefined : new Set(section.paragraphs.flatMap((para) => para.claims.flatMap((id) => byId.get(id)?.cells ?? [])));
   const catalog = dataCatalog(p, sectionRefs);
 
-  const system = `You write sections of research papers from a researcher's claim plan. You write only what the plan supports.\n\nFacts may come only from the listed claims, data references, and library. Never add settings, hyperparameters, hardware, tool names, sample sizes, or other details that are not stated there; if a detail a reader would expect is missing, leave it out.\n\n${NUMBER_RULES}\n\n${STYLE_RULES}`;
+  const system = `You write sections of research papers from a researcher's claim plan. You write only what the plan supports.\n\n${FACT_RULE}\n\n${NUMBER_RULES}\n\n${STYLE_RULES}`;
   const user = `${paperContext(p)}
 
 Whole paper, for context:
 ${paperMap}
 
-Write the "${section.heading}" section.${spec ? ` Purpose: ${spec.purpose} Aim for about ${spec.words} words.` : ""}${guidance ? ` ${guidance}` : ""}
+Write the "${section.heading}" section.${spec ? ` Purpose: ${spec.purpose}` : ""} Aim for about ${words} words.${guidance ? ` ${guidance}` : ""}
 ${voiceExamples(p, section.heading)}
 Paragraph plan:
 ${plan}
-
+${alreadyWritten(others, section.paragraphs.flatMap(claimsOf))}
 Available data references (use only these):
 ${catalog}
 
@@ -494,28 +742,38 @@ ${libraryCatalog(p)}
 
 Output only the section's paragraphs as plain text separated by blank lines: no heading, no bullet points, no bold, no commentary.`;
 
-  if (model.draftUnit === "paragraph") return draftByParagraph(p, section, spec, byId, earlier, model);
+  if (model.draftUnit === "paragraph") return draftByParagraph(p, section, spec, byId, earlier, previews, others, model);
 
   // About 350 tokens per paragraph is generous; the cap stops a runaway model early.
   const maxTokens = 350 * Math.max(1, section.paragraphs.length) + 400;
-  let text = cleanProse(await model.complete({ system, user, maxTokens }));
-  // One repair pass for problems we can detect deterministically.
-  const problems = repairList(p, text);
-  if (problems) {
-    text = cleanProse(
+  const first = cleanProse(await model.complete({ system, user, maxTokens }));
+  let text = await repair(p, first, { sectionId: section.id, start: true, before: others }, async (problems) =>
+    cleanProse(
       await model.complete({
         system,
         maxTokens,
-        user: `${user}\n\nYour draft:\n"""\n${text}\n"""\n\nFix these problems and return the full corrected section, plain text only:\n${problems}`,
+        user: `${user}\n\nYour draft:\n"""\n${first}\n"""\n\nFix these problems and return the full corrected section, plain text only. ${REPAIR_SCOPE}\n${problems}`,
       }),
-    );
-  }
-  text = settleRefs(p, dropBadSampleSizes(sanitizeCitations(linkTypedCitations(text, p.bib), p.bibKeys).text, p.cells), ledger.claims);
-  return { id: section.id, heading: section.heading, text };
+    ),
+  );
+  text = settleRefs(p, dropBadSampleSizes(dropOwnCitationNeeded(sanitizeCitations(linkTypedCitations(text, p.bib), p.bibKeys).text), p.cells), ledger.claims);
+  return { id: section.id, heading: section.heading, text: mergeShortParagraphs(text) };
 }
 
 const FACT_RULE =
-  "Facts may come only from the listed claims, data references, and library. Never add settings, hyperparameters, hardware, tool names, sample sizes, or other details that are not stated there; if a detail a reader would expect is missing, leave it out.";
+  "Facts may come only from the listed claims, data references, and library. Never add settings, hyperparameters, hardware, tool names, sample sizes, examples, or other details that are not stated there; if a detail a reader would expect is missing, leave it out. Never add future work, recommendations or policy advice that no claim states.";
+
+/** One-sentence paragraphs read like a list. A paragraph under `min` words joins the one before it (the first joins the next). */
+export function mergeShortParagraphs(text: string, min = 30): string {
+  const count = (s: string) => s.split(/\s+/).filter(Boolean).length;
+  const out: string[] = [];
+  for (const para of text.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean)) {
+    if (out.length && count(para) < min) out[out.length - 1] += ` ${para}`;
+    else out.push(para);
+  }
+  if (out.length > 1 && count(out[0]!) < min) out.splice(0, 2, `${out[0]} ${out[1]}`);
+  return out.join("\n\n");
+}
 
 /**
  * Small local models lose the thread on long prompts, so they write one paragraph at a time:
@@ -527,16 +785,16 @@ async function draftByParagraph(
   spec: SectionSpec | undefined,
   byId: Map<string, Claim>,
   earlier: Map<string, string>,
+  previews: Map<string, string>,
+  before: { heading: string; text: string }[],
   model: ChatModel,
 ): Promise<{ id: string; heading: string; text: string }> {
   const system = `You write one paragraph of a research paper from the researcher's claims.\n\n${FACT_RULE}\n\n${NUMBER_RULES}\n\n${STYLE_RULES}`;
-  const share = spec ? Math.max(60, Math.round(spec.words / Math.max(1, section.paragraphs.length) / 10) * 10) : 120;
   const written: string[] = [];
   for (const [i, para] of section.paragraphs.entries()) {
     const claims = para.claims.map((id) => byId.get(id)).filter((c): c is Claim => !!c);
     // A paragraph with little to say stays short: asking for more only makes a model invent things.
-    const facts = claims.reduce((n, c) => n + 1 + (c.source ? noteSentences(c.source).length : 0), 0);
-    const words = Math.min(share, 60 + 50 * facts);
+    const words = paragraphWords(spec, section.paragraphs.length, claims);
     const keys = new Set(claims.flatMap((c) => c.citations));
     const library = keys.size
       ? p.bib.filter((b) => keys.has(b.key)).map((b) => `  @${b.key} — ${shortCite(b)}: ${b.title}`).join("\n")
@@ -548,24 +806,25 @@ Section: ${section.heading}.${spec ? ` ${spec.purpose}` : ""}
 This paragraph's job: ${para.point}
 
 Claims to write (all of them, and nothing else):
-${describeClaims(p, claims, earlier)}
+${describeClaims(p, claims, earlier, previews)}
 
 Data references:
 ${dataCatalog(p, new Set(claims.flatMap((c) => c.cells)))}
 
 Library:
 ${library}
-${prev ? `\nPrevious paragraph (continue from it; do not repeat it):\n"""${prev}"""\n` : voiceExamples(p, section.heading, 900)}
-Write this single paragraph, about ${words} words. Output only the paragraph text.`;
+${alreadyWritten(before, claims, 4)}${prev ? `\nPrevious paragraph (continue from it; do not repeat it):\n"""${prev}"""\n` : voiceExamples(p, section.heading, 900)}
+Write this single paragraph, about ${words} words. Cover every claim; use the remaining words to explain and connect them, never to add facts. Output only the paragraph text.`;
 
-    let text = cleanProse(await model.complete({ system, user, maxTokens: 900 })).replace(/\s*\n\s*/g, " ");
-    const problems = repairList(p, text);
-    if (problems) {
-      text = cleanProse(await model.complete({ system, maxTokens: 900, user: `${user}\n\nYour paragraph:\n"""${text}"""\n\nFix these problems and return the corrected paragraph only:\n${problems}` })).replace(/\s*\n\s*/g, " ");
-    }
-    if (text) written.push(settleRefs(p, dropBadSampleSizes(sanitizeCitations(linkTypedCitations(text, p.bib), p.bibKeys).text, p.cells), [...byId.values()]));
+    const oneParagraph = (s: string) => cleanProse(s).replace(/\s*\n\s*/g, " ");
+    const first = oneParagraph(await model.complete({ system, user, maxTokens: 900 }));
+    const ctx = { sectionId: section.id, start: i === 0, before: [...before, { heading: section.heading, text: written.join("\n\n") }] };
+    const text = await repair(p, first, ctx, async (problems) =>
+      oneParagraph(await model.complete({ system, maxTokens: 900, user: `${user}\n\nYour paragraph:\n"""${first}"""\n\nFix these problems and return the corrected paragraph only. ${REPAIR_SCOPE}\n${problems}` })),
+    );
+    if (text) written.push(settleRefs(p, dropBadSampleSizes(dropOwnCitationNeeded(sanitizeCitations(linkTypedCitations(text, p.bib), p.bibKeys).text), p.cells), [...byId.values()]));
   }
-  return { id: section.id, heading: section.heading, text: written.join("\n\n") };
+  return { id: section.id, heading: section.heading, text: mergeShortParagraphs(written.join("\n\n")) };
 }
 
 export async function draftAbstract(p: Project, sections: { heading: string; text: string }[], model: ChatModel, claims: Claim[] = []): Promise<string> {
@@ -585,9 +844,10 @@ ${dataCatalog(p)}
 
 Write a single-paragraph abstract of 150–250 words: the problem, what was done, the main results with their key numbers (as references), and what they mean. No citations in the abstract. Output only the abstract.`,
   };
-  let text = cleanProse(await model.complete(request));
-  const problems = repairList(p, text);
-  if (problems) text = cleanProse(await model.complete({ ...request, user: `${request.user}\n\nYour abstract:\n"""\n${text}\n"""\n\nFix these problems and return the full corrected abstract only:\n${problems}` }));
+  const first = cleanProse(await model.complete(request));
+  const text = await repair(p, first, { sectionId: "abstract", start: true, before: [] }, async (problems) =>
+    cleanProse(await model.complete({ ...request, user: `${request.user}\n\nYour abstract:\n"""\n${first}\n"""\n\nFix these problems and return the full corrected abstract only. ${REPAIR_SCOPE}\n${problems}` })),
+  );
   const clean = sanitizeCitations(linkTypedCitations(text.replace(/\n+/g, " "), p.bib), new Set()).text.replace(/\s*\[citation needed\]/g, "");
   return settleRefs(p, dropBadSampleSizes(clean, p.cells), claims);
 }
@@ -612,7 +872,7 @@ export async function writePaper(p: Project, model: ChatModel, opts: { fresh?: b
   const sections: { id: string; heading: string; text: string }[] = [];
   for (const s of outline.sections) {
     say(`Writing ${s.heading}`);
-    sections.push(await draftSection(p, ledger, outline, s.id, model));
+    sections.push(await draftSection(p, ledger, outline, s.id, model, sections));
   }
   say("Writing the abstract");
   const abstract = await draftAbstract(p, sections, model, ledger.claims);

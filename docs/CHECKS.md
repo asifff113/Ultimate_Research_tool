@@ -28,7 +28,7 @@ Every check is deterministic: no model is involved, and each finding names the s
 |---|---|
 | URT101 | A vague intensified comparison ("significantly improves") with no number |
 | URT102 | Stacked hedges |
-| URT103 | Filler phrases |
+| URT103 | Filler phrases, and sentences that rate a finding instead of saying what follows from it ("offers a deeper understanding", "serves as a key mechanism") |
 | URT104 | A generic opening sentence |
 | URT105 | A paragraph that ends by restating itself |
 | URT106 | Words heavily overused in generated text (unless your field really uses them) |
@@ -36,6 +36,8 @@ Every check is deterministic: no model is involved, and each finding names the s
 | URT108 | A claim to be first |
 | URT109 | The same sentence twice |
 | URT110 | Any other comparison without a number (the [specificity coach](#specificity-coach)) |
+
+While writing, the tool sends the URT102–URT107 patterns, claims to be first that the notes do not make (or make with a hedge such as "as far as we know"), and sentences that repeat an earlier section back to the model once to fix. A fix is kept only if it does not make the data or citations worse.
 
 ## Specificity coach
 

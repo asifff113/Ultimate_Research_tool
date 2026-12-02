@@ -27,7 +27,7 @@ sections:
     takes: [interpretation, limitation]
   - id: conclusion
     heading: Conclusion
-    purpose: The main finding and why it matters, in a few sentences, plus concrete next steps.
+    purpose: The main finding and why it matters, in a few sentences, plus the next steps the researcher names (none if the notes give none).
     words: 200
     takes: [contribution]
 ---

@@ -86,7 +86,8 @@ export async function runStep(dir: string, step: Step, opts: { fresh?: boolean; 
     const sections = existing && opts.section ? [...existing.sections] : [];
     for (const s of targets) {
       say(`Writing ${s.heading}`);
-      const d = await draftSection(p, ledger, outline, s.id, model!);
+      // A section rewritten alone must not repeat any other section; a full rewrite checks the ones already done.
+      const d = await draftSection(p, ledger, outline, s.id, model!, sections.filter((x) => x.id !== s.id));
       const i = sections.findIndex((x) => x.id === d.id);
       if (i >= 0) sections[i] = d;
       else sections.push(d);
