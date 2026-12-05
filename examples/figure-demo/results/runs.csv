@@ -1,0 +1,5 @@
+Variant,Run 1,Run 2,Run 3,Run 4,Run 5
+Full system,71.2,71.8,70.9,71.6,71.5
+No reranker,68.5,69.3,68.8,69.1,68.7
+No BM25,59.8,60.9,60.1,61.2,59.7
+No dense retriever,62.4,63.6,63.1,62.8,63.2

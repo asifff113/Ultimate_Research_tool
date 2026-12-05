@@ -102,6 +102,11 @@ function licences(inputs: string[]): string {
     const text = texts.map((f) => readFileSync(f, "utf8").trim()).join("\n\n");
     entries.set(`${name}@${version}`, `${name} ${version} (${license ?? "licence not stated"})\n\n${text || "No licence file in the package."}`);
   }
+  // The PNG renderer ships without its licence file, and the figure font is not a library.
+  for (const [key, note] of entries) if (key.startsWith("@resvg/resvg-wasm@")) entries.set(key, `${note.replace("No licence file in the package.", "")}Mozilla Public License 2.0, https://www.mozilla.org/en-US/MPL/2.0/. Used unmodified; its source is at https://github.com/yisibl/resvg-js.`);
+  const fonts = join(repo, "packages", "core", "fonts");
+  const fontTexts = ["README-Latin-Modern.TXT", "GUST-FONT-LICENSE.TXT"].map((f) => readFileSync(join(fonts, f), "utf8").trim());
+  entries.set("font:latin-modern-sans", ["Latin Modern Sans (the font in figures), GUST Font License, unmodified", ...fontTexts].join("\n\n"));
   const sorted = [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([, text]) => text);
   return `Libraries included in Ultimate Research Tool. Electron's own licences are beside the program.\n\n${sorted.join(`\n\n${"-".repeat(72)}\n\n`)}\n`;
 }

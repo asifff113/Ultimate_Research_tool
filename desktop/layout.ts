@@ -10,6 +10,9 @@ export const BUNDLE = "packages/engine/bin/main.js";
 /** Files the engine reads while running: [in the repository, in the app]. Add new ones here. */
 export const RUNTIME_FILES: [string, string][] = [
   ["packages/core/skills", "packages/engine/skills"],
+  // Figures in Word: the bundled font, and the PNG renderer's WASM (read by packages/core/src/figure-png.ts).
+  ["packages/core/fonts", "packages/engine/fonts"],
+  ["packages/core/node_modules/@resvg/resvg-wasm/index_bg.wasm", "packages/engine/wasm/index_bg.wasm"],
   ["packages/cli/web/index.html", "packages/engine/web/index.html"],
   ["benchmarks/leaderboard.json", "benchmarks/leaderboard.json"],
   ["LICENSE", "LICENSE"],

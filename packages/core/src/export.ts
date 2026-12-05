@@ -2,13 +2,15 @@
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
+import { AlignmentType, Document, HeadingLevel, ImageRun, Packer, Paragraph, TextRun } from "docx";
+import { svgToPng } from "./figure-png.ts";
 import { type Project, paths, readLog } from "./project.ts";
 import type { Draft } from "./writer.ts";
 import type { Flag } from "./check.ts";
 import { CITE_RE, REF_RE, CITATION_NEEDED, evaluateRef, renderRefs } from "./refs.ts";
 import { fullReference } from "./bib.ts";
 import { cellText } from "./tables.ts";
+import { type FigurePlan, FIG_RE, Placer, buildFigurePlan, citeFigures, figureHtml, figureMarkdown, figureStatementLine, figureTexEnv, figureWordLines, texPreamble, writeFigureFiles, FIGURE_CSS } from "./figure-export.ts";
 
 const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -21,8 +23,14 @@ export interface Disclosure {
   coverLetter?: string;
 }
 
-/** The AI-use statement: the selected venue's wording and place, or a general one. */
+/** The AI-use statement: the selected venue's wording and place, or a general one. A model's part in the figures is added where the venue wants it. */
 export function disclosure(p: Project, draft?: Draft): Disclosure {
+  const d = baseDisclosure(p, draft);
+  const figures = figureStatementLine(p);
+  return figures ? { ...d, text: `${d.text} ${figures}` } : d;
+}
+
+function baseDisclosure(p: Project, draft?: Draft): Disclosure {
   const venue = p.venue;
   if (!venue) return { heading: "AI Use Statement", text: generalStatement(p, draft), placement: "end" };
   const log = readLog(p.dir).filter((e) => !e.kind);
@@ -96,11 +104,14 @@ function references(p: Project, order: string[]): string[] {
 export function toMarkdown(p: Project, source: Draft): string {
   const { draft, before, after } = withDisclosure(p, source);
   const order = citationOrder(draft, p.bibKeys);
-  const r = (t: string) => numbered(renderRefs(t, p.cells).text, order);
+  const plan = buildFigurePlan(p);
+  const placer = new Placer(plan);
+  const r = (t: string) => numbered(renderRefs(citeFigures(t, plan), p.cells).text, order);
   const out = [`# ${draft.title}`, ""];
   if (p.config.authors.length) out.push(p.config.authors.join(", "), "");
   out.push("## Abstract", "", r(draft.abstract), "");
-  for (const s of draft.sections) out.push(`## ${s.heading}`, "", ...paragraphs(s.text).flatMap((x) => [r(x), ""]));
+  for (const s of draft.sections) out.push(`## ${s.heading}`, "", ...paragraphs(s.text).flatMap((x) => [r(x), "", ...placer.after(x).map((f) => `${figureMarkdown(f)}`)]));
+  for (const f of placer.rest()) out.push(figureMarkdown(f));
   if (before) out.push(`## ${before.heading}`, "", before.text, "");
   if (order.length) out.push("## References", "", ...references(p, order).flatMap((x) => [x, ""]));
   else if (draft.references) out.push("## References", "", draft.references, "");
@@ -122,7 +133,9 @@ const texEscape = (s: string) =>
     .replace(/≥/g, "$\\ge$");
 
 function texParagraph(p: Project, text: string): string {
-  const rendered = renderRefs(text, p.cells).text;
+  // [fig:id] becomes "Figure~\ref{fig:id}" after escaping, like citations.
+  const figs: string[] = [];
+  const rendered = renderRefs(text.replace(FIG_RE, (m, id: string) => (figs.push(id), `\u0002${figs.length - 1}\u0002`)), p.cells).text;
   const cites: string[] = [];
   const withMarks = rendered
     .replace(CITE_RE, (_m, inner: string) => {
@@ -133,6 +146,7 @@ function texParagraph(p: Project, text: string): string {
     })
     .replace(/\[citation needed\]/g, "\u0001");
   return texEscape(withMarks)
+    .replace(/\u0002(\d+)\u0002/g, (_m, i: string) => `Figure~\\ref{fig:${figs[Number(i)]}}`)
     .replace(/\u0000(\d+)\u0000/g, (_m, i: string) => `~${cites[Number(i)]}`)
     .replace(/\u0001/g, "\\textbf{[citation needed]}")
     .replace(/\s+~/g, "~");
@@ -140,6 +154,8 @@ function texParagraph(p: Project, text: string): string {
 
 export function toLatex(p: Project, source: Draft): string {
   const { draft, before, after } = withDisclosure(p, source);
+  const plan = buildFigurePlan(p);
+  const placer = new Placer(plan);
   const lines = [
     "\\documentclass[11pt]{article}",
     "\\usepackage[utf8]{inputenc}",
@@ -147,6 +163,7 @@ export function toLatex(p: Project, source: Draft): string {
     "\\usepackage{amsmath}",
     "\\usepackage[numbers]{natbib}",
     "\\usepackage[margin=1in]{geometry}",
+    ...texPreamble(plan),
     `\\title{${texEscape(draft.title)}}`,
     `\\author{${p.config.authors.map(texEscape).join(" \\and ") || "Author"}}`,
     "\\date{}",
@@ -159,8 +176,9 @@ export function toLatex(p: Project, source: Draft): string {
   ];
   for (const s of draft.sections) {
     lines.push(`\\section{${texEscape(s.heading)}}`, `\\label{sec:${s.id}}`, "");
-    for (const para of paragraphs(s.text)) lines.push(texParagraph(p, para), "");
+    for (const para of paragraphs(s.text)) lines.push(texParagraph(p, para), "", ...placer.after(para).map(figureTexEnv));
   }
+  for (const f of placer.rest()) lines.push(figureTexEnv(f));
   for (const d of [before, after]) if (d) lines.push(`\\section*{${texEscape(d.heading)}}`, texEscape(d.text), "");
   if (p.bib.length) lines.push("\\bibliographystyle{plainnat}", "\\bibliography{refs}");
   else if (draft.references) lines.push("\\section*{References}", ...draft.references.split(/\n+/).filter(Boolean).map((ref) => `${texEscape(ref.trim())}\\par`), "");
@@ -170,10 +188,35 @@ export function toLatex(p: Project, source: Draft): string {
 
 // ---------- Word ----------
 
+/**
+ * Word gets the figure as a picture, then its caption. The picture is the SVG with a 300 dpi PNG as the fallback for
+ * versions of Word that cannot show SVG. If the PNG cannot be rendered, the caption and a line naming the SVG file stay.
+ */
+async function wordFigure(f: FigurePlan["items"][number]): Promise<Paragraph[]> {
+  const { caption, pointer } = figureWordLines(f);
+  const captionPara = new Paragraph({ spacing: { before: 120, after: 160 }, children: [new TextRun({ text: caption, size: 20, bold: false })] });
+  try {
+    const png = await svgToPng(f.svg, f.widthMm);
+    const widthPx = Math.round((f.widthMm / 25.4) * 96);
+    const picture = new ImageRun({
+      type: "svg",
+      data: Buffer.from(f.svg, "utf8"),
+      fallback: { type: "png", data: png.data },
+      transformation: { width: widthPx, height: Math.round((widthPx * png.height) / png.width) },
+      altText: { name: `figure-${f.spec.id}`, title: f.caption.title, description: f.caption.alt },
+    });
+    return [new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 160 }, children: [picture] }), captionPara];
+  } catch {
+    return [new Paragraph({ spacing: { before: 120, after: 40 }, children: [new TextRun({ text: caption, size: 20 })] }), new Paragraph({ spacing: { after: 160 }, children: [new TextRun({ text: pointer, size: 18, italics: true })] })];
+  }
+}
+
 export async function toDocx(p: Project, source: Draft): Promise<Buffer> {
   const { draft, before, after } = withDisclosure(p, source);
   const order = citationOrder(draft, p.bibKeys);
-  const r = (t: string) => numbered(renderRefs(t, p.cells).text, order);
+  const plan = buildFigurePlan(p);
+  const placer = new Placer(plan);
+  const r = (t: string) => numbered(renderRefs(citeFigures(t, plan), p.cells).text, order);
   const body = (text: string) =>
     new Paragraph({ spacing: { after: 160, line: 300 }, alignment: AlignmentType.JUSTIFIED, children: [new TextRun({ text, size: 22 })] });
   const children: Paragraph[] = [new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(draft.title)] })];
@@ -181,8 +224,12 @@ export async function toDocx(p: Project, source: Draft): Promise<Buffer> {
   children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("Abstract")] }), body(r(draft.abstract)));
   for (const s of draft.sections) {
     children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun(s.heading)] }));
-    for (const para of paragraphs(s.text)) children.push(body(r(para)));
+    for (const para of paragraphs(s.text)) {
+      children.push(body(r(para)));
+      for (const f of placer.after(para)) children.push(...(await wordFigure(f)));
+    }
   }
+  for (const f of placer.rest()) children.push(...(await wordFigure(f)));
   const statement = (d: Disclosure) => children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun(d.heading)] }), body(d.text));
   if (before) statement(before);
   if (order.length) {
@@ -240,13 +287,16 @@ export function paragraphHtml(p: Project, text: string, order: string[]): string
 export function paperHtml(p: Project, source: Draft): string {
   const { draft, before, after } = withDisclosure(p, source);
   const order = citationOrder(draft, p.bibKeys);
+  const plan = buildFigurePlan(p);
+  const placer = new Placer(plan);
   const parts = [`<h1>${esc(draft.title)}</h1>`];
   if (p.config.authors.length) parts.push(`<p class="authors">${esc(p.config.authors.join(", "))}</p>`);
-  parts.push(`<h2>Abstract</h2><p>${paragraphHtml(p, draft.abstract, order)}</p>`);
+  parts.push(`<h2>Abstract</h2><p>${paragraphHtml(p, citeFigures(draft.abstract, plan), order)}</p>`);
   for (const s of draft.sections) {
     parts.push(`<h2 id="sec-${esc(s.id)}">${esc(s.heading)}</h2>`);
-    for (const para of paragraphs(s.text)) parts.push(`<p>${paragraphHtml(p, para, order)}</p>`);
+    for (const para of paragraphs(s.text)) parts.push(`<p>${paragraphHtml(p, citeFigures(para, plan), order)}</p>`, ...placer.after(para).map(figureHtml));
   }
+  for (const f of placer.rest()) parts.push(figureHtml(f));
   const statement = (d: Disclosure) => parts.push(`<h2>${esc(d.heading)}</h2><p>${esc(d.text)}</p>`);
   if (before) statement(before);
   if (order.length) parts.push(`<h2>References</h2><ol class="refs">${references(p, order).map((x) => `<li>${esc(x.replace(/^\[\d+\]\s*/, ""))}</li>`).join("")}</ol>`);
@@ -263,7 +313,7 @@ h1{font-size:1.8em;line-height:1.25}h2{margin-top:1.8em;font-size:1.25em}
 .num.bad{background:#ffe5e5;border-color:#c62828}
 .cite{color:#2a6fdb;cursor:help}
 mark.needed{background:#fff3c4;padding:0 2px}
-.refs li{margin-bottom:6px;font-size:.92em}
+.refs li{margin-bottom:6px;font-size:.92em}${FIGURE_CSS}
 .flags{font-family:system-ui,sans-serif;font-size:.9em;border-top:1px solid #ddd;margin-top:3em;padding-top:1em}
 .flag{margin:.6em 0;padding:.5em .7em;border-left:4px solid #bbb;background:#fafafa}
 .flag.error{border-color:#c62828}.flag.warning{border-color:#ef8f00}.flag.info{border-color:#7a8ca3}
@@ -302,5 +352,6 @@ export async function exportAll(p: Project, draft: Draft, flags: Flag[], formats
   }
   if (formats.includes("docx")) put("paper.docx", await toDocx(p, draft));
   if (formats.includes("html")) put("report.html", reportHtml(p, draft, flags));
+  written.push(...writeFigureFiles(p, buildFigurePlan(p), out));
   return written;
 }

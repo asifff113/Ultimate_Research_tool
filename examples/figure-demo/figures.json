@@ -1,0 +1,65 @@
+{
+  "figures": [
+    {
+      "id": "benchmark-quality",
+      "table": "benchmark",
+      "chart": "dot",
+      "series": [{ "column": "Recall@20" }, { "column": "nDCG@10" }],
+      "panel": "benchmark"
+    },
+    {
+      "id": "benchmark-latency",
+      "table": "benchmark",
+      "chart": "dot",
+      "series": [{ "column": "Latency (ms)" }]
+    },
+    {
+      "id": "recall-by-dataset",
+      "table": "grouped",
+      "chart": "bar",
+      "chartBy": "researcher",
+      "series": [
+        { "column": "Baseline", "spread": "Baseline SD" },
+        { "column": "Ours", "spread": "Ours SD" }
+      ],
+      "errorKind": "sd",
+      "valueLabel": "Recall@20",
+      "n": { "column": "n" },
+      "significance": { "p": "p", "test": "Test", "correction": "Holm correction across the four datasets" },
+      "title": "Recall@20 per dataset for the baseline and for our system."
+    },
+    {
+      "id": "ablation-runs",
+      "table": "runs",
+      "chart": "dot",
+      "replicates": ["Run 1", "Run 2", "Run 3", "Run 4", "Run 5"],
+      "interval": "sd",
+      "series": [],
+      "valueLabel": "Recall@20",
+      "unit": "%"
+    },
+    {
+      "id": "scaling",
+      "table": "scaling",
+      "chart": "line",
+      "series": [{ "column": "Recall@20" }, { "column": "nDCG@10" }]
+    },
+    {
+      "id": "language-grid",
+      "table": "grid",
+      "chart": "heatmap",
+      "series": [{ "column": "BM25" }, { "column": "Dense" }, { "column": "Hybrid" }, { "column": "Ours" }],
+      "valueLabel": "Recall@20"
+    },
+    {
+      "id": "effects",
+      "table": "effects",
+      "chart": "forest",
+      "series": [{ "column": "Effect", "low": "CI low", "high": "CI high" }],
+      "errorKind": "ci",
+      "ciLevel": 95,
+      "n": { "column": "N" },
+      "valueLabel": "Standardised effect"
+    }
+  ]
+}

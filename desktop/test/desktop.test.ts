@@ -56,5 +56,5 @@ test("no source file reads files beside itself that the app would not know about
   }
   // A new entry here: add what it reads to RUNTIME_FILES in desktop/layout.ts, then to this list.
   // (app.ts and mcp.ts are the command line's own and are not in the desktop app.)
-  assert.deepEqual(found.sort(), ["packages/cli/src/app.ts", "packages/cli/src/mcp.ts", "packages/cli/src/serve.ts", "packages/core/src/export.ts", "packages/core/src/packs.ts"]);
+  assert.deepEqual(found.sort(), ["packages/cli/src/app.ts", "packages/cli/src/mcp.ts", "packages/cli/src/serve.ts", "packages/core/src/export.ts", "packages/core/src/figure-png.ts", "packages/core/src/packs.ts"]);
 });

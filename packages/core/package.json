@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
+    "@resvg/resvg-wasm": "2.6.2",
     "docx": "^9.5.0",
     "undici": "^7.30.2",
     "unpdf": "^2.2.3",
