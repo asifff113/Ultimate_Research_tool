@@ -74,6 +74,11 @@ const STYLE_RULES = `Writing rules:
 - State what a finding is and what follows from it. Never rate it ("important", "valuable", "nuanced", "meaningful", "critical"), and never say it "provides insight" or "a deeper understanding".
 - Say what earlier research found only where a claim cites it. Never describe "previous research" or "the literature" in general terms.
 - Spend words on connecting and explaining the claims: what a result answers, how one claim leads to the next, why a limitation matters for the findings. Never spend them on rating a claim or on facts the claims do not give.
+- Describe a method by what was done, never by what it was for ("This sample was gathered from several schools to assess ..."), unless a claim gives the reason.
+- State a result once. Never follow it with a sentence that repeats it as its own proof ("This confirms the observed lower levels", "This result indicates that ..."); Results reports, the Discussion interprets.
+- Never point back at the text ("As previously noted", "As mentioned above", "the results section established"). If an earlier result is needed again, name it in a few words.
+- Never add a method detail the claims do not give (how data were collected, "self-reported", a named scale type, consent or ethics steps, sampling method).
+- The Conclusion states the main finding once, in words, with at most one value; it does not repeat the Results. Write a relative change as "X% lower" or "X% higher", or give the difference in points; never a signed percent followed by "different".
 - Vary sentence length. Do not end paragraphs with a sentence that restates the paragraph.
 - Never use: delve, pivotal, crucial, underscore, showcase, foster, bolster, tapestry, realm, intricate, multifaceted, meticulous, groundbreaking, transformative, "serves as a key/critical/primary ...", "valuable insights", "highlights the importance", "contributes to the growing body", "it is worth noting", "plays a crucial/vital role", "in today's rapidly evolving", "not only ... but also", "sheds light on", "paves the way", stacked hedges such as "may potentially".`;
 
@@ -82,7 +87,7 @@ const NUMBER_RULES = `Numbers and citations (strict):
 - Never type a result value yourself. Insert values from the data ONLY as references in double braces, exactly as listed, e.g. {{main.ours.accuracy}}. Write the unit after it yourself, e.g. {{main.ours.accuracy}}%.
 - For a difference write {{a - b}}; for a relative change in percent write {{pct(a, b)}}; a and b are references from the list.
 - Counts, settings and other numbers that appear in the researcher's notes and have no reference may be written as plain numbers, exactly as the notes give them.
-- Cite only with [@key] using keys from the library list, e.g. [@smith2020] or [@smith2020; @lee2021]. If a statement about other people's work needs a source that is not in the library, write [citation needed]. This study's own methods, results, limitations and contributions need no citation. Never invent a reference.`;
+- Cite only with [@key] using keys from the library list, e.g. [@smith2020] or [@smith2020; @lee2021]. If a statement about other people's work needs a source that is not in the library, write [citation needed]. This study's own methods, results, limitations and contributions need no citation. A library title only identifies a source: never take a finding from it. Never invent a reference.`;
 
 /** The data references the writer may use; `only` limits it to the cells a section needs (smaller, faster prompts). */
 export function dataCatalog(p: Project, only?: Set<string>): string {
@@ -220,6 +225,85 @@ export function keepLooseNumbers(notes: string, claims: Claim[], inTables: strin
   return out;
 }
 
+/**
+ * A result the notes state with a number that is in a table cell no claim uses ("autonomy mediated about 41% of
+ * the effect", the 41 sitting in a mediation table) would reach only the abstract, which reads the tables.
+ * The cell goes to the observation about the same thing, or to a claim of its own, so Results reports it.
+ * A cell counts only when the sentence shares a word with the cell's table, row or column label.
+ */
+export function keepTableNumbers(p: Project, claims: Claim[]): Claim[] {
+  const out = claims.map((c) => ({ ...c }));
+  const used = new Set(out.flatMap((c) => c.cells));
+  const typed = (n: string) => out.some((c) => numbersIn(`${c.text} ${c.source ?? ""}`).has(n));
+  const added: Claim[] = [];
+  for (const sentence of noteSentences(p.notes)) {
+    const nums = [...numbersIn(sentence)].filter((n) => !/^\d$/.test(n) && !/^(?:19|20)\d\d$/.test(n) && !typed(n));
+    if (!nums.length) continue;
+    const words = stemsOf(sentence);
+    const cells = [...p.cells.values()].filter(
+      (c) => !used.has(c.ref) && nums.some((n) => numbersIn(c.raw).has(n)) && [...stemsOf(`${c.table} ${c.row} ${c.col}`)].some((w) => words.has(w)),
+    );
+    if (!cells.length) continue;
+    const refs = cells.map((c) => c.ref);
+    refs.forEach((r) => used.add(r));
+    const about = out
+      .filter((c) => c.type === "observation")
+      .map((c) => ({ c, shared: [...words].filter((w) => stemsOf(c.text).has(w)).length }))
+      .sort((a, b) => b.shared - a.shared)[0];
+    if (about && about.shared >= 2) {
+      about.c.cells = [...about.c.cells, ...refs];
+      about.c.source = about.c.source ? `${about.c.source} ${sentence}` : sentence;
+      continue;
+    }
+    // The clause that holds the number, as its own sentence ("autonomy partly explains it - autonomy mediated about 41% ..." -> the part after the dash).
+    const clause = sentence.split(/\s+[-–—]\s+|;\s+/).find((part) => nums.some((n) => numbersIn(part).has(n))) ?? sentence;
+    const text = clause.trim().replace(/^./, (ch) => ch.toUpperCase()).replace(/[.!?]*$/, ".");
+    added.push({ id: "", type: "observation", text, cells: refs, citations: [], strength: "supported", source: sentence });
+  }
+  if (!added.length) return out;
+  const lastResult = out.map((c) => c.type).lastIndexOf("observation");
+  out.splice(lastResult >= 0 ? lastResult + 1 : out.length, 0, ...added);
+  return out.map((c, i) => ({ ...c, id: `C${i + 1}` }));
+}
+
+const CLAIM_RANK: Record<Claim["type"], number> = { background: 0, method: 1, observation: 2, interpretation: 3, limitation: 4, contribution: 5 };
+
+/**
+ * A weak model can leave out a whole kind of claim: no limitations, no interpretation, no contribution. The
+ * sections that present them then come out empty. A note sentence that is labelled ("limitations: ...",
+ * "contribution: ...") or that says what the researchers think becomes a claim of its own when no claim of
+ * that type says it (it shares under a third of its words with them).
+ */
+export function coverUnclaimed(notes: string, claims: Claim[]): Claim[] {
+  const out = claims.map((c) => ({ ...c }));
+  const added: Claim[] = [];
+  for (const block of notes.split(/\n\s*\n/)) {
+    const label = /^\s*(limitations?|contributions?)\s*:\s*/i.exec(block);
+    const labelled: Claim["type"] | undefined = label ? (/^limit/i.test(label[1]!) ? "limitation" : "contribution") : undefined;
+    // (a labelled item can be as short as "one country.", which noteSentences leaves out)
+    const rest = block.replace(/^\s*(?:limitations?|contributions?)\s*:\s*/i, "");
+    const sentences = labelled ? rest.replace(/\s*\n\s*/g, " ").split(/(?<=[.!?])\s+(?=[\p{L}\d(])/u).map((s) => s.trim()).filter((s) => s.length > 3) : noteSentences(rest);
+    for (const sentence of sentences) {
+      const type: Claim["type"] | undefined = labelled ?? (/\bwe (?:think|believe|suspect|guess)\b/i.test(sentence) ? "interpretation" : undefined);
+      if (!type) continue;
+      const words = stemsOf(sentence);
+      if (!words.size) continue;
+      const same = [...out, ...added].filter((c) => c.type === type);
+      const said = same.length ? Math.max(...same.map((c) => { const own = stemsOf(`${c.text} ${c.source ?? ""}`); return [...words].filter((w) => own.has(w)).length / words.size; })) : 0;
+      if (said >= 0.34) continue;
+      const hedged = new RegExp(NOTE_HEDGE.source, "i").test(sentence);
+      const text = sentence.replace(/^\s*(?:we (?:think|believe|suspect|guess) (?:that )?)/i, "").trim().replace(/^./, (ch) => ch.toUpperCase()).replace(/[.!?]*$/, ".");
+      added.push({ id: "", type, text, cells: [], citations: [], strength: type === "interpretation" || hedged ? "tentative" : "supported", source: sentence });
+    }
+  }
+  for (const c of added) {
+    let at = out.length;
+    while (at > 0 && CLAIM_RANK[out[at - 1]!.type] > CLAIM_RANK[c.type]) at--;
+    out.splice(at, 0, c);
+  }
+  return added.length ? out.map((c, i) => ({ ...c, id: `C${i + 1}` })) : out;
+}
+
 /** Hedges a researcher may put on a claim; a claim that drops one says more than the notes do. */
 const NOTE_HEDGE = /\b(?:as far as (?:we|i) (?:know|can tell)|to (?:the best of )?(?:our|my) knowledge|we (?:think|believe|suspect|guess)|probably|possibly|perhaps|might|likely|seems?|appears?|roughly|approximately|tentative(?:ly)?|preliminary)\b/gi;
 /** A note sentence that continues the one before it ("which fits that") belongs to the same claim. */
@@ -314,7 +398,7 @@ export function validateLedger(p: Project, ledger: Ledger): ClaimProblem[] {
 export function completeLedger(p: Project, claims: Claim[]): Claim[] {
   const inTables = [...p.cells.values()].map((c) => c.raw);
   const withMethods = coverMethods(p.notes, claims, inTables);
-  const withNumbers = keepLooseNumbers(p.notes, withMethods, inTables);
+  const withNumbers = coverUnclaimed(p.notes, keepTableNumbers(p, keepLooseNumbers(p.notes, withMethods, inTables)));
   return addComparisonCells(p, keepEveryNote(p.notes, withNumbers));
 }
 
@@ -410,8 +494,11 @@ export function paragraphWords(spec: SectionSpec | undefined, paragraphs: number
   const share = spec ? Math.max(60, Math.round(spec.words / Math.max(1, paragraphs) / 10) * 10) : 120;
   const factual = (c: Claim) => c.type === "method" || c.type === "observation";
   const said = (c: Claim) => (c.source ? noteSentences(c.source).length : 0);
-  const room = claims.reduce((n, c) => n + (factual(c) ? 20 + 20 * said(c) + 5 * Math.max(0, c.cells.length - 1) : 50 + 50 * said(c)), 0);
-  const words = (claims.length && claims.every(factual) ? 20 : 60) + room;
+  // Background and contribution claims are stated too: a hosted model given 50 words a claim wrote five paragraphs of
+  // reasoning the researcher never gave. Interpretations and limitations are where explaining is the job.
+  const framing = (c: Claim) => c.type === "background" || c.type === "contribution";
+  const room = claims.reduce((n, c) => n + (factual(c) ? 20 + 20 * said(c) + 5 * Math.max(0, c.cells.length - 1) : framing(c) ? 35 + 35 * said(c) : 50 + 50 * said(c)), 0);
+  const words = (claims.length && claims.every(factual) ? 20 : claims.length && claims.every(framing) ? 40 : 60) + room;
   return Math.min(share, Math.round(words / 10) * 10);
 }
 
@@ -430,7 +517,7 @@ export function alreadyWritten(before: { heading: string; text: string }[], clai
     return claimStems.some((cs) => [...cs].filter((w) => own.has(w)).length / cs.size >= 0.5);
   };
   const hits = before.flatMap((b) => b.text.split(/\n\s*\n/).flatMap(sentencesOf).filter(about).map((s) => `- ${b.heading}: "${s}"`)).slice(0, max);
-  return hits.length ? `\nAlready written in earlier sections (do not write these sentences again; refer back in a few words, or add what is new here):\n${hits.join("\n")}\n` : "";
+  return hits.length ? `\nAlready written in earlier sections (do not write these sentences again; refer back in a few words, or add what is new here. They are here only to avoid repeats: never take facts or citations from them that the claims above do not give):\n${hits.join("\n")}\n` : "";
 }
 
 function describeClaims(p: Project, claims: Claim[], earlier?: Map<string, string>, previews?: Map<string, string>): string {
@@ -519,6 +606,27 @@ export function repairOutline(p: Project, ledger: Ledger, raw: Outline): Outline
     return { id: spec.id, heading: spec.heading, paragraphs: unique };
   });
 
+  const chunk = (ids: string[], size: number) => Array.from({ length: Math.ceil(ids.length / size) }, (_, i) => ids.slice(i * size, i * size + size));
+  const claimsOfTypes = (types: Claim["type"][]) => ledger.claims.filter((c) => types.includes(c.type)).map((c) => c.id);
+
+  // Fill sections the model left empty.
+  for (const s of sections) {
+    if (s.paragraphs.length) continue;
+    const ids = claimsOfTypes(takes(s.id));
+    s.paragraphs = chunk(ids, takes(s.id).includes("observation") ? 2 : 3).map((group) => ({ point: DEFAULT_POINT[byId.get(group[0]!)!.type], claims: group }));
+  }
+
+  // A claim must sit in a section that presents its type: a model that put the mediation result in the Introduction
+  // and the Discussion but forgot Results left the Results section without it.
+  const place = (c: Claim) => {
+    const home = sections.find((s) => takes(s.id).includes(c.type));
+    if (!home) return;
+    const last = home.paragraphs.at(-1);
+    if (last && last.claims.length < 3 && byId.get(last.claims[0]!)?.type === c.type) last.claims.push(c.id);
+    else home.paragraphs.push({ point: DEFAULT_POINT[c.type], claims: [c.id] });
+  };
+  for (const c of ledger.claims) if (!sections.some((s) => takes(s.id).includes(c.type) && s.paragraphs.some((x) => x.claims.includes(c.id)))) place(c);
+
   // A section previews at most one claim of each type that a later section presents in full: the Introduction
   // says what was done and gives the main result; Methods and Results report all of it.
   sections.forEach((s, i) => {
@@ -534,16 +642,6 @@ export function repairOutline(p: Project, ledger: Ledger, raw: Outline): Outline
       });
     s.paragraphs = s.paragraphs.filter((para) => para.claims.length > 0);
   });
-
-  const chunk = (ids: string[], size: number) => Array.from({ length: Math.ceil(ids.length / size) }, (_, i) => ids.slice(i * size, i * size + size));
-  const claimsOfTypes = (types: Claim["type"][]) => ledger.claims.filter((c) => types.includes(c.type)).map((c) => c.id);
-
-  // Fill sections the model left empty.
-  for (const s of sections) {
-    if (s.paragraphs.length) continue;
-    const ids = claimsOfTypes(takes(s.id));
-    s.paragraphs = chunk(ids, takes(s.id).includes("observation") ? 2 : 3).map((group) => ({ point: DEFAULT_POINT[byId.get(group[0]!)!.type], claims: group }));
-  }
 
   // Place claims the outline never used in the first section that fits their type.
   const used = new Set(sections.flatMap((s) => s.paragraphs.flatMap((x) => x.claims)));
@@ -589,13 +687,27 @@ export function sectionIssues(p: Project, text: string): SectionIssues {
  * or typed numbers dressed up as one, become the number the researcher actually wrote.
  */
 export function settleRefs(p: Project, text: string, claims: Claim[]): string {
-  return text.replace(REF_RE, (token, expr: string) => {
+  return restoreOperators(p, text).replace(REF_RE, (token, expr: string) => {
     if (!renderRefs(token, p.cells).errors.length) return token;
     const claim = claims.find((c) => c.id === expr.trim());
     const from = claim ? `${claim.text} ${claim.source ?? ""}` : /[A-Za-z_]\w*\.\w/.test(expr) ? "" : expr;
     const inTables = new Set([...p.cells.values()].flatMap((c) => [...numbersIn(c.raw)]));
     const own = [...numbersIn(from)].filter((n) => p.notesNumbers.has(n) && (!claim || !inTables.has(n)));
     return own.length === 1 ? own[0]! : token;
+  });
+}
+
+/**
+ * "p < .001" in the notes, ".001" in the table: a model that sees only the cell writes "p = {{ref}}", which
+ * says something else. When the notes state the same value with a different sign, the notes' sign is kept.
+ */
+export function restoreOperators(p: Project, text: string): string {
+  return text.replace(/\b([A-Za-z]{1,2})\s*([=<>≤≥])\s*(\{\{\s*([^{}]+?)\s*\}\})/g, (whole, stat: string, op: string, token: string, ref: string) => {
+    const cell = p.cells.get(ref);
+    if (!cell) return whole;
+    const value = cellText(cell).trim().replace(/^0(?=\.)/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const found = new RegExp(`\\b${stat}\\s*([=<>≤≥])\\s*0?${value}(?![\\d])`, "i").exec(p.notes);
+    return found && found[1] !== op ? `${stat} ${found[1]} ${token}` : whole;
   });
 }
 
@@ -675,9 +787,13 @@ export function dropOwnCitationNeeded(text: string): string {
 /** Internal claim ids such as [C19] or (C3, C4) must never reach the paper. */
 export const CLAIM_ID_RE = /\s*[[(]\s*C\d+(?:\s*[,;]\s*C\d+)*\s*[\])]/g;
 
-function cleanProse(s: string): string {
+export function cleanProse(s: string): string {
   return stripThinking(s)
     .replace(CLAIM_ID_RE, "")
+    // Citations written "[@a, @b]" or "(@a)" (as a claim's own text may write them) are not read as citations by the exporters.
+    .replace(/[[(]\s*(@[\w:./-]+(?:\s*[;,]\s*@[\w:./-]+)*)\s*[\])]/g, (_m, inner: string) => `[${inner.split(/\s*[;,]\s*/).join("; ")}]`)
+    // Removing a claim id can leave two sentences joined ("worked.Because").
+    .replace(/([a-z)\]%][.!?])(?=[A-Z][a-z])/g, "$1 ")
     // Some models wrap statistics in LaTeX math, which every export would print literally.
     .replace(/\$\s*([\p{L}²]{1,3}\s*[<>=≤≥]\s*(?:\{\{[^{}]+\}\}|[-−]?\d*\.?\d+))\s*\$/gu, "$1")
     .replace(/^```[a-z]*\s*|```\s*$/gi, "")

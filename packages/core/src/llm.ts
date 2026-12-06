@@ -434,6 +434,19 @@ export function stopCommands() {
   runningCommands.clear();
 }
 
+/**
+ * Removes a temporary folder; a folder that cannot be removed is left behind. On Windows the tool a command
+ * started can still hold its folder open when the command ends (EPERM), and throwing from the "close" handler
+ * ended the whole run before the reply was read.
+ */
+export function removeQuietly(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch {
+    /* the folder is empty or holds only the tool's own scratch files */
+  }
+}
+
 function commandModel(cfg: ModelConfig): ChatModel {
   const preset = PROVIDERS[cfg.provider];
   const base = (cfg.command ?? preset?.command ?? "").trim();
@@ -466,7 +479,7 @@ function commandModel(cfg: ModelConfig): ChatModel {
         });
         child.on("close", (code) => {
           clearTimeout(timer);
-          rmSync(cwd, { recursive: true, force: true });
+          removeQuietly(cwd);
           const text = out.replace(/\x1b\[[0-9;]*m/g, "").trim();
           if (code !== 0 && !text) {
             const notFound = /not recognized|not found|ENOENT/i.test(err);

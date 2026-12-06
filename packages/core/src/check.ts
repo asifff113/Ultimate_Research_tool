@@ -119,7 +119,7 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
         }
         if (STACKED.test(s)) add("URT102", s, "More than one hedge on the same claim weakens it without adding precision.", "Keep one hedge: 'suggests' or 'may'.");
         for (const [re, fix] of FILLERS) if (re.test(s)) add("URT103", s, "Adds words without information.", fix);
-        for (const [re, fix] of HOLLOW) if (re.test(s)) add("URT103", s, "Tells the reader the point matters instead of saying what follows from it.", fix);
+        for (const [re, fix] of HOLLOW) if (re.test(s)) add("URT103", s, "Rates, restates or points back instead of saying what follows from it.", fix);
         if (APPEAL.test(s) && !HAS_CITE.test(s)) add("URT107", s, "Claims prior work without citing it.", "Cite the specific papers, or remove the appeal.");
         if (PRIORITY.test(s)) add("URT108", s, "A claim to be first. Reviewers check these, and a wrong one costs credibility.", "Keep it only if you have checked the literature; otherwise drop 'first'.");
         if (si === 0 && pi === 0 && OPENERS.test(s)) add("URT104", s, "A generic opener that could start any paper in the field.", "Open with the specific problem or finding.");

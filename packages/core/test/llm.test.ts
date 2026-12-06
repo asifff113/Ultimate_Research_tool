@@ -53,3 +53,24 @@ test("a missing command-line tool gives an install hint", async () => {
   const m = createModel(ModelConfig.parse({ provider: "command", name: "default", command: "definitely-not-a-real-ai-cli-xyz" }));
   await assert.rejects(m.complete({ system: "s", user: "u" }), /exited with code|not installed|Could not start/);
 });
+
+test("a command-line tool that leaves a process holding its folder does not end the run", async () => {
+  // Found with the Claude Code subscription on Windows: the folder could not be removed (EPERM) and the throw
+  // from the "close" handler ended the whole write before the reply was used.
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { createModel, ModelConfig, removeQuietly } = await import("../src/index.ts");
+  const folder = mkdtempSync(join(tmpdir(), "urt-hold-"));
+  try {
+    const tool = join(folder, "tool.cjs");
+    // Starts a helper that keeps working in the tool's folder for a while, then answers and exits.
+    writeFileSync(tool, `require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 2500)"], { detached: true, stdio: "ignore" }).unref(); console.log("an answer");`);
+    const model = createModel(ModelConfig.parse({ provider: "command", name: "default", command: `node "${tool}"` }));
+    assert.equal(await model.complete({ system: "s", user: "u" }), "an answer");
+  } finally {
+    removeQuietly(folder);
+  }
+  assert.doesNotThrow(() => removeQuietly("a\0b"), "an invalid path is left alone, not thrown");
+  rmSync(folder, { recursive: true, force: true });
+});
