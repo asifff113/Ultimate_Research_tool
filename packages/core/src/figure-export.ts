@@ -14,6 +14,8 @@ import { type Caption, buildCaption, sourceCsv } from "./figure-caption.ts";
 import { renderFigureSvg, valueScale } from "./figure-render.ts";
 import { type TexOptions, TEX_PACKAGES, figureTex, texColors } from "./figure-tex.ts";
 import { esc } from "./svg.ts";
+import type { DiagramItem } from "./diagram-export.ts";
+import { cachedDiagrams } from "./diagram-cache.ts";
 
 /** How a figure is cited in the text: `[fig:recall-by-dataset]`, shown as "Figure 2". "Figure 2" and "Fig. 2" typed by hand also count. */
 export const FIG_RE = /\[fig:([a-z0-9][a-z0-9_-]*)\]/g;
@@ -35,8 +37,15 @@ export interface FigureItem {
   files: { svg: string; csv: string; tex: string; caption: string };
 }
 
+/** A figure placed in the paper: a chart drawn from a table, or a method diagram. */
+export type PlacedFigure = FigureItem | DiagramItem;
+export const isDiagram = (f: PlacedFigure): f is DiagramItem => (f as DiagramItem).kind === "diagram";
+
 export interface FigurePlan {
+  /** Charts drawn from result tables. */
   items: FigureItem[];
+  /** Method diagrams (drawn by prepareDiagrams before the export). They are numbered first. */
+  diagrams: DiagramItem[];
   /** Specs that failed the validator and were not drawn, with why. */
   skipped: { id: string; issues: FigureIssue[] }[];
   /** Every issue found, drawn or not. */
@@ -45,12 +54,16 @@ export interface FigurePlan {
 
 type PlanContext = Pick<Project, "dir" | "tables" | "cells" | "config" | "notesNumbers" | "venue">;
 
-export const EMPTY_PLAN: FigurePlan = { items: [], skipped: [], issues: [] };
+export const EMPTY_PLAN: FigurePlan = { items: [], diagrams: [], skipped: [], issues: [] };
+
+/** Every figure of the paper in order: the diagrams, then the charts. */
+export const allFigures = (plan: FigurePlan): PlacedFigure[] => [...plan.diagrams, ...plan.items];
 
 /** Validates every figure spec, draws those that pass, and builds their captions, TeX and source data. */
 export function buildFigurePlan(p: PlanContext, o: { specs?: FigureSpec[] } = {}): FigurePlan {
   const loaded = o.specs ? { specs: o.specs, issues: [] } : loadFigureSpecs(p.dir);
-  if (!loaded.specs.length && !loaded.issues.length) return EMPTY_PLAN;
+  const drawn = cachedDiagrams(p);
+  if (!loaded.specs.length && !loaded.issues.length) return drawn.items.length ? { ...EMPTY_PLAN, diagrams: drawn.items } : EMPTY_PLAN;
   const results = validateAll(p, loaded.specs);
   const issues: FigureIssue[] = [...loaded.issues];
   const ok = new Map<string, Resolved>();
@@ -76,7 +89,7 @@ export function buildFigurePlan(p: PlanContext, o: { specs?: FigureSpec[] } = {}
     if (!data) return;
     const profile = findProfile(spec.profile);
     const widthMm = profileWidth(profile, spec.width);
-    const number = i + 1;
+    const number = drawn.count + i + 1;
     const svgName = profileFileName(profile, number, spec.id, "svg");
     const base = svgName.replace(/\.svg$/, "");
     const files = { svg: `figures/${svgName}`, csv: `figures/${base}_source_data.csv`, tex: `figures/${base}.tex`, caption: `figures/${base}.caption.md` };
@@ -87,15 +100,15 @@ export function buildFigurePlan(p: PlanContext, o: { specs?: FigureSpec[] } = {}
     const texOpts: TexOptions = { widthMm, heightMm: rendered.heightMm, textPt: profile.textPt.use, range, caption: { title: caption.title, body: caption.body }, label: `fig:${spec.id}` };
     items.push({ spec, data, number, profile, widthMm, heightMm: rendered.heightMm, svg: rendered.svg, caption, tex: figureTex(data, texOpts), csv: sourceCsv(data), issues: results.get(spec.id)!.issues, files });
   });
-  return { items, skipped, issues };
+  return { items, diagrams: drawn.items, skipped, issues };
 }
 
 // ---------- citing figures in the text ----------
 
 /** `[fig:id]` → "Figure 2". An id with no figure is left visible so the author sees it. */
-export function citeFigures(text: string, plan: FigurePlan, all: FigureSpec[] = []): string {
+export function citeFigures(text: string, plan: FigurePlan, all: { id: string }[] = []): string {
   return text.replace(FIG_RE, (m, id: string) => {
-    const item = plan.items.find((x) => x.spec.id === id);
+    const item = allFigures(plan).find((x) => x.spec.id === id);
     if (item) return `Figure ${item.number}`;
     const at = all.findIndex((s) => s.id === id);
     return at >= 0 ? `Figure ${at + 1}` : m;
@@ -103,7 +116,7 @@ export function citeFigures(text: string, plan: FigurePlan, all: FigureSpec[] = 
 }
 
 /** Ids of the figures a piece of text cites, by token or by typed number ("Figure 2", "Fig. 2", "Figures 1 and 2"). */
-export function figuresCited(text: string, specs: FigureSpec[]): Set<string> {
+export function figuresCited(text: string, specs: { id: string }[]): Set<string> {
   const ids = new Set<string>();
   for (const m of text.matchAll(FIG_RE)) if (specs.some((s) => s.id === m[1])) ids.add(m[1]!);
   for (const m of text.matchAll(/\b(?:Figs?\.?|Figures?)\s*((?:\d+(?:\s*(?:[-–,&]|and)\s*)?)+)/gi)) {
@@ -122,47 +135,47 @@ export class Placer {
   constructor(plan: FigurePlan) {
     this.plan = plan;
   }
-  after(paragraph: string): FigureItem[] {
+  after(paragraph: string): PlacedFigure[] {
     const ids = new Set<string>();
     for (const m of paragraph.matchAll(FIG_RE)) ids.add(m[1]!);
     // Numbers typed by hand refer to the position in figures.json, which the items keep in `number`.
     for (const m of paragraph.matchAll(/\b(?:Figs?\.?|Figures?)\s+(\d+)/gi)) {
-      const it = this.plan.items.find((i) => i.number === Number(m[1]));
+      const it = allFigures(this.plan).find((i) => i.number === Number(m[1]));
       if (it) ids.add(it.spec.id);
     }
-    const out = this.plan.items.filter((i) => ids.has(i.spec.id) && !this.done.has(i.spec.id));
+    const out = allFigures(this.plan).filter((i) => ids.has(i.spec.id) && !this.done.has(i.spec.id));
     out.forEach((i) => this.done.add(i.spec.id));
     return out;
   }
   /** Figures no paragraph cited, in order. */
-  rest(): FigureItem[] {
-    return this.plan.items.filter((i) => !this.done.has(i.spec.id));
+  rest(): PlacedFigure[] {
+    return allFigures(this.plan).filter((i) => !this.done.has(i.spec.id));
   }
 }
 
 // ---------- format fragments ----------
 
-export const figureLabel = (i: FigureItem) => `Figure ${i.number}.`;
+export const figureLabel = (i: PlacedFigure) => `Figure ${i.number}.`;
 
-export function figureMarkdown(i: FigureItem): string {
+export function figureMarkdown(i: PlacedFigure): string {
   return `![${i.caption.alt.replace(/[\n\]]/g, " ")}](${i.files.svg})\n\n**${figureLabel(i)}** ${i.caption.text}\n`;
 }
 
-export function figureHtml(i: FigureItem): string {
+export function figureHtml(i: PlacedFigure): string {
   return `<figure id="fig-${esc(i.spec.id)}">${i.svg}<figcaption><strong>${esc(figureLabel(i))}</strong> ${esc(i.caption.text)}</figcaption></figure>`;
 }
 
 /** Word: the caption, and the line shown instead of the picture if it could not be rendered. */
-export function figureWordLines(i: FigureItem): { caption: string; pointer: string } {
+export function figureWordLines(i: PlacedFigure): { caption: string; pointer: string } {
   return { caption: `${figureLabel(i)} ${i.caption.text}`, pointer: `[Figure ${i.number} could not be drawn into this file. It is saved as ${i.files.svg}: insert it as a picture.]` };
 }
 
 /** Preamble lines the LaTeX figures need, or none when the paper has no figures. */
 export function texPreamble(plan: FigurePlan): string[] {
-  return plan.items.length ? [...TEX_PACKAGES, ...texColors()] : [];
+  return [...(plan.items.length ? [...TEX_PACKAGES, ...texColors()] : []), ...(plan.diagrams.length ? ["\\usepackage{graphicx}"] : [])];
 }
 
-export const figureTexEnv = (i: FigureItem) => i.tex;
+export const figureTexEnv = (i: PlacedFigure) => i.tex;
 
 // ---------- files ----------
 
@@ -173,11 +186,11 @@ figcaption{font-size:.9em;text-align:left;margin-top:.5em}
 
 /** A page with every figure and caption, for reading outside the paper. */
 export function figuresHtmlPage(p: Pick<Project, "config">, plan: FigurePlan): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(p.config.title)}: figures</title><style>body{font-family:Georgia,'Times New Roman',serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.5;color:#1d1d1f;background:#fff}${FIGURE_CSS}</style></head><body>\n<h1>${esc(p.config.title)}: figures</h1>\n${plan.items.map(figureHtml).join("\n")}\n</body></html>\n`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(p.config.title)}: figures</title><style>body{font-family:Georgia,'Times New Roman',serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.5;color:#1d1d1f;background:#fff}${FIGURE_CSS}</style></head><body>\n<h1>${esc(p.config.title)}: figures</h1>\n${allFigures(plan).map(figureHtml).join("\n")}\n</body></html>\n`;
 }
 
 export function figuresMarkdown(p: Pick<Project, "config">, plan: FigurePlan): string {
-  return [`# ${p.config.title}: figures`, "", ...plan.items.flatMap((i) => [figureMarkdown(i), ""])].join("\n");
+  return [`# ${p.config.title}: figures`, "", ...allFigures(plan).flatMap((i) => [figureMarkdown(i), ""])].join("\n");
 }
 
 /** Writes each figure's SVG, pgfplots file, source data and caption, plus a page and a Markdown file with all of them. */
@@ -195,7 +208,7 @@ export function writeFigureFiles(p: Pick<Project, "config">, plan: FigurePlan, o
     put(i.files.tex, i.tex);
     put(i.files.caption, `# ${figureLabel(i)}\n\n${i.caption.text}\n\n**Alt text:** ${i.caption.alt}\n\n**Profile:** ${i.profile.label}, ${Math.round(i.widthMm * 10) / 10} mm wide.${i.profile.note ? ` ${i.profile.note}` : ""}\n`);
   }
-  if (plan.items.length) {
+  if (allFigures(plan).length) {
     put("figures.html", figuresHtmlPage(p, plan));
     put("figures.md", figuresMarkdown(p, plan));
   }

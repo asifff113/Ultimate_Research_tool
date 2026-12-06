@@ -470,10 +470,11 @@ test("the PNG is rendered at 300 dpi at the figure's physical size, with the bun
   for (const f of ["lmsans10-regular.otf", "lmsans10-bold.otf", "GUST-FONT-LICENSE.TXT"]) assert.ok(existsSync(join(here, "..", "fonts", f)), f);
 });
 
-test("the only dependency added for figures is the pinned PNG renderer", () => {
+test("the only dependencies added for figures and diagrams are the pinned PNG renderer and the pinned Graphviz layout engine", () => {
   const pkg = JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8")) as { dependencies: Record<string, string> };
-  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ["@anthropic-ai/sdk", "@resvg/resvg-wasm", "docx", "undici", "unpdf", "yaml", "zod"]);
+  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ["@anthropic-ai/sdk", "@hpcc-js/wasm-graphviz", "@resvg/resvg-wasm", "docx", "undici", "unpdf", "yaml", "zod"]);
   assert.match(pkg.dependencies["@resvg/resvg-wasm"]!, /^\d+\.\d+\.\d+$/, "an exact version, no range");
+  assert.match(pkg.dependencies["@hpcc-js/wasm-graphviz"]!, /^\d+\.\d+\.\d+$/, "an exact version, no range");
 });
 
 test("figure files are written: SVG, source data, pgfplots, caption, and pages", () => {

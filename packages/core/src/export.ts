@@ -10,7 +10,9 @@ import type { Flag } from "./check.ts";
 import { CITE_RE, REF_RE, CITATION_NEEDED, evaluateRef, renderRefs } from "./refs.ts";
 import { fullReference } from "./bib.ts";
 import { cellText } from "./tables.ts";
-import { type FigurePlan, FIG_RE, Placer, buildFigurePlan, citeFigures, figureHtml, figureMarkdown, figureStatementLine, figureTexEnv, figureWordLines, texPreamble, writeFigureFiles, FIGURE_CSS } from "./figure-export.ts";
+import { type PlacedFigure, FIG_RE, Placer, isDiagram, buildFigurePlan, citeFigures, figureHtml, figureMarkdown, figureStatementLine, figureTexEnv, figureWordLines, texPreamble, writeFigureFiles, FIGURE_CSS } from "./figure-export.ts";
+import { prepareDiagrams, diagramStatementLine } from "./diagram-plan.ts";
+import { writeDiagramFiles } from "./diagram-export.ts";
 
 const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -26,7 +28,7 @@ export interface Disclosure {
 /** The AI-use statement: the selected venue's wording and place, or a general one. A model's part in the figures is added where the venue wants it. */
 export function disclosure(p: Project, draft?: Draft): Disclosure {
   const d = baseDisclosure(p, draft);
-  const figures = figureStatementLine(p);
+  const figures = [figureStatementLine(p), diagramStatementLine(p)].filter(Boolean).join(" ");
   return figures ? { ...d, text: `${d.text} ${figures}` } : d;
 }
 
@@ -192,19 +194,18 @@ export function toLatex(p: Project, source: Draft): string {
  * Word gets the figure as a picture, then its caption. The picture is the SVG with a 300 dpi PNG as the fallback for
  * versions of Word that cannot show SVG. If the PNG cannot be rendered, the caption and a line naming the SVG file stay.
  */
-async function wordFigure(f: FigurePlan["items"][number]): Promise<Paragraph[]> {
+async function wordFigure(f: PlacedFigure): Promise<Paragraph[]> {
   const { caption, pointer } = figureWordLines(f);
   const captionPara = new Paragraph({ spacing: { before: 120, after: 160 }, children: [new TextRun({ text: caption, size: 20, bold: false })] });
   try {
-    const png = await svgToPng(f.svg, f.widthMm);
+    // Diagrams use bundled fonts that Word does not have: they go in as the 600 dpi PNG, drawn with those fonts.
+    const png = isDiagram(f) ? await svgToPng(f.svg, f.widthMm, f.png.dpi, f.png.options) : await svgToPng(f.svg, f.widthMm);
     const widthPx = Math.round((f.widthMm / 25.4) * 96);
-    const picture = new ImageRun({
-      type: "svg",
-      data: Buffer.from(f.svg, "utf8"),
-      fallback: { type: "png", data: png.data },
-      transformation: { width: widthPx, height: Math.round((widthPx * png.height) / png.width) },
-      altText: { name: `figure-${f.spec.id}`, title: f.caption.title, description: f.caption.alt },
-    });
+    const size = { width: widthPx, height: Math.round((widthPx * png.height) / png.width) };
+    const altText = { name: `figure-${f.spec.id}`, title: f.caption.title, description: f.caption.alt };
+    const picture = isDiagram(f)
+      ? new ImageRun({ type: "png", data: png.data, transformation: size, altText })
+      : new ImageRun({ type: "svg", data: Buffer.from(f.svg, "utf8"), fallback: { type: "png", data: png.data }, transformation: size, altText });
     return [new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 160 }, children: [picture] }), captionPara];
   } catch {
     return [new Paragraph({ spacing: { before: 120, after: 40 }, children: [new TextRun({ text: caption, size: 20 })] }), new Paragraph({ spacing: { after: 160 }, children: [new TextRun({ text: pointer, size: 18, italics: true })] })];
@@ -342,6 +343,7 @@ export async function exportAll(p: Project, draft: Draft, flags: Flag[], formats
     writeFileSync(join(out, name), data);
     written.push(join("out", name));
   };
+  const diagrams = await prepareDiagrams(p); // drawn first: the exports below place them from the cache
   if (formats.includes("md")) put("paper.md", toMarkdown(p, draft));
   if (formats.includes("tex")) {
     put("paper.tex", toLatex(p, draft));
@@ -353,5 +355,6 @@ export async function exportAll(p: Project, draft: Draft, flags: Flag[], formats
   if (formats.includes("docx")) put("paper.docx", await toDocx(p, draft));
   if (formats.includes("html")) put("report.html", reportHtml(p, draft, flags));
   written.push(...writeFigureFiles(p, buildFigurePlan(p), out));
+  written.push(...(await writeDiagramFiles(diagrams.items, out)));
   return written;
 }

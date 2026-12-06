@@ -1,0 +1,414 @@
+{
+  "diagrams": [
+    {
+      "id": "survey-pipeline",
+      "title": "Analysis pipeline for the survey study.",
+      "theme": "clean",
+      "nodes": [
+        {
+          "id": "responses",
+          "label": "Survey responses",
+          "sub": "412 participants",
+          "icon": "survey",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "clean",
+          "label": "Clean and code",
+          "sub": "exclusion rules",
+          "icon": "preprocess",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "model",
+          "label": "Mixed-effects model",
+          "sub": "random intercepts",
+          "icon": "statistics",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "table",
+          "label": "Result tables",
+          "sub": "effects and CIs",
+          "icon": "table",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "report",
+          "label": "Figures and report",
+          "icon": "chart",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "responses",
+          "to": "clean",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "clean",
+          "to": "model",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "model",
+          "to": "table",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "table",
+          "to": "report",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rag-pipeline",
+      "title": "Hybrid retrieval-augmented answering pipeline.",
+      "theme": "illustrated",
+      "stages": [
+        {
+          "id": "prep",
+          "title": "Data preparation",
+          "color": "blue"
+        },
+        {
+          "id": "retrieve",
+          "title": "Hybrid retrieval",
+          "color": "green"
+        },
+        {
+          "id": "answer",
+          "title": "Answer and evaluate",
+          "color": "orange"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "corpus",
+          "label": "Paper corpus",
+          "sub": "PDF to plain text",
+          "icon": "corpus",
+          "shape": "pages",
+          "stage": "prep",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "chunk",
+          "label": "Chunk and embed",
+          "sub": "512-token chunks",
+          "icon": "embedding",
+          "stage": "prep",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "index",
+          "label": "Index",
+          "sub": "chunks and vectors",
+          "icon": "database",
+          "shape": "database",
+          "stage": "retrieve",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "dense",
+          "label": "Dense search",
+          "sub": "embedding similarity",
+          "icon": "search",
+          "stage": "retrieve",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "sparse",
+          "label": "Keyword search",
+          "sub": "BM25 scores",
+          "icon": "retrieval",
+          "stage": "retrieve",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "fuse",
+          "label": "Fuse and rerank",
+          "sub": "reciprocal rank fusion",
+          "icon": "fuse",
+          "stage": "retrieve",
+          "claimIds": [
+            "m5"
+          ]
+        },
+        {
+          "id": "llm",
+          "label": "Language model",
+          "sub": "reads the top passages",
+          "icon": "llm",
+          "shape": "model",
+          "stage": "answer",
+          "claimIds": [
+            "m6"
+          ],
+          "badges": [
+            "frozen"
+          ]
+        },
+        {
+          "id": "answer",
+          "label": "Answer with citations",
+          "icon": "response",
+          "shape": "bubble",
+          "stage": "answer",
+          "claimIds": [
+            "m6"
+          ]
+        },
+        {
+          "id": "eval",
+          "label": "Evaluation",
+          "sub": "recall and faithfulness",
+          "icon": "evaluation",
+          "stage": "answer",
+          "claimIds": [
+            "m7"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "corpus",
+          "to": "chunk",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "chunk",
+          "to": "index",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "index",
+          "to": "dense",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "index",
+          "to": "sparse",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "dense",
+          "to": "fuse",
+          "label": "top 50",
+          "claimIds": [
+            "m5"
+          ]
+        },
+        {
+          "from": "sparse",
+          "to": "fuse",
+          "label": "top 50",
+          "claimIds": [
+            "m5"
+          ]
+        },
+        {
+          "from": "fuse",
+          "to": "llm",
+          "label": "top-k context",
+          "claimIds": [
+            "m6"
+          ]
+        },
+        {
+          "from": "llm",
+          "to": "answer",
+          "claimIds": [
+            "m6"
+          ]
+        },
+        {
+          "from": "answer",
+          "to": "eval",
+          "claimIds": [
+            "m7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "training-loop",
+      "title": "Adapter training with a frozen encoder.",
+      "theme": "illustrated",
+      "stages": [
+        {
+          "id": "data",
+          "title": "Input",
+          "color": "blue"
+        },
+        {
+          "id": "net",
+          "title": "Model",
+          "color": "purple"
+        },
+        {
+          "id": "opt",
+          "title": "Training signal",
+          "color": "orange"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "scan",
+          "label": "Training image",
+          "icon": "image",
+          "shape": "thumbnail",
+          "stage": "data",
+          "claimIds": [
+            "m1"
+          ],
+          "image": "images/scan.svg"
+        },
+        {
+          "id": "encoder",
+          "label": "Pretrained encoder",
+          "sub": "frozen backbone",
+          "icon": "encoder",
+          "stage": "net",
+          "claimIds": [
+            "m2"
+          ],
+          "badges": [
+            "frozen"
+          ]
+        },
+        {
+          "id": "adapter",
+          "label": "Adapter layers",
+          "sub": "low-rank, 1.2M weights",
+          "icon": "module",
+          "stage": "net",
+          "claimIds": [
+            "m3"
+          ],
+          "badges": [
+            "trainable"
+          ]
+        },
+        {
+          "id": "head",
+          "label": "Classifier head",
+          "icon": "classifier",
+          "stage": "net",
+          "claimIds": [
+            "m3"
+          ],
+          "badges": [
+            "trainable"
+          ]
+        },
+        {
+          "id": "loss",
+          "label": "Cross-entropy loss",
+          "icon": "loss",
+          "stage": "opt",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "opt",
+          "label": "Optimizer",
+          "sub": "AdamW",
+          "icon": "optimizer",
+          "stage": "opt",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "scan",
+          "to": "encoder",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "encoder",
+          "to": "adapter",
+          "label": "features",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "adapter",
+          "to": "head",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "head",
+          "to": "loss",
+          "label": "logits",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "loss",
+          "to": "opt",
+          "label": "gradient",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "opt",
+          "to": "adapter",
+          "label": "weight update",
+          "style": "feedback",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ]
+    }
+  ]
+}

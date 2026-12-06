@@ -32,6 +32,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.14.0
         version: 1.14.0(zod@4.6.7)
+      '@hpcc-js/wasm-graphviz':
+        specifier: 1.32.0
+        version: 1.32.0
       '@resvg/resvg-wasm':
         specifier: 2.6.2
         version: 2.6.2
@@ -65,6 +68,9 @@ packages:
   '@babel/runtime@7.29.16':
     resolution: {integrity: sha512-LKBjGopxrQE0aFucNL69OyyyF143MOWUULEOftU3oCgyD35Sy84UUpVnt/sNvTb7ZmCyALSt7om+fojlW35zYQ==}
     engines: {node: '>=6.9.0'}
+
+  '@hpcc-js/wasm-graphviz@1.32.0':
+    resolution: {integrity: sha512-7hBB4WIgqIJTv9U6EGb2SXtDFAlqSYgaL+9wLSeHz4vIqjf4bGRJcaDw2uVDH9CxM/09fOvnzc98sXj0qCZvaQ==}
 
   '@opentelemetry/api@1.10.0':
     resolution: {integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==}
@@ -153,6 +159,8 @@ snapshots:
       zod: 4.6.7
 
   '@babel/runtime@7.29.16': {}
+
+  '@hpcc-js/wasm-graphviz@1.32.0': {}
 
   '@opentelemetry/api@1.10.0': {}
 

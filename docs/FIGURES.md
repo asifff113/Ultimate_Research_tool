@@ -77,7 +77,7 @@ The demo in [`examples/figure-demo`](../examples/figure-demo) has one figure of 
 
 ## Citing a figure
 
-Write `[fig:recall-by-dataset]` in your text. It becomes "Figure 3" in Markdown, HTML and Word and `Figure~\ref{fig:recall-by-dataset}` in LaTeX. The number is the figure's position in `figures.json` (1-based). A typed "Figure 3" or "Fig. 3" counts as a citation too. Each figure is placed after the paragraph that cites it; figures nobody cites go after the body (and are flagged, URT401).
+Write `[fig:recall-by-dataset]` in your text. It becomes "Figure 3" in Markdown, HTML and Word and `Figure~\ref{fig:recall-by-dataset}` in LaTeX. The number is the figure's position in `figures.json` (1-based), after any method diagrams (see [DIAGRAMS.md](DIAGRAMS.md)), which are numbered first. A typed "Figure 3" or "Fig. 3" counts as a citation too. Each figure is placed after the paragraph that cites it; figures nobody cites go after the body (and are flagged, URT401).
 
 ## How the chart is chosen
 
