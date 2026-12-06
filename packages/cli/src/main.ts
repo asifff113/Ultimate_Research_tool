@@ -2,8 +2,8 @@
 // urt: you do the research, it writes the paper.
 
 import { parseArgs } from "node:util";
-import { resolve, join, basename } from "node:path";
-import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
+import { resolve, join, basename, dirname } from "node:path";
+import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from "node:fs";
 import { z } from "zod";
 import {
   initProject, loadProject, createModel, structured, summarize, RULES, type Flag, refCount, loadSkills, genreSpecialties,
@@ -15,6 +15,8 @@ import {
   openDocument, summarizeDocument, askDocument, readingMarkdown,
   searchLiterature, addToReadingList, readReadingList, addToBib, Search, writeState, SOURCES, type Source,
   loadFigureSpecs, saveFigureSpecs, inferSpecs, buildFigurePlan, writeFigureFiles, chooseChart, proposeTitle, validateAll, hasErrors, describeProfile, FIGURE_PROFILES, FIGURE_RULES, FigureSpec, type FigureIssue,
+  loadDiagramSpecs, upsertDiagram, prepareDiagrams, writeDiagramFiles, galleryHtml, parseDiagramSource, proposeDiagram, checkDiagramSpec, ledgerClaims, iconIds, iconKeywords, matchIcon,
+  figuresHtmlPage, EMPTY_PLAN, DIAGRAM_THEMES, DIAGRAM_RULES, TEXT_FORM_HELP, type DiagramSpec,
   isProjectFolder, createSession, openSession, updatePoint, mergeUp, draftResponses, savePlan, sessionFile, letterFolder, writeLetter, progress, targetStatus, type Session,
 } from "@urt/core";
 import { runStep, modelFor, type Step, quickWrite, quickRevise, newProjectDir, pickLocalModel, openPaperArg, toolModel, whereItRuns } from "./run.ts";
@@ -76,6 +78,17 @@ Step by step:
                     --table <name>  (re)draw one table   --chart dot|line|bar|heatmap|forest   --profile <id>   --width single|double|<mm>
                     --ai  let the project's model choose the chart type and write the title (disclosed in the AI-use statement)
                     --profiles  list the export profiles (Nature, Elsevier, IEEE, PLOS, …)   --list  validate only, draw nothing
+  diagram [dir]     Draw method and pipeline diagrams (code draws them; a model may only propose the steps)
+                    Writes out/figures/: SVG, 600 dpi PNG, LaTeX snippet, caption and alt text. Specs are kept in diagrams.json.
+                    Cite one in the text with [fig:id]; diagrams are numbered before charts.
+                    diagram add <file>             a spec (JSON or YAML), the text form, or basic Mermaid (flowchart LR, A[Label] --> B)
+                    diagram propose [dir]          a model proposes the steps from the ledger's method claims; you approve the
+                                                   arrows as plain text first (steps without a ledger claim are dropped)
+                    diagram gallery [dir]          your diagram in every theme and both directions on one page (out/diagrams-gallery.html)
+                    diagram theme <id> <theme> [LR|TB]   save the theme (classic, clean, illustrated, 3d, sketch) you picked
+                    diagram icons [word]           the icon vocabulary (about 170), or those matching a word
+                    --id <id>  name or select one diagram   --list  check only   --yes  approve a proposal without asking
+                    --text-form  show the text form
   models [dir]      Test the configured model with a small request
 
 Models:
@@ -122,6 +135,8 @@ async function main() {
       to: { type: "string" },
       reading: { type: "boolean" },
       table: { type: "string" },
+      id: { type: "string" },
+      "text-form": { type: "boolean" },
       chart: { type: "string" },
       profile: { type: "string" },
       width: { type: "string" },
@@ -241,6 +256,7 @@ async function main() {
   if (cmd === "serve") return serve(dir, Number(values.port ?? 4477));
   if (cmd === "models") return probe(dir);
   if (cmd === "figure" || cmd === "figures") return figureCommand(dir, values);
+  if (cmd === "diagram" || cmd === "diagrams") return diagramCommand(positionals.slice(1), values);
 
   if (cmd === "check" && values.rules) {
     for (const [id, r] of Object.entries(RULES).sort(([a], [b]) => a.localeCompare(b))) console.log(`  ${bold(id)}  ${r.title} ${dim(`(${r.severity})`)}${r.explain ? `\n          ${dim(r.explain)}` : ""}`);
@@ -352,6 +368,7 @@ async function figureCommand(dir: string, values: { table?: string; chart?: stri
   }
   if (changed) say(`Saved ${specs.length} figure spec(s) in ${saveFigureSpecs(dir, specs)}`);
 
+  await prepareDiagrams(p); // diagrams are numbered first, so the charts' numbers must know about them
   const plan = buildFigurePlan(p, { specs });
   const show = (i: FigureIssue) => `    ${i.severity === "error" ? red(i.rule) : i.severity === "warning" ? yellow(i.rule) : dim(i.rule)} ${i.message}${i.fix ? dim(` → ${i.fix}`) : ""}`;
   for (const item of plan.items) {
@@ -370,6 +387,137 @@ async function figureCommand(dir: string, values: { table?: string; chart?: stri
   if (values.list) return;
   const written = writeFigureFiles(p, plan, values.out ? resolve(values.out) : paths(dir).out);
   if (written.length) console.log(green("\nWritten:") + "\n" + written.map((w) => `  ${w}`).join("\n"));
+}
+
+type DiagramValues = { id?: string; list?: boolean; yes?: boolean; out?: string; provider?: string; model?: string; "text-form"?: boolean };
+
+const SUBCOMMANDS = ["draw", "gallery", "theme", "icons", "add", "propose", "list"];
+
+async function diagramCommand(args: string[], values: DiagramValues) {
+  if (values["text-form"]) return void console.log(TEXT_FORM_HELP);
+  const sub = SUBCOMMANDS.includes(args[0] ?? "") ? args[0]! : "draw";
+  const rest = sub === args[0] ? args.slice(1) : args;
+  const say = (m: string) => console.log(`${cyan("›")} ${m}`);
+  if (sub === "icons") {
+    const word = rest.join(" ").trim();
+    const ids = iconIds();
+    if (word) {
+      const m = matchIcon(word);
+      const hits = ids.filter((id) => id.includes(word.toLowerCase()) || iconKeywords(id).some((k) => k.includes(word.toLowerCase())));
+      console.log(m ? `${bold(word)} is drawn as ${bold(m.id)}.` : `${bold(word)} matches no icon.`);
+      for (const id of hits) console.log(`  ${id.padEnd(18)} ${dim(iconKeywords(id).join(" "))}`);
+      return;
+    }
+    console.log(bold(`${ids.length} icons`) + dim(" (set a node's \"icon\" to one of these ids; any other word is matched by keyword)"));
+    for (const id of ids) console.log(`  ${id.padEnd(18)} ${dim(iconKeywords(id).filter((k) => k !== id).join(" "))}`);
+    return;
+  }
+  if (sub === "theme") {
+    const [id, theme, ...more] = rest;
+    if (!id || !theme) throw new Error("Usage: urt diagram theme <id> <theme> [LR|TB] [dir]");
+    if (!(DIAGRAM_THEMES as readonly string[]).includes(theme)) throw new Error(`Theme "${theme}" is not one of ${DIAGRAM_THEMES.join(", ")}.`);
+    const direction = more.find((x) => x === "LR" || x === "TB");
+    const dir = resolve(more.find((x) => x !== direction) ?? ".");
+    const spec = loadDiagramSpecs(dir).specs.find((x) => x.id === id);
+    if (!spec) throw new Error(`No diagram "${id}" in diagrams.json.`);
+    upsertDiagram(dir, { ...spec, theme: theme as DiagramSpec["theme"], ...(direction ? { direction } : {}) });
+    say(`${id}: theme ${bold(theme)}${direction ? `, direction ${direction}` : ""} saved in diagrams.json.`);
+    return drawDiagrams(dir, values, true);
+  }
+  if (sub === "add") {
+    const [file, dirArg] = rest;
+    if (!file) throw new Error(`Usage: urt diagram add <file> [dir] [--id <id>]\n\n${TEXT_FORM_HELP}`);
+    const dir = resolve(dirArg ?? ".");
+    const parsed = parseDiagramSource(readFileSync(resolve(file), "utf8"), values.id ? `${values.id}.txt` : basename(file));
+    for (const pr of parsed.problems) console.log(`  ${yellow("!")} ${pr}`);
+    if (!parsed.specs.length) throw new Error("No diagram could be read from that file.");
+    for (const spec of parsed.specs) {
+      upsertDiagram(dir, values.id && parsed.specs.length === 1 ? { ...spec, id: values.id } : spec);
+      say(`Saved diagram ${bold(values.id && parsed.specs.length === 1 ? values.id : spec.id)} (${spec.nodes.length} steps, ${spec.edges.length} arrows)`);
+    }
+    return drawDiagrams(dir, values);
+  }
+  const dir = resolve(rest[0] ?? ".");
+  if (sub === "list") {
+    const { specs, issues } = loadDiagramSpecs(dir);
+    const ledger = ledgerClaims(dir);
+    for (const i of issues) console.log(`  ${red(i.rule)} ${i.message}`);
+    if (!specs.length) console.log(dim("No diagrams yet. Start with: urt diagram propose, or urt diagram add <file>"));
+    for (const sp of specs) {
+      console.log(`${bold(sp.id)}  ${sp.nodes.length} steps, ${sp.edges.length} arrows, theme ${sp.theme}${sp.structureBy === "model" ? yellow(" [structure proposed by a model]") : ""}`);
+      for (const i of checkDiagramSpec(sp, { dir, ledger })) console.log(`    ${i.severity === "error" ? red(i.rule) : i.severity === "warning" ? yellow(i.rule) : dim(i.rule)} ${i.message}${i.fix ? dim(` → ${i.fix}`) : ""}`);
+    }
+    return;
+  }
+  if (sub === "propose") return proposeCommand(dir, values);
+  if (sub === "gallery") {
+    const p = loadProject(dir);
+    const { specs, issues } = loadDiagramSpecs(dir);
+    for (const i of issues) console.log(`  ${red(i.rule)} ${i.message}`);
+    const mine = values.id ? specs.filter((x) => x.id === values.id) : specs;
+    if (!mine.length) throw new Error(values.id ? `No diagram "${values.id}" in diagrams.json.` : "No diagrams yet. Start with: urt diagram propose, or urt diagram add <file>");
+    say(`Drawing ${mine.length} diagram(s) in ${DIAGRAM_THEMES.length} themes and both directions…`);
+    const html = await galleryHtml(mine, { title: p.config.title, ctx: { dir, ledger: ledgerClaims(dir) } });
+    const file = join(values.out ? resolve(values.out) : paths(dir).out, "diagrams-gallery.html");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, html, "utf8");
+    console.log(green(`\nGallery: ${file}`));
+    console.log(dim("Open it, pick a theme, and press its button: it copies the command that saves the theme in diagrams.json."));
+    return;
+  }
+  return drawDiagrams(dir, values);
+}
+
+async function drawDiagrams(dir: string, values: DiagramValues, quiet = false) {
+  const p = loadProject(dir);
+  const plan = await prepareDiagrams(p);
+  const show = (i: { rule: string; severity: string; message: string; fix?: string }) => `    ${i.severity === "error" ? red(i.rule) : i.severity === "warning" ? yellow(i.rule) : dim(i.rule)} ${i.message}${i.fix ? dim(` → ${i.fix}`) : ""}`;
+  if (!plan.count && !plan.issues.length) return void console.log(dim("No diagrams yet. Start with: urt diagram propose, or urt diagram add <file>"));
+  for (const item of plan.items) {
+    const f = item.fit;
+    console.log(`\n${bold(`Figure ${item.number}`)} ${item.spec.id}: ${f.direction === "LR" ? "left to right" : "top to bottom"}${f.rows > 1 ? `, ${f.rows} ${f.direction === "LR" ? "rows" : "columns"}` : ""}, ${Math.round(item.widthMm)} × ${Math.round(item.heightMm)} mm (${f.column} column), labels ${Math.round(f.labelPt * 10) / 10} pt, theme ${item.theme.label}${item.spec.structureBy === "model" ? yellow(" [structure proposed by a model]") : ""}`);
+    console.log(dim(`  ${item.caption.title}`));
+    for (const i of item.issues.filter((x) => !quiet || x.severity !== "info")) console.log(show(i));
+  }
+  for (const s of plan.skipped) {
+    console.log(`\n${red("Not drawn")} ${s.id}`);
+    for (const i of s.issues) console.log(show(i));
+  }
+  for (const i of plan.issues.filter((x) => !x.diagram)) console.log(show(i));
+  if (plan.skipped.length) process.exitCode = 1;
+  if (values.list) return;
+  const out = values.out ? resolve(values.out) : paths(dir).out;
+  const written = await writeDiagramFiles(plan.items, out);
+  if (plan.items.length) {
+    const page = join(out, "diagrams.html");
+    writeFileSync(page, figuresHtmlPage(p, { ...EMPTY_PLAN, diagrams: plan.items }), "utf8");
+    written.push(join("out", "diagrams.html"));
+  }
+  if (written.length) console.log(green("\nWritten:") + "\n" + written.map((w) => `  ${w}`).join("\n"));
+  void DIAGRAM_RULES;
+}
+
+async function proposeCommand(dir: string, values: DiagramValues) {
+  const p = loadProject(dir);
+  const say = (m: string) => console.log(`${cyan("›")} ${m}`);
+  const ledger = readState(paths(dir).ledger, Ledger);
+  if (!ledger) throw new Error("There is no claim ledger yet. Run `urt ledger` first: the diagram can only show what the ledger's method claims state.");
+  const model = modelFor(p, { current: "diagram" });
+  say(`Model: ${model.provider} / ${model.model} ${model.remote ? yellow("(remote: the method claims are sent to this provider)") : green("(local)")}. It proposes steps and arrows; every one must cite a method claim, and you approve the arrows before anything is drawn.`);
+  const id = values.id ?? "method-pipeline";
+  const proposed = await proposeDiagram(ledger.claims, model, id);
+  console.log(`\n${bold("Proposed diagram")} ${id}\n`);
+  console.log(proposed.edgeList);
+  for (const n of proposed.notes) console.log(yellow(`  ${n}`));
+  if (!values.yes) {
+    if (!process.stdin.isTTY) return void console.log(dim("\nNothing was saved: run it in a terminal to approve, or add --yes."));
+    process.stdout.write(`\nSave this diagram and draw it? (y/N) `);
+    const answer = await new Promise<string>((ok) => process.stdin.once("data", (d) => ok(String(d).trim())));
+    process.stdin.pause();
+    if (!/^y(?:es)?$/i.test(answer)) return void console.log(dim("Nothing was saved. Edit the arrows by hand in diagrams.json, or run it again."));
+  }
+  say(`Saved in ${upsertDiagram(dir, proposed.spec)}`);
+  return drawDiagrams(dir, values);
 }
 
 async function refsCommand(dir: string, values: { offline?: boolean; apply?: boolean; yes?: boolean }) {

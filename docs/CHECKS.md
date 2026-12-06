@@ -86,3 +86,4 @@ Switched on by each genre file.
 | URT402 | A table the text never uses |
 | URT403 | A paragraph that lists four or more values a figure already shows |
 | URT404 | A problem the figure validator found before drawing (FIG001–FIG017, see [FIGURES.md](FIGURES.md)) |
+| URT405 | A problem the diagram checker found before drawing (DGM101–DGM118, see [DIAGRAMS.md](DIAGRAMS.md)); URT401 also covers diagrams the text never cites |

@@ -94,7 +94,7 @@ function licences(inputs: string[]): string {
     if (!existsSync(manifest)) continue;
     const { name, version, license } = JSON.parse(readFileSync(manifest, "utf8")) as { name: string; version: string; license?: string };
     const texts = readdirSync(folder)
-      .filter((f) => /^(licen[cs]e|copying|notice)(\.|$)/i.test(f))
+      .filter((f) => /^(licen[cs]e|copying|notice|third-party-notices)(\.|$)/i.test(f))
       .map((f) => join(folder, f));
     // unpdf keeps the licences of the PDF engine it contains in a folder of their own.
     for (const more of [join(folder, "licenses"), join(folder, "dist", "licenses")])
@@ -106,7 +106,15 @@ function licences(inputs: string[]): string {
   for (const [key, note] of entries) if (key.startsWith("@resvg/resvg-wasm@")) entries.set(key, `${note.replace("No licence file in the package.", "")}Mozilla Public License 2.0, https://www.mozilla.org/en-US/MPL/2.0/. Used unmodified; its source is at https://github.com/yisibl/resvg-js.`);
   const fonts = join(repo, "packages", "core", "fonts");
   const fontTexts = ["README-Latin-Modern.TXT", "GUST-FONT-LICENSE.TXT"].map((f) => readFileSync(join(fonts, f), "utf8").trim());
-  entries.set("font:latin-modern-sans", ["Latin Modern Sans (the font in figures), GUST Font License, unmodified", ...fontTexts].join("\n\n"));
+  entries.set("font:latin-modern", ["Latin Modern Sans and Latin Modern Roman (the fonts in figures and in the classic diagram theme), GUST Font License, unmodified", ...fontTexts].join("\n\n"));
+  // Diagrams: two more fonts, and the pictures of the icon vocabulary (vector bodies in icons.json, and the 3D pictures).
+  const text = (...parts: string[]) => readFileSync(join(repo, "packages", "core", ...parts), "utf8").trim();
+  entries.set("font:inter", ["Inter (the font in diagrams), SIL Open Font License 1.1, unmodified (converted from WOFF to TTF)", text("fonts", "OFL-Inter.txt")].join("\n\n"));
+  entries.set("font:patrick-hand", ["Patrick Hand (the hand-drawn diagram theme), SIL Open Font License 1.1, unmodified (converted from WOFF to TTF)", text("fonts", "OFL-PatrickHand.txt")].join("\n\n"));
+  entries.set("icons:fluent-emoji", ["Fluent Emoji by Microsoft (flat vector bodies and 3D pictures in the diagram icons), MIT License; the pictures are scaled, not redrawn", text("assets", "LICENSES", "FLUENT-EMOJI-MIT.txt")].join("\n\n"));
+  entries.set("icons:lucide", ["Lucide icons (outline versions of the diagram icons), ISC License; some are derived from Feather (MIT)", text("assets", "LICENSES", "LUCIDE-ISC-and-Feather-MIT.txt")].join("\n\n"));
+  // Graphviz, compiled to WebAssembly inside @hpcc-js/wasm-graphviz (Apache-2.0), is under the Eclipse Public License.
+  for (const [key, note] of entries) if (key.startsWith("@hpcc-js/wasm-graphviz@")) entries.set(key, `${note}\n\nThe package contains Graphviz (Eclipse Public License 1.0, https://graphviz.org/license/), used unmodified to place diagram boxes; Graphviz draws nothing in the paper.`);
   const sorted = [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([, text]) => text);
   return `Libraries included in Ultimate Research Tool. Electron's own licences are beside the program.\n\n${sorted.join(`\n\n${"-".repeat(72)}\n\n`)}\n`;
 }

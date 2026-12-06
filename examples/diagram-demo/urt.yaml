@@ -1,0 +1,8 @@
+title: Method diagrams (demo)
+authors: [A. Researcher]
+field: cs-engineering
+paperType: research-article
+venue: elsevier
+model:
+  provider: ollama
+  name: gemma4-coder:latest

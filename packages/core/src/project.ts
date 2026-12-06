@@ -79,6 +79,8 @@ export const paths = (dir: string) => ({
   bib: join(dir, "refs.bib"),
   /** Figure specifications: chart type and column mappings, edited by hand or by `urt figure`. */
   figures: join(dir, "figures.json"),
+  /** Method and pipeline diagrams: stages, nodes and edges with the ledger claims behind them. */
+  diagrams: join(dir, "diagrams.json"),
   samples: join(dir, "samples"),
   skills: join(dir, "skills"),
   state: join(dir, ".urt"),

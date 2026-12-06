@@ -12,6 +12,8 @@ export const RUNTIME_FILES: [string, string][] = [
   ["packages/core/skills", "packages/engine/skills"],
   // Figures in Word: the bundled font, and the PNG renderer's WASM (read by packages/core/src/figure-png.ts).
   ["packages/core/fonts", "packages/engine/fonts"],
+  // Diagrams: the icon vocabulary and the 3D pictures (read by packages/core/src/diagram-icons.ts), and their licences.
+  ["packages/core/assets", "packages/engine/assets"],
   ["packages/core/node_modules/@resvg/resvg-wasm/index_bg.wasm", "packages/engine/wasm/index_bg.wasm"],
   ["packages/cli/web/index.html", "packages/engine/web/index.html"],
   ["benchmarks/leaderboard.json", "benchmarks/leaderboard.json"],
