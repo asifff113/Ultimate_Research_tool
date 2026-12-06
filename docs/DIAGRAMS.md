@@ -9,9 +9,11 @@ pnpm urt diagram theme rag-pipeline illustrated LR examples/diagram-demo   # sav
 pnpm urt diagram add flow.mmd                             # a Mermaid, text-form, JSON or YAML file
 pnpm urt diagram propose                                  # a model proposes steps from the ledger; you approve
 pnpm urt diagram icons retriever                          # the icon vocabulary, or the nearest icon to a word
+pnpm urt diagram flow prisma --template                   # a PRISMA 2020 or CONSORT counts file to fill in
+pnpm urt diagram flow prisma counts.yaml                  # the flow chart, with the sums checked first
 ```
 
-The demo in [`examples/diagram-demo`](../examples/diagram-demo) has three pipelines: a simple linear one, a retrieval pipeline with a branch and a merge in three stages, and a training loop with frozen and trainable parts and a feedback arrow.
+The demo in [`examples/diagram-demo`](../examples/diagram-demo) has three pipelines: a simple linear one, a retrieval pipeline with a branch and a merge in three stages, and a training loop with frozen and trainable parts and a feedback arrow. [`examples/diagram-figures`](../examples/diagram-figures) has four that use the newer pieces below: a three-panel comparison, a token strip with stacked blocks and a mask matrix, a pipeline with a zoom-in callout, and a PRISMA 2020 flow chart. Twenty-five worked specs are in [`packages/core/assets/diagram-examples`](../packages/core/assets/diagram-examples): twenty are structures re-described from real paper figures (the source link is in each `note`), the rest were written for the newer pieces. The planner shows two or three of them to the model, chosen by how much they share with your method claims.
 
 ## What you get
 
@@ -32,7 +34,7 @@ The demo in [`examples/diagram-demo`](../examples/diagram-demo) has three pipeli
 
 A diagram is kept in `diagrams.json` in the project folder (a root file, like `figures.json`). Four ways to write one:
 
-**1. From the ledger, with a model** (`urt diagram propose`). The model is told the method claims and the icon vocabulary, and returns steps and arrows, each with the claim ids that state it. The check then
+**1. From the ledger, with a model** (`urt diagram propose`). The model is told the method claims, the icon vocabulary, a few short rules (5 to 12 steps, one feedback loop, no result charts) and two or three worked examples chosen to resemble your claims, and returns steps and arrows, each with the claim ids that state it. The check then
 
 - drops every step and arrow that cites no *method* claim of the ledger (an observation claim does not count), and says so;
 - maps an icon the vocabulary does not have to the nearest one by keyword;
@@ -85,13 +87,15 @@ index ~> chunk : re-index
 | Field | Meaning |
 |---|---|
 | `nodes[].shape` | `card` (default), `pages` (a corpus), `database`, `model` (a card with a thin inner outline, no extras that could touch an arrow), `bubble` (text a model wrote), `thumbnail` (your own picture: `image`, a PNG, JPEG or SVG in the project folder), `box`, `circle` (a decision, a start, an end). |
-| `nodes[].label`, `sub` | The label, and a few words under it (**five at most**). |
+| `nodes[].label`, `sub` | The label, and a few words under it (**five at most**; up to twelve when they are symbols or values, such as `k = 5, T = 0.7 and p = 0.9`). Both accept the rich-label markup below. |
 | `nodes[].icon` | An id from the vocabulary (`urt diagram icons`). Any other word is matched by keyword. |
 | `nodes[].badges` | `frozen` (snowflake), `trainable` (flame), `optional`, `new`. Each badge in use gets an entry in a legend drawn under the diagram. |
 | `nodes[].color`, `key` | A colour that *carries meaning* (not just grouping), explained by `"key": [{"color": "blue", "text": "your model"}]` (DGM118). Colour names are roles: blue, green, orange, purple, rose, teal, grey; each theme chooses the actual shades. |
 | `nodes[].claimIds`, `edges[].claimIds` | Ids of the ledger's **method** claims that state this step or connection. |
+| `edges[].kind` | What the arrow means: `operation` (a forward step), `gradient` (the backward pass), `data` or `control`. Each has its own colour and line pattern, and the ones in use get an entry in the legend (reword with `arrowKey`). |
+| `edges[].step`, `nodes[].step` | A step number on the arrow or the node's corner, so the reader can follow the order. |
 | `edges[].style` | `solid` (data flow), `dashed` (optional or indirect), `feedback` (returns to an earlier step; dash-dot, drawn around the outside). |
-| `stages` | Labelled, numbered panels. Stage colours only group; they are numbered and titled, so colour is never the only cue. |
+| `stages` | Labelled, numbered panels. Stage colours only group; they are numbered and titled, so colour is never the only cue. A stage with `"parent": "<stage id>"` is drawn inside that stage; one with `"band": true` is a full-width phase band (PRISMA, CONSORT). |
 | `direction` | `auto` (default), `LR` or `TB`. |
 | `wrap` | `auto` (default), `none`, or 2–6 rows. |
 | `width` | `auto` (default), `single`, `double`, or millimetres. |
@@ -100,11 +104,46 @@ index ~> chunk : re-index
 | `structureBy`, `aiModel` | Who proposed the structure. Set by `propose`. |
 | `align` | Groups of node ids that sit side by side. |
 
+## Pieces from real paper figures
+
+These come from a study of 61 published figures (their common shapes, and what a small model can be asked to propose). All of them are plain SVG shapes and text in every theme, and none needs a new dependency.
+
+| Piece | How |
+|---|---|
+| **Multi-panel figure** | `"panels": [{ "id", "title", "nodes", "edges", … }]` instead of `nodes`. Each panel is laid out on its own and placed in a grid at the **same scale**, lettered (a), (b), (c). `"grid": {"cols": 3, "letters": true}` (left out: one to three columns are tried and the largest text wins); `rowLabels` and `colLabels` are headings shared by the rows and columns; one legend covers the figure. |
+| **Zoom-in callout** | `"zoom": [{"panel": "overview", "node": "rerank", "to": "detail"}]` draws a dashed region around the node and two lines out to the panel that shows it expanded. |
+| **Text and code cards** | `"shape": "text"` with `"body"`: a real sentence, with `{{highlighted spans\|rose}}`. `"shape": "code"`: lines of code with coloured tokens in a window frame. |
+| **Chat** | `"shape": "chat"` with `"turns": [{"who": "user", "text": "…"}, {"who": "assistant", …}]`: alternating bubbles (`system` is a grey note). |
+| **Token strip** | `"shape": "tokens"`, `"items": ["The", "cat", "{{sat\|rose}}"]`. |
+| **Stacked blocks** | `"shape": "stack"`, `"items": ["Self-attention", "Feed-forward"]`, `"repeat": "×L"` (a bracket and the multiplier). On other nodes `repeat` draws a ghost copy and a tag. |
+| **Card stack** | `"shape": "cards"`, `"count": 8`: N copies, such as experts, with "×N". |
+| **Matrix or mask** | `"shape": "matrix"`, `"grid": {"rows": 6, "cols": 6, "pattern": "causal"}` (patterns: full, causal, diagonal, checker, blocks, random) or explicit `cells`. |
+| **Cuboid** | `"shape": "cuboid"`: a tensor, with its shape in `sub`. |
+| **Thumbnail upgrades** | `"shape": "thumbnail"` also takes `grid` (a mosaic of rows × columns), `overlay` (a `box` or `mask` over the picture, as fractions of its size), `callouts` (letters on the picture) and `"frame": "screenshot"`. |
+| **Counts in nodes** | `"n": 1030` draws "*n* = 1,030" inside the node. |
+| **Decision, join, more** | `"shape": "diamond"` (a yes/no decision), `"join"` (a small circle: OR, AND), `"dots"` ("…"). |
+| **Hero node** | `"size": "hero"`: the one block that is the point, drawn about 1.3 times larger. Use it once. |
+| **Arrow classes** | `edges[].kind` (above). |
+
+### Rich labels
+
+Labels, notes, items and edge labels may use a little markup, drawn with SVG `tspan` (no extra font): `X_v` and `X_{vision}` (subscript), `W^2` and `W^{-1}` (superscript), `*x*` (italic, for a symbol; the opening `*` follows a space), `{{word|blue}}` (a colour role; `{{word}}` alone is bold) and `\_` `\^` `\*` `\{` for the literal character. Markup that does not close is plain text. The bundled fonts have no maths symbols (∈ ∂ ≤ …): DGM119 reports one before it is drawn as a blank; write `in`, `d`, `<=` instead.
+
+## Flow charts: PRISMA 2020 and CONSORT
+
+```powershell
+pnpm urt diagram flow prisma --template > counts.yaml     # numbers that add up; replace them with yours
+pnpm urt diagram flow prisma counts.yaml                  # check the sums, save prisma-flow in diagrams.json, draw it
+pnpm urt diagram flow consort counts.yaml --claim m3      # the method claim the boxes cite (default: the ledger's first)
+```
+
+The preset supplies the phase bands (Identification, Screening, Included), the side boxes for exclusions, the decision and the arrows; you supply the counts (JSON or YAML). **The sums are checked before anything is drawn** (DGM120): records identified minus records removed is records screened; screened minus excluded is reports sought; sought minus not retrieved is assessed; assessed minus excluded is included (with every reason added up); for CONSORT, assessed minus excluded is randomised, the arms' allocated numbers add up to the number randomised, received plus not received is allocated, and allocated minus lost minus excluded from analysis is analysed. A sum that does not hold is reported with the figure it should have been; the chart is still drawn so you can see it. **The box labels (DGM121) follow the long-standing PRISMA 2020 and CONSORT templates as the tool knows them, and have not been compared with the primary figures: check them against Figure 1 of the published PRISMA 2020 statement and of the CONSORT 2025 statement before submission.** The numbers in the bundled examples are invented.
+
 ## Layout
 
 Graphviz (`@hpcc-js/wasm-graphviz`, pinned, compiled to WebAssembly) is used only for positions: stages are clusters, node sizes are measured from the bundled fonts, and the splines come from its JSON output. Our own code draws everything. Wrapping, the connectors between rows, and feedback loops are routed by our own code.
 
-The tool tries both directions and one to three rows, in the single and the double column of the profile, and keeps the arrangement whose text is largest at the figure's width: one row before a column before stages as rows before anything folded; stages are not cut across rows when a wider column avoids it. Panels stacked on top of each other get one width, with their contents centred. Layouts where a feedback arrow crosses a forward arrow are passed over when a tidy one exists. A stage folded onto two rows gets a plain "(continued)" label on its second piece, shortened or moved when an arrow needs the room. Text stops growing at the profile's largest size. If you set `direction` or `wrap`, that is used. Linear pipelines, stages in panels, branch and merge, two-stream (encoder/decoder, teacher/student) with `align`, feedback loops, long pipelines wrapped onto a second row, and inputs and outputs as thumbnails, page stacks and data icons are all covered by the demos and tests.
+The tool tries both directions and one to three rows, in the single and the double column of the profile, and keeps the arrangement whose text is largest at the figure's width: one row before a column before stages as rows before anything folded; stages are not cut across rows when a wider column avoids it. Panels stacked on top of each other get one width, with their contents centred. Layouts where a feedback arrow crosses a forward arrow are passed over when a tidy one exists. A stage is kept whole when any arrangement allows it; one folded onto two rows gets a plain "(continued)" label on its second piece, shortened or moved when an arrow needs the room. Connectors that meet one side of a node get separate points along it, and a connector whose route would run through an unrelated node goes round by a side channel. Text stops growing at the profile's largest size. If you set `direction` or `wrap`, that is used. Linear pipelines, stages in panels, branch and merge, two-stream (encoder/decoder, teacher/student) with `align`, feedback loops, long pipelines wrapped onto a second row, and inputs and outputs as thumbnails, page stacks and data icons are all covered by the demos and tests.
 
 ## Themes and the gallery
 
@@ -143,6 +182,9 @@ Before drawing (and in `urt check`, rule URT405):
 | DGM116 | warning | A step no arrow touches |
 | DGM117 | warning | A loop of ordinary arrows (mark the returning one `feedback`) |
 | DGM118 | warning | A colour used for meaning without an entry in `key` |
+| DGM119 | warning | A character the theme's bundled font lacks (it would be drawn blank) |
+| DGM120 | warning | Counts in a flow chart that do not add up (the sum it should have been is given) |
+| DGM121 | info | Flow-chart box labels to compare with the published figure |
 
 A diagram with an error is not drawn into the paper; the rest are.
 

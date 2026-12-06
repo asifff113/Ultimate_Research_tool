@@ -1,0 +1,130 @@
+{
+  "diagrams": [
+    {
+      "id": "amplicon-pipeline",
+      "title": "Reads are trimmed, mapped and deduplicated, with optional steps for host removal and consensus calling.",
+      "note": "Structure re-described from https://pmc.ncbi.nlm.nih.gov/articles/PMC11494375/ (Fig 1, caption-level). Level 2: linear with optional steps.",
+      "theme": "clean",
+      "direction": "LR",
+      "nodes": [
+        {
+          "id": "reads",
+          "label": "Raw reads",
+          "icon": "dna",
+          "shape": "pages",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "trim",
+          "label": "Trim adapters",
+          "icon": "filter",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "host",
+          "label": "Remove host reads",
+          "icon": "ban",
+          "badges": [
+            "optional"
+          ],
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "map",
+          "label": "Map to targets",
+          "icon": "map",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "dedup",
+          "label": "Deduplicate",
+          "icon": "recycle",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "cons",
+          "label": "Consensus sequence",
+          "icon": "document",
+          "badges": [
+            "optional"
+          ],
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "rep",
+          "label": "Report",
+          "icon": "chart",
+          "claimIds": [
+            "m5"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "reads",
+          "to": "trim",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "trim",
+          "to": "host",
+          "style": "dashed",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "host",
+          "to": "map",
+          "style": "dashed",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "trim",
+          "to": "map",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "map",
+          "to": "dedup",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "dedup",
+          "to": "cons",
+          "style": "dashed",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "dedup",
+          "to": "rep",
+          "claimIds": [
+            "m5"
+          ]
+        }
+      ]
+    }
+  ]
+}

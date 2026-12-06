@@ -1,0 +1,52 @@
+{
+  "diagrams": [
+    {
+      "id": "finetuning-memory-comparison",
+      "title": "Full fine-tuning, LoRA and QLoRA differ in what is trained and in what precision the base model is stored.",
+      "note": "Structure re-described from https://arxiv.org/html/2305.14314 (Fig 1). Level 4: three parallel stacks with the same layers, drawn as three panels at one scale.",
+      "theme": "clean",
+      "grid": { "cols": 3 },
+      "panels": [
+        {
+          "id": "full",
+          "title": "Full fine-tuning",
+          "direction": "TB",
+          "wrap": "none",
+          "nodes": [
+            { "id": "fo", "label": "Optimizer state", "sub": "32 bit", "icon": "optimizer", "claimIds": ["m1"] },
+            { "id": "fb", "label": "Base model", "sub": "16 bit", "icon": "model", "badges": ["trainable"], "claimIds": ["m1"] }
+          ],
+          "edges": [{ "from": "fo", "to": "fb", "label": "updates", "claimIds": ["m1"] }]
+        },
+        {
+          "id": "lora",
+          "title": "LoRA",
+          "direction": "TB",
+          "wrap": "none",
+          "nodes": [
+            { "id": "la", "label": "Adapters", "sub": "16 bit", "icon": "module", "badges": ["trainable"], "claimIds": ["m2"] },
+            { "id": "lb", "label": "Base model", "sub": "16 bit", "icon": "model", "badges": ["frozen"], "claimIds": ["m2"] }
+          ],
+          "edges": [{ "from": "la", "to": "lb", "label": "gradients", "kind": "gradient", "claimIds": ["m2"] }]
+        },
+        {
+          "id": "qlora",
+          "title": "QLoRA",
+          "direction": "TB",
+          "wrap": "none",
+          "nodes": [
+            { "id": "qo", "label": "Optimizer state", "sub": "paged", "icon": "optimizer", "claimIds": ["m3"] },
+            { "id": "qa", "label": "Adapters", "sub": "16 bit", "icon": "module", "badges": ["trainable"], "claimIds": ["m3"] },
+            { "id": "qb", "label": "Base model", "sub": "4 bit", "icon": "model", "badges": ["frozen"], "claimIds": ["m3"] },
+            { "id": "cpu", "label": "CPU memory", "icon": "cpu", "claimIds": ["m3"] }
+          ],
+          "edges": [
+            { "from": "qo", "to": "qa", "label": "updates", "claimIds": ["m3"] },
+            { "from": "qa", "to": "qb", "label": "gradients", "kind": "gradient", "claimIds": ["m3"] },
+            { "from": "qo", "to": "cpu", "label": "paging", "style": "dashed", "claimIds": ["m3"] }
+          ]
+        }
+      ]
+    }
+  ]
+}

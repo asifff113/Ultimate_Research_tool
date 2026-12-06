@@ -1,0 +1,167 @@
+{
+  "diagrams": [
+    {
+      "id": "voyager-loop",
+      "title": "A curriculum proposes tasks, code is written and checked, and verified skills enter a library for reuse.",
+      "note": "Structure re-described from https://arxiv.org/html/2305.16291 (Fig 2). Level 4: three panels with coloured loop arrows.",
+      "theme": "illustrated",
+      "direction": "LR",
+      "stages": [
+        {
+          "id": "p1",
+          "title": "Curriculum",
+          "color": "purple"
+        },
+        {
+          "id": "p2",
+          "title": "Prompting loop",
+          "color": "blue"
+        },
+        {
+          "id": "p3",
+          "title": "Skills",
+          "color": "orange"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "cur",
+          "label": "Automatic curriculum",
+          "sub": "proposes the next task",
+          "icon": "compass",
+          "stage": "p1",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "prompt",
+          "label": "Iterative prompting",
+          "sub": "code as the action space",
+          "icon": "code",
+          "stage": "p2",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "env",
+          "label": "Environment",
+          "sub": "game world",
+          "icon": "globe",
+          "stage": "p2",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "ver",
+          "label": "Self-verification",
+          "sub": "checks task success",
+          "icon": "check",
+          "stage": "p2",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "lib",
+          "label": "Skill library",
+          "sub": "verified programs",
+          "icon": "database",
+          "shape": "database",
+          "stage": "p3",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "ret",
+          "label": "Skill retrieval",
+          "sub": "top matches by embedding",
+          "icon": "search",
+          "stage": "p3",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "cur",
+          "to": "prompt",
+          "label": "new task",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "prompt",
+          "to": "env",
+          "label": "run program",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "env",
+          "to": "prompt",
+          "label": "errors and state",
+          "style": "feedback",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "env",
+          "to": "ver",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "ver",
+          "to": "prompt",
+          "label": "critique",
+          "style": "feedback",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "ver",
+          "to": "lib",
+          "label": "add skill",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "lib",
+          "to": "ret",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "ret",
+          "to": "prompt",
+          "label": "relevant skills",
+          "style": "dashed",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "env",
+          "to": "cur",
+          "label": "progress",
+          "style": "feedback",
+          "claimIds": [
+            "m1"
+          ]
+        }
+      ]
+    }
+  ]
+}

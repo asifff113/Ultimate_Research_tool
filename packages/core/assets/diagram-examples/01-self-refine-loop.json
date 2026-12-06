@@ -1,0 +1,81 @@
+{
+  "diagrams": [
+    {
+      "id": "self-refine-loop",
+      "title": "A model drafts, critiques its own draft, and refines it.",
+      "note": "Structure re-described from https://arxiv.org/html/2303.17651 (Fig 1). Level 1: three nodes, two feedback arrows.",
+      "theme": "illustrated",
+      "direction": "auto",
+      "nodes": [
+        {
+          "id": "input",
+          "label": "Input",
+          "icon": "prompt",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "model",
+          "label": "Model",
+          "sub": "one model plays all roles",
+          "icon": "llm",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "feedback",
+          "label": "Feedback",
+          "sub": "critique of its own output",
+          "icon": "evaluation",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "refine",
+          "label": "Refine",
+          "sub": "rewrite using the critique",
+          "icon": "pencil",
+          "claimIds": [
+            "m3"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "input",
+          "to": "model",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "model",
+          "to": "feedback",
+          "label": "1 get feedback",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "feedback",
+          "to": "refine",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "refine",
+          "to": "model",
+          "label": "2 refine",
+          "style": "feedback",
+          "claimIds": [
+            "m3"
+          ]
+        }
+      ]
+    }
+  ]
+}

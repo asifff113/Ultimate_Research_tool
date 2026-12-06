@@ -1,0 +1,128 @@
+{
+  "diagrams": [
+    {
+      "id": "moe-layer",
+      "title": "A router sends each input to two of eight experts and mixes their outputs.",
+      "note": "Structure re-described from https://arxiv.org/html/2401.04088 (Fig 1). Level 2: branch and merge with gating weights.",
+      "theme": "clean",
+      "direction": "LR",
+      "nodes": [
+        {
+          "id": "inputs",
+          "label": "Inputs",
+          "icon": "tokens",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "router",
+          "label": "Router",
+          "sub": "picks top two experts",
+          "icon": "split",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "e1",
+          "label": "Expert 1",
+          "icon": "module",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "e2",
+          "label": "Expert 2",
+          "icon": "module",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "e8",
+          "label": "Expert 8",
+          "sub": "not selected",
+          "icon": "module",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "mix",
+          "label": "Weighted sum",
+          "sub": "gating weights",
+          "icon": "plus",
+          "shape": "circle",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "outputs",
+          "label": "Outputs",
+          "icon": "response",
+          "claimIds": [
+            "m3"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "inputs",
+          "to": "router",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "router",
+          "to": "e1",
+          "label": "weight",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "router",
+          "to": "e2",
+          "label": "weight",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "router",
+          "to": "e8",
+          "label": "skipped",
+          "style": "dashed",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "e1",
+          "to": "mix",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "e2",
+          "to": "mix",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "mix",
+          "to": "outputs",
+          "claimIds": [
+            "m3"
+          ]
+        }
+      ]
+    }
+  ]
+}

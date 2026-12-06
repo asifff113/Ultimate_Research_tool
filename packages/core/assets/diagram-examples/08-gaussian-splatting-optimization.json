@@ -1,0 +1,142 @@
+{
+  "diagrams": [
+    {
+      "id": "gaussian-splatting-optimization",
+      "title": "Gaussians start from sparse points and are optimised against the target images by gradient steps.",
+      "note": "Structure re-described from https://arxiv.org/html/2308.04079 (Fig 2). Level 2: loop; operation flow is solid, gradient flow is feedback.",
+      "theme": "classic",
+      "direction": "LR",
+      "nodes": [
+        {
+          "id": "sfm",
+          "label": "SfM points",
+          "sub": "sparse point cloud",
+          "icon": "cluster",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "init",
+          "label": "Initialization",
+          "icon": "seedling",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "gauss",
+          "label": "3D Gaussians",
+          "icon": "atom",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "cam",
+          "label": "Camera",
+          "icon": "camera",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "proj",
+          "label": "Projection",
+          "icon": "eye",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "rast",
+          "label": "Tile rasterizer",
+          "sub": "differentiable",
+          "icon": "gpu",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "img",
+          "label": "Image",
+          "icon": "image",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "adc",
+          "label": "Adaptive density control",
+          "sub": "split, clone, prune",
+          "icon": "gear",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "sfm",
+          "to": "init",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "init",
+          "to": "gauss",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "gauss",
+          "to": "proj",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "cam",
+          "to": "proj",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "proj",
+          "to": "rast",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "rast",
+          "to": "img",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "img",
+          "to": "adc",
+          "label": "loss gradient",
+          "claimIds": [
+            "m4"
+          ],
+          "kind": "gradient"
+        },
+        {
+          "from": "adc",
+          "to": "gauss",
+          "label": "update",
+          "style": "feedback",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ]
+    }
+  ]
+}

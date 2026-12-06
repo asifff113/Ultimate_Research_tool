@@ -1,0 +1,181 @@
+{
+  "diagrams": [
+    {
+      "id": "llm-controller-workflow",
+      "title": "A language model plans tasks, selects expert models, runs them and writes the response.",
+      "note": "Structure re-described from https://arxiv.org/html/2303.17580 (Fig 2). Level 4: four numbered stages with a branch into parallel experts.",
+      "theme": "illustrated",
+      "direction": "LR",
+      "stages": [
+        {
+          "id": "s1",
+          "title": "Task planning",
+          "color": "blue"
+        },
+        {
+          "id": "s2",
+          "title": "Model selection",
+          "color": "green"
+        },
+        {
+          "id": "s3",
+          "title": "Task execution",
+          "color": "orange"
+        },
+        {
+          "id": "s4",
+          "title": "Response generation",
+          "color": "purple"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "req",
+          "label": "User request",
+          "icon": "human",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "plan",
+          "label": "Task planning",
+          "sub": "parse into subtasks",
+          "icon": "agent",
+          "stage": "s1",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "sel",
+          "label": "Model selection",
+          "sub": "match tasks to experts",
+          "icon": "search",
+          "stage": "s2",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "m1",
+          "label": "Vision expert",
+          "icon": "eye",
+          "stage": "s3",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "m2",
+          "label": "Speech expert",
+          "icon": "speaker",
+          "stage": "s3",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "m3",
+          "label": "Text expert",
+          "icon": "translate",
+          "stage": "s3",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "resp",
+          "label": "Response generation",
+          "sub": "integrate results",
+          "icon": "generation",
+          "stage": "s4",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "out",
+          "label": "Answer",
+          "icon": "response",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "req",
+          "to": "plan",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "plan",
+          "to": "sel",
+          "label": "task list",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "sel",
+          "to": "m1",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "sel",
+          "to": "m2",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "sel",
+          "to": "m3",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "m1",
+          "to": "resp",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "m2",
+          "to": "resp",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "m3",
+          "to": "resp",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "resp",
+          "to": "out",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "align": [
+        [
+          "m1",
+          "m2",
+          "m3"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,190 @@
+{
+  "diagrams": [
+    {
+      "id": "trial-participant-flow",
+      "title": "Participants are screened, randomised to two arms, followed up and analysed.",
+      "note": "Structure re-described from https://www.consort-spirit.org/ (CONSORT flow diagram convention; counts are placeholders). Level 3: study-flow with two arms.",
+      "theme": "classic",
+      "direction": "TB",
+      "stages": [
+        {
+          "id": "arms",
+          "title": "Allocation"
+        },
+        {
+          "id": "fu",
+          "title": "Follow-up"
+        },
+        {
+          "id": "an",
+          "title": "Analysis"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "elig",
+          "label": "Assessed for eligibility",
+          "sub": "n = 420",
+          "icon": "clipboard",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "exc",
+          "label": "Excluded",
+          "sub": "n = 120, reasons listed",
+          "icon": "ban",
+          "shape": "box",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "rand",
+          "label": "Randomised",
+          "sub": "n = 300",
+          "icon": "shuffle",
+          "shape": "circle",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "a1",
+          "label": "Intervention arm",
+          "sub": "n = 150",
+          "icon": "syringe",
+          "stage": "arms",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "a2",
+          "label": "Control arm",
+          "sub": "n = 150",
+          "icon": "pill",
+          "stage": "arms",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "f1",
+          "label": "Followed up",
+          "sub": "lost: n = 10",
+          "icon": "calendar",
+          "stage": "fu",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "f2",
+          "label": "Followed up",
+          "sub": "lost: n = 12",
+          "icon": "calendar",
+          "stage": "fu",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "an1",
+          "label": "Analysed",
+          "sub": "n = 140",
+          "icon": "statistics",
+          "stage": "an",
+          "claimIds": [
+            "m5"
+          ]
+        },
+        {
+          "id": "an2",
+          "label": "Analysed",
+          "sub": "n = 138",
+          "icon": "statistics",
+          "stage": "an",
+          "claimIds": [
+            "m5"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "elig",
+          "to": "exc",
+          "label": "not eligible",
+          "style": "dashed",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "elig",
+          "to": "rand",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "rand",
+          "to": "a1",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "rand",
+          "to": "a2",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "a1",
+          "to": "f1",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "a2",
+          "to": "f2",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "f1",
+          "to": "an1",
+          "claimIds": [
+            "m5"
+          ]
+        },
+        {
+          "from": "f2",
+          "to": "an2",
+          "claimIds": [
+            "m5"
+          ]
+        }
+      ],
+      "align": [
+        [
+          "a1",
+          "a2"
+        ],
+        [
+          "f1",
+          "f2"
+        ],
+        [
+          "an1",
+          "an2"
+        ]
+      ]
+    }
+  ]
+}

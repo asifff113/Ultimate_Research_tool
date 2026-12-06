@@ -4,7 +4,9 @@
 // the vocabulary is mapped to the nearest one by keyword, and the researcher approves the arrows as plain text.
 
 import { z } from "zod";
-import { BADGES, DIAGRAM_SHAPES, DiagramSpec, EDGE_STYLES, type DiagramSpecInput } from "./diagram.ts";
+import { BADGES, DiagramSpec, EDGE_KINDS, EDGE_STYLES, PLANNER_SHAPES, type DiagramSpecInput } from "./diagram.ts";
+import { exampleForPrompt, pickExamples } from "./diagram-examples.ts";
+import { isSymbolic } from "./diagram-rich.ts";
 import { hasIcon, iconVocabulary, matchIcon } from "./diagram-icons.ts";
 import { modelLabel } from "./figure-model.ts";
 import { type ChatModel, structured } from "./llm.ts";
@@ -36,6 +38,7 @@ const Proposal = z.object({
       to: z.string(),
       label: z.string().optional(),
       style: z.string().optional(),
+      kind: z.string().optional(),
       claims: z.array(z.string()).default([]),
     }),
   ),
@@ -87,9 +90,10 @@ export function sanitizeProposal(raw: Proposal, claims: ClaimLike[], id: string,
       notes.push(m ? `Icon "${icon}" for "${label}" is not in the vocabulary; "${m.id}" is used.` : `Icon "${icon}" for "${label}" is not in the vocabulary; none is drawn.`);
       icon = m?.id;
     }
-    const sub = n.sub ? clip(n.sub, 5) : undefined;
-    if (n.sub && sub !== n.sub.trim()) notes.push(`The note under "${label}" was cut to five words.`);
-    const shape = (DIAGRAM_SHAPES as readonly string[]).includes(n.shape ?? "") && n.shape !== "thumbnail" ? (n.shape as (typeof DIAGRAM_SHAPES)[number]) : "card";
+    // a note is five words of prose, or up to twelve when it is symbols and values (k = 5, T = 0.7)
+    const sub = n.sub ? clip(n.sub, isSymbolic(n.sub) ? 12 : 5) : undefined;
+    if (n.sub && sub !== n.sub.trim()) notes.push(`The note under "${label}" was cut to ${isSymbolic(n.sub) ? "twelve" : "five"} words.`);
+    const shape = (PLANNER_SHAPES as readonly string[]).includes(n.shape ?? "") ? (n.shape as (typeof PLANNER_SHAPES)[number]) : "card";
     nodes.push({
       id: nid,
       label: label.slice(0, 60),
@@ -120,7 +124,8 @@ export function sanitizeProposal(raw: Proposal, claims: ClaimLike[], id: string,
     if (seen.has(key) || from === to) continue;
     seen.add(key);
     const style = (EDGE_STYLES as readonly string[]).includes(e.style ?? "") ? (e.style as (typeof EDGE_STYLES)[number]) : "solid";
-    edges.push({ from, to, ...(e.label?.trim() ? { label: e.label.trim().slice(0, 40) } : {}), style, claimIds: ok });
+    const kind = (EDGE_KINDS as readonly string[]).includes(e.kind ?? "") ? (e.kind as (typeof EDGE_KINDS)[number]) : undefined;
+    edges.push({ from, to, ...(e.label?.trim() ? { label: e.label.trim().slice(0, 40) } : {}), style, ...(kind ? { kind } : {}), claimIds: ok });
   }
 
   const usedStages = new Set(nodes.map((n) => n.stage).filter(Boolean));
@@ -161,15 +166,26 @@ export function edgeListText(spec: DiagramSpec): string {
 }
 
 const SYSTEM = `You propose the structure of a method diagram for a research paper. You do not draw anything and you do not write code or coordinates.
-Reply with JSON: title (one sentence), stages (id, title: groups of steps, optional), nodes (id, label, sub, icon, shape, stage, badges, claims), edges (from, to, label, style, claims).
+Reply with JSON: title (one sentence), stages (id, title: groups of steps, optional), nodes (id, label, sub, icon, shape, stage, badges, claims), edges (from, to, label, style, kind, claims).
 Rules:
 - Use only components and connections that the numbered method claims state. Every node and every edge lists the ids of the claims that state it (claims). Do not invent steps.
-- label: two to four words. sub: at most five words, only if the claims give a detail (a size, a name, a setting).
+- label: two to four words. sub: at most five words, or a short symbol or value (k = 5, X_v) if a claim gives one.
 - icon: one id from the icon list below. Never invent an id.
-- shape: card (default), pages (a corpus or a set of documents), database, model (a neural network or language model), bubble (text a model wrote), box, circle (a decision, a start, an end).
+- shape: card (default), pages (a corpus or documents), database, model (a neural network), bubble (text a model wrote), box, circle (a start or end), cards (a set of N items), cuboid (a tensor), diamond (a yes/no decision), join (OR/AND merge), dots (and so on).
 - badges: "frozen" for a model whose weights are not updated, "trainable" for one that is, "optional", "new". Only if a claim says so.
-- edges: style is solid (data flow), dashed (optional or indirect) or feedback (an output that returns to an earlier step, such as a gradient or a critique). Give a short label on every edge that joins a branch or returns.
-- Use at most 12 nodes. Group them in stages only when the claims name phases.`;
+- edges: style is solid, dashed (optional or indirect) or feedback (an output that returns to an earlier step). kind (optional): operation (a forward step), gradient (backward pass), data (what is passed) or control (a signal that decides). Give a short label on every edge that joins a branch, merges or returns. Name training stages on the arrow, not the box, when the nodes are model checkpoints.
+- Prefer 5 to 12 nodes, two to four stages, and at most one feedback loop unless the claims name several. A strip left to right is the normal shape.
+- If the claims give one concrete example (a sentence, a prompt, an image), make it the first node and the last.
+- Use stages only when the claims name phases. Mark what is new in this work with the "new" badge and nothing else.
+- If more than 12 steps are stated, draw the main flow only and say in title that a second diagram should zoom in on the rest.
+- Do not draw result charts, tables or numbers of results; those belong in the chart module. Draw the method.`;
+
+/** Two or three worked examples that resemble the claims, in the reply format (claim ids are illustrative). */
+export function examplesText(methods: ClaimLike[]): string[] {
+  const picks = pickExamples(methods.map((c) => c.text).join(" "), methods.length > 4 ? 2 : 3);
+  if (!picks.length) return [];
+  return ["", "Examples of good structures for other methods (claim ids here are only illustrative; use the real ones above):", ...picks.map((p) => exampleForPrompt(p.file))];
+}
 
 /**
  * Asks the model for the structure, then checks it against the ledger. Throws if the model gives nothing usable;
@@ -184,6 +200,7 @@ export async function proposeDiagram(claims: ClaimLike[], model: ChatModel, id: 
     "",
     "Icon ids (id: keywords):",
     iconVocabulary(),
+    ...examplesText(methods),
   ].join("\n");
   const raw = await structured(model, Proposal, { system: SYSTEM, user, maxTokens: 2500 }, 1);
   const out = sanitizeProposal(raw, claims, id, modelLabel(model));

@@ -1,0 +1,128 @@
+{
+  "diagrams": [
+    {
+      "id": "serving-architecture",
+      "title": "A scheduler assigns requests to workers and a shared block manager tracks where each cache block lives.",
+      "note": "Structure re-described from https://arxiv.org/html/2309.06180 (Fig 4). Level 3: hub with repeated workers; use align.",
+      "theme": "clean",
+      "direction": "LR",
+      "nodes": [
+        {
+          "id": "sched",
+          "label": "Scheduler",
+          "icon": "server",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "kv",
+          "label": "KV cache manager",
+          "sub": "block tables",
+          "icon": "table",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "gpu",
+          "label": "GPU block allocator",
+          "icon": "gpu",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "cpu",
+          "label": "CPU block allocator",
+          "icon": "cpu",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "w0",
+          "label": "Worker 0",
+          "sub": "cache engine, model shard",
+          "icon": "gpu",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "w1",
+          "label": "Worker 1",
+          "sub": "cache engine, model shard",
+          "icon": "gpu",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "wn",
+          "label": "Worker N-1",
+          "sub": "cache engine, model shard",
+          "icon": "gpu",
+          "claimIds": [
+            "m3"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "sched",
+          "to": "kv",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "kv",
+          "to": "gpu",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "kv",
+          "to": "cpu",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "sched",
+          "to": "w0",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "sched",
+          "to": "w1",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "sched",
+          "to": "wn",
+          "claimIds": [
+            "m3"
+          ]
+        }
+      ],
+      "align": [
+        [
+          "w0",
+          "w1",
+          "wn"
+        ],
+        [
+          "gpu",
+          "cpu"
+        ]
+      ]
+    }
+  ]
+}

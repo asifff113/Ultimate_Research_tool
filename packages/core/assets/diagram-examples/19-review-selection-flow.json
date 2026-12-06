@@ -1,0 +1,192 @@
+{
+  "diagrams": [
+    {
+      "id": "review-selection-flow",
+      "title": "Papers from automated and manual searches are filtered by inclusion and quality criteria into the final set.",
+      "note": "Structure re-described from https://arxiv.org/html/2308.10620 (Fig 1). Level 4: wide fan-in from six sources, then five filtering steps.",
+      "theme": "clean",
+      "direction": "LR",
+      "stages": [
+        {
+          "id": "id",
+          "title": "Study identification",
+          "color": "blue"
+        },
+        {
+          "id": "sel",
+          "title": "Study selection",
+          "color": "green"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "rq",
+          "label": "Research questions",
+          "icon": "question",
+          "stage": "id",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "a1",
+          "label": "Database search",
+          "sub": "six venues",
+          "icon": "search",
+          "stage": "id",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "a2",
+          "label": "Manual search",
+          "sub": "key venues",
+          "icon": "book",
+          "stage": "id",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "a3",
+          "label": "Snowballing",
+          "sub": "references and citations",
+          "icon": "link",
+          "stage": "id",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "merge",
+          "label": "Candidate papers",
+          "sub": "tens of thousands",
+          "icon": "corpus",
+          "shape": "pages",
+          "stage": "sel",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "f1",
+          "label": "Title and abstract screen",
+          "icon": "filter",
+          "stage": "sel",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "f2",
+          "label": "Full-text criteria",
+          "icon": "clipboard",
+          "stage": "sel",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "f3",
+          "label": "Quality assessment",
+          "icon": "balance",
+          "stage": "sel",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "final",
+          "label": "Final set",
+          "sub": "a few hundred papers",
+          "icon": "check",
+          "stage": "sel",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "rq",
+          "to": "a1",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "rq",
+          "to": "a2",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "rq",
+          "to": "a3",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "a1",
+          "to": "merge",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "a2",
+          "to": "merge",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "a3",
+          "to": "merge",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "merge",
+          "to": "f1",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "f1",
+          "to": "f2",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "f2",
+          "to": "f3",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "f3",
+          "to": "final",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "wrap": 2,
+      "align": [
+        [
+          "a1",
+          "a2",
+          "a3"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,297 @@
+[
+  {
+    "file": "01-self-refine-loop.json",
+    "level": 1,
+    "title": "A model drafts, critiques its own draft, and refines it.",
+    "tags": [
+      "loop",
+      "numbered-arrows"
+    ],
+    "nodes": 4,
+    "edges": 4,
+    "stages": 0,
+    "theme": "illustrated",
+    "source": "Structure re-described from https://arxiv.org/html/2303.17651 (Fig 1). Level 1: three nodes, two feedback arrows."
+  },
+  {
+    "file": "02-agent-computer-interface.json",
+    "level": 2,
+    "title": "An agent edits a repository through an interface of simple commands and receives feedback written for it.",
+    "tags": [
+      "three-panels",
+      "feedback"
+    ],
+    "nodes": 4,
+    "edges": 4,
+    "stages": 3,
+    "theme": "illustrated",
+    "source": "Structure re-described from https://arxiv.org/html/2405.15793 (Fig 1). Level 2: three panels, each with one or two nodes, forward and return arrows."
+  },
+  {
+    "file": "03-amplicon-pipeline.json",
+    "level": 2,
+    "title": "Reads are trimmed, mapped and deduplicated, with optional steps for host removal and consensus calling.",
+    "tags": [
+      "bio-pipeline",
+      "optional-steps"
+    ],
+    "nodes": 7,
+    "edges": 7,
+    "stages": 0,
+    "theme": "clean",
+    "source": "Structure re-described from https://pmc.ncbi.nlm.nih.gov/articles/PMC11494375/ (Fig 1, caption-level). Level 2: linear with optional steps."
+  },
+  {
+    "file": "04-dpo-vs-rlhf.json",
+    "level": 2,
+    "title": "RLHF fits a reward model and then runs reinforcement learning; DPO optimises the language model directly on the preferences.",
+    "tags": [
+      "compare-two-pipelines",
+      "feedback"
+    ],
+    "nodes": 5,
+    "edges": 4,
+    "stages": 2,
+    "theme": "clean",
+    "source": "Structure re-described from https://arxiv.org/html/2305.18290 (Fig 1). Level 2: two panels with same-shaped steps, compare."
+  },
+  {
+    "file": "05-llava-architecture.json",
+    "level": 2,
+    "title": "An image encoder and a projection feed visual tokens to a language model together with the instruction.",
+    "tags": [
+      "two-inputs-merge",
+      "symbol-labels"
+    ],
+    "nodes": 6,
+    "edges": 5,
+    "stages": 0,
+    "theme": "clean",
+    "source": "Structure re-described from https://arxiv.org/html/2304.08485 (Fig 1). Level 2: two inputs merge into one model. Symbol-style labels in the original."
+  },
+  {
+    "file": "06-moe-layer.json",
+    "level": 2,
+    "title": "A router sends each input to two of eight experts and mixes their outputs.",
+    "tags": [
+      "branch-merge",
+      "dashed-unused-branch"
+    ],
+    "nodes": 7,
+    "edges": 7,
+    "stages": 0,
+    "theme": "clean",
+    "source": "Structure re-described from https://arxiv.org/html/2401.04088 (Fig 1). Level 2: branch and merge with gating weights."
+  },
+  {
+    "file": "07-controlnet-block.json",
+    "level": 3,
+    "title": "A locked copy of a block keeps what the model knows; a trainable copy learns the new condition through zero-initialised layers.",
+    "tags": [
+      "two-stream",
+      "frozen-trainable"
+    ],
+    "nodes": 8,
+    "edges": 8,
+    "stages": 0,
+    "theme": "3d",
+    "source": "Structure re-described from https://arxiv.org/html/2302.05543 (Fig 2). Level 3: two streams, frozen and trainable, joined by sums."
+  },
+  {
+    "file": "08-gaussian-splatting-optimization.json",
+    "level": 3,
+    "title": "Gaussians start from sparse points and are optimised against the target images by gradient steps.",
+    "tags": [
+      "loop",
+      "two-arrow-types",
+      "classic"
+    ],
+    "nodes": 8,
+    "edges": 8,
+    "stages": 0,
+    "theme": "classic",
+    "source": "Structure re-described from https://arxiv.org/html/2308.04079 (Fig 2). Level 2: loop; operation flow is solid, gradient flow is feedback."
+  },
+  {
+    "file": "09-graphrag-pipeline.json",
+    "level": 3,
+    "title": "Documents are turned into a graph index, then into community summaries, and queries are answered from the summaries.",
+    "tags": [
+      "staged",
+      "long-linear",
+      "wrap"
+    ],
+    "nodes": 9,
+    "edges": 8,
+    "stages": 2,
+    "theme": "illustrated",
+    "source": "Structure re-described from https://arxiv.org/html/2404.16130 (Fig 1). Level 3: seven steps in two stages, a model at three of them."
+  },
+  {
+    "file": "10-meta-programming-roles.json",
+    "level": 3,
+    "title": "Roles hand structured documents down an assembly line from requirements to tested code.",
+    "tags": [
+      "role-chain",
+      "people",
+      "feedback",
+      "wrap"
+    ],
+    "nodes": 7,
+    "edges": 7,
+    "stages": 0,
+    "theme": "illustrated",
+    "source": "Structure re-described from https://arxiv.org/html/2308.00352 (Fig 1). Level 3: a role chain with the document each role produces."
+  },
+  {
+    "file": "11-opinion-survey-pipeline.json",
+    "level": 3,
+    "title": "Survey questions are given to a language model with optional context about a group, and its answer distribution is compared with the group's.",
+    "tags": [
+      "social-science",
+      "alternatives",
+      "evaluation-design"
+    ],
+    "nodes": 7,
+    "edges": 6,
+    "stages": 0,
+    "theme": "clean",
+    "source": "Structure re-described from https://arxiv.org/html/2303.17548 (Fig 1). Level 3: three context forms as alternatives, compared to survey data."
+  },
+  {
+    "file": "12-prisma-flow.json",
+    "level": 3,
+    "title": "Records are identified, screened for title and abstract, assessed in full text, and included.",
+    "tags": [
+      "flow-chart",
+      "counts-in-nodes",
+      "exclusion-side-boxes",
+      "study-flow"
+    ],
+    "nodes": 8,
+    "edges": 7,
+    "stages": 4,
+    "theme": "classic",
+    "source": "Structure re-described from https://pmc.ncbi.nlm.nih.gov/articles/PMC2714657/ (Fig 1, a 2009 template; counts are placeholders). Level 3: funnel with exclusion side-boxes."
+  },
+  {
+    "file": "13-r1-training-lineage.json",
+    "level": 3,
+    "title": "A base model passes through supervised and reinforcement stages, each producing the checkpoint the next stage starts from.",
+    "tags": [
+      "lineage",
+      "edge-labels-as-actions",
+      "wrap"
+    ],
+    "nodes": 6,
+    "edges": 6,
+    "stages": 0,
+    "theme": "clean",
+    "source": "Structure re-described from https://arxiv.org/html/2501.12948 (Fig 2, caption-level). Level 3: checkpoint nodes joined by named training steps."
+  },
+  {
+    "file": "14-serving-architecture.json",
+    "level": 3,
+    "title": "A scheduler assigns requests to workers and a shared block manager tracks where each cache block lives.",
+    "tags": [
+      "hub",
+      "repeated-workers"
+    ],
+    "nodes": 7,
+    "edges": 6,
+    "stages": 0,
+    "theme": "clean",
+    "source": "Structure re-described from https://arxiv.org/html/2309.06180 (Fig 4). Level 3: hub with repeated workers; use align."
+  },
+  {
+    "file": "15-trial-participant-flow.json",
+    "level": 3,
+    "title": "Participants are screened, randomised to two arms, followed up and analysed.",
+    "tags": [
+      "flow-chart",
+      "study-flow",
+      "two-arms",
+      "counts-in-nodes"
+    ],
+    "nodes": 9,
+    "edges": 8,
+    "stages": 3,
+    "theme": "classic",
+    "source": "Structure re-described from https://www.consort-spirit.org/ (CONSORT flow diagram convention; counts are placeholders). Level 3: study-flow with two arms."
+  },
+  {
+    "file": "16-tutor-copilot-system.json",
+    "level": 3,
+    "title": "While a tutor teaches, a model reads the lesson context and suggests expert-style responses that the tutor edits and sends.",
+    "tags": [
+      "frontend-backend",
+      "people",
+      "feedback"
+    ],
+    "nodes": 7,
+    "edges": 7,
+    "stages": 2,
+    "theme": "illustrated",
+    "source": "Structure re-described from https://arxiv.org/html/2410.03017 (Fig 1). Level 3: front end and back end, one feedback arrow."
+  },
+  {
+    "file": "17-finetuning-memory-comparison.json",
+    "level": 4,
+    "title": "Full fine-tuning, LoRA and QLoRA differ in what is trained and what precision the base model is stored in.",
+    "tags": [
+      "small-multiples",
+      "frozen-trainable",
+      "rows-aligned-across-panels"
+    ],
+    "nodes": 8,
+    "edges": 5,
+    "stages": 3,
+    "theme": "clean",
+    "source": "Structure re-described from https://arxiv.org/html/2305.14314 (Fig 1). Level 4: three parallel stacks with the same layers, shown as stages."
+  },
+  {
+    "file": "18-llm-controller-workflow.json",
+    "level": 4,
+    "title": "A language model plans tasks, selects expert models, runs them and writes the response.",
+    "tags": [
+      "numbered-stages",
+      "branch-merge",
+      "parallel-experts"
+    ],
+    "nodes": 8,
+    "edges": 9,
+    "stages": 4,
+    "theme": "illustrated",
+    "source": "Structure re-described from https://arxiv.org/html/2303.17580 (Fig 2). Level 4: four numbered stages with a branch into parallel experts."
+  },
+  {
+    "file": "19-review-selection-flow.json",
+    "level": 4,
+    "title": "Papers from automated and manual searches are filtered by inclusion and quality criteria into the final set.",
+    "tags": [
+      "study-flow",
+      "fan-in",
+      "wrap"
+    ],
+    "nodes": 9,
+    "edges": 10,
+    "stages": 2,
+    "theme": "clean",
+    "source": "Structure re-described from https://arxiv.org/html/2308.10620 (Fig 1). Level 4: wide fan-in from six sources, then five filtering steps."
+  },
+  {
+    "file": "20-voyager-loop.json",
+    "level": 4,
+    "title": "A curriculum proposes tasks, code is written and checked, and verified skills enter a library for reuse.",
+    "tags": [
+      "three-panels",
+      "coloured-loops",
+      "many-feedback-edges"
+    ],
+    "nodes": 6,
+    "edges": 9,
+    "stages": 3,
+    "theme": "illustrated",
+    "source": "Structure re-described from https://arxiv.org/html/2305.16291 (Fig 2). Level 4: three panels with coloured loop arrows."
+  }
+]

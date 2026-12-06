@@ -93,3 +93,26 @@ test("urt diagram propose needs a ledger, because a diagram shows only what the 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("urt diagram flow prints a counts template, checks the sums, and draws a PRISMA or CONSORT chart that cites a method claim", () => {
+  const t = urt("diagram", "flow", "prisma", "--template");
+  assert.equal(t.status, 0, t.stderr);
+  assert.match(t.stdout, /databases: 1200/);
+  assert.equal(urt("diagram", "flow", "nonsense").status, 1);
+  const dir = copyDemo();
+  try {
+    const counts = join(dir, "counts.yaml");
+    writeFileSync(counts, t.stdout);
+    const ok = urt("diagram", "flow", "prisma", counts, dir);
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    assert.match(ok.stdout, /Saved flow chart prisma-flow/);
+    assert.doesNotMatch(ok.stdout, /minus/, "the template's sums add up");
+    assert.ok(existsSync(join(dir, "out", "figures", "prisma-flow.svg")));
+    writeFileSync(counts, t.stdout.replace("screened: 1030", "screened: 1000"));
+    const bad = urt("diagram", "flow", "prisma", counts, dir);
+    assert.match(bad.stdout, /Records identified \(1,240\) minus records removed before screening \(210\) is 1,030, but records screened is 1,000/);
+    assert.match(bad.stdout, /fix these counts before it goes in a paper/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

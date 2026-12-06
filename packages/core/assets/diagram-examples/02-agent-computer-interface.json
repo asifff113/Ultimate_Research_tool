@@ -1,0 +1,103 @@
+{
+  "diagrams": [
+    {
+      "id": "agent-computer-interface",
+      "title": "An agent edits a repository through an interface of simple commands and receives feedback written for it.",
+      "note": "Structure re-described from https://arxiv.org/html/2405.15793 (Fig 1). Level 2: three panels, each with one or two nodes, forward and return arrows.",
+      "theme": "illustrated",
+      "direction": "LR",
+      "stages": [
+        {
+          "id": "who",
+          "title": "Language model",
+          "color": "blue"
+        },
+        {
+          "id": "aci",
+          "title": "Agent-computer interface",
+          "color": "grey"
+        },
+        {
+          "id": "env",
+          "title": "Computer",
+          "color": "orange"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "agent",
+          "label": "LM agent",
+          "icon": "agent",
+          "stage": "who",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "cmds",
+          "label": "Interface commands",
+          "sub": "search, view, edit",
+          "icon": "terminal",
+          "stage": "aci",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "fb",
+          "label": "Interface feedback",
+          "sub": "short readable results",
+          "icon": "notes",
+          "stage": "aci",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "repo",
+          "label": "Repository",
+          "sub": "files and tests",
+          "icon": "folder",
+          "shape": "card",
+          "stage": "env",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "agent",
+          "to": "cmds",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "cmds",
+          "to": "repo",
+          "label": "run",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "repo",
+          "to": "fb",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "fb",
+          "to": "agent",
+          "label": "feedback",
+          "style": "feedback",
+          "claimIds": [
+            "m3"
+          ]
+        }
+      ]
+    }
+  ]
+}

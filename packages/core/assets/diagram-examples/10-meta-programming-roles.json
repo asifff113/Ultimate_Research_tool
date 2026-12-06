@@ -1,0 +1,135 @@
+{
+  "diagrams": [
+    {
+      "id": "meta-programming-roles",
+      "title": "Roles hand structured documents down an assembly line from requirements to tested code.",
+      "note": "Structure re-described from https://arxiv.org/html/2308.00352 (Fig 1). Level 3: a role chain with the document each role produces.",
+      "theme": "illustrated",
+      "direction": "LR",
+      "nodes": [
+        {
+          "id": "pm",
+          "label": "Product manager",
+          "sub": "writes requirements document",
+          "icon": "researcher",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "arch",
+          "label": "Architect",
+          "sub": "designs the system",
+          "icon": "compass",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "pmgr",
+          "label": "Project manager",
+          "sub": "splits the tasks",
+          "icon": "clipboard",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "eng",
+          "label": "Engineer",
+          "sub": "writes the code",
+          "icon": "code",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "qa",
+          "label": "QA engineer",
+          "sub": "writes and runs tests",
+          "icon": "test-tube",
+          "claimIds": [
+            "m5"
+          ]
+        },
+        {
+          "id": "done",
+          "label": "Working software",
+          "icon": "finish",
+          "claimIds": [
+            "m5"
+          ]
+        },
+        {
+          "id": "human",
+          "label": "Human feedback",
+          "sub": "check and comment",
+          "icon": "human",
+          "claimIds": [
+            "m6"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "pm",
+          "to": "arch",
+          "label": "requirements",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "arch",
+          "to": "pmgr",
+          "label": "design",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "pmgr",
+          "to": "eng",
+          "label": "tasks",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "eng",
+          "to": "qa",
+          "label": "code",
+          "claimIds": [
+            "m5"
+          ]
+        },
+        {
+          "from": "qa",
+          "to": "done",
+          "claimIds": [
+            "m5"
+          ]
+        },
+        {
+          "from": "qa",
+          "to": "eng",
+          "label": "failing tests",
+          "style": "feedback",
+          "claimIds": [
+            "m5"
+          ]
+        },
+        {
+          "from": "human",
+          "to": "pm",
+          "label": "optional",
+          "style": "dashed",
+          "claimIds": [
+            "m6"
+          ]
+        }
+      ],
+      "wrap": 2
+    }
+  ]
+}

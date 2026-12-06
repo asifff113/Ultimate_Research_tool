@@ -1,0 +1,31 @@
+{
+  "diagrams": [
+    {
+      "id": "transformer-block",
+      "title": "Tokens pass through L identical blocks; a causal mask lets each token see only the tokens before it.",
+      "note": "Written for the tool's tensor pieces; the structure is the standard decoder-only block, not a copy of a published figure.",
+      "theme": "illustrated",
+      "direction": "LR",
+      "wrap": "none",
+      "stages": [
+        { "id": "inp", "title": "Input" },
+        { "id": "blk", "title": "Block", "color": "purple" },
+        { "id": "outp", "title": "Output", "color": "green" }
+      ],
+      "nodes": [
+        { "id": "tok", "label": "Token strip", "sub": "x_1 … x_T", "shape": "tokens", "items": ["The", "cat", "{{sat|rose}}", "on", "the", "mat"], "stage": "inp", "step": 1, "claimIds": ["m1"] },
+        { "id": "emb", "label": "Embeddings", "sub": "X: T×d matrix", "shape": "cuboid", "stage": "inp", "claimIds": ["m1"] },
+        { "id": "stack", "label": "Decoder block", "shape": "stack", "items": ["{{Self-attention|purple}}", "Add and norm", "{{Feed-forward|blue}}", "Add and norm"], "repeat": "×L", "stage": "blk", "step": 2, "claimIds": ["m2"] },
+        { "id": "mask", "label": "Causal mask", "sub": "M_{ij} = 0 for j > i", "shape": "matrix", "grid": { "rows": 5, "cols": 5, "pattern": "causal" }, "stage": "blk", "claimIds": ["m2"] },
+        { "id": "logits", "label": "Logits", "sub": "p(x_{t+1} | x_1 to x_t)", "stage": "outp", "icon": "chart", "step": 3, "claimIds": ["m3"] }
+      ],
+      "edges": [
+        { "from": "tok", "to": "emb", "label": "embed", "kind": "operation", "claimIds": ["m1"] },
+        { "from": "emb", "to": "stack", "kind": "operation", "claimIds": ["m2"] },
+        { "from": "mask", "to": "stack", "label": "mask", "kind": "control", "claimIds": ["m2"] },
+        { "from": "stack", "to": "logits", "kind": "operation", "claimIds": ["m3"] },
+        { "from": "logits", "to": "stack", "style": "feedback", "kind": "gradient", "label": "dL/dW", "claimIds": ["m3"] }
+      ]
+    }
+  ]
+}
