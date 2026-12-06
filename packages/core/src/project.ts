@@ -77,6 +77,8 @@ export const paths = (dir: string) => ({
   notes: join(dir, "notes.md"),
   results: join(dir, "results"),
   bib: join(dir, "refs.bib"),
+  /** Figure specifications: chart type and column mappings, edited by hand or by `urt figure`. */
+  figures: join(dir, "figures.json"),
   samples: join(dir, "samples"),
   skills: join(dir, "skills"),
   state: join(dir, ".urt"),

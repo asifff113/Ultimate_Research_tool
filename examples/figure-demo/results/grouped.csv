@@ -1,0 +1,5 @@
+Dataset,Baseline,Baseline SD,Ours,Ours SD,n,p,Test
+Swahili,63.5,2.1,72.8,1.9,10,<.001,Welch t-test
+Bengali,59.1,2.4,70.2,2.2,10,<.001,Welch t-test
+Yoruba,61.0,2.6,62.3,2.5,10,.42,Welch t-test
+Telugu,64.8,1.8,66.1,2.0,10,.07,Welch t-test

@@ -1,0 +1,5 @@
+Method,Recall@20,nDCG@10,Latency (ms)
+BM25,61.2,38.4,12
+Dense (mDPR),58.7,36.9,41
+Hybrid (RRF),68.9,43.1,47
+Hybrid + reranker (ours),71.4,46.8,183

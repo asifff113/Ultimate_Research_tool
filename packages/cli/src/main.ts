@@ -14,9 +14,10 @@ import {
   reviewPaper, reviewMarkdown, saveReview,
   openDocument, summarizeDocument, askDocument, readingMarkdown,
   searchLiterature, addToReadingList, readReadingList, addToBib, Search, writeState, SOURCES, type Source,
+  loadFigureSpecs, saveFigureSpecs, inferSpecs, buildFigurePlan, writeFigureFiles, chooseChart, proposeTitle, validateAll, hasErrors, describeProfile, FIGURE_PROFILES, FIGURE_RULES, FigureSpec, type FigureIssue,
   isProjectFolder, createSession, openSession, updatePoint, mergeUp, draftResponses, savePlan, sessionFile, letterFolder, writeLetter, progress, targetStatus, type Session,
 } from "@urt/core";
-import { runStep, type Step, quickWrite, quickRevise, newProjectDir, pickLocalModel, openPaperArg, toolModel, whereItRuns } from "./run.ts";
+import { runStep, modelFor, type Step, quickWrite, quickRevise, newProjectDir, pickLocalModel, openPaperArg, toolModel, whereItRuns } from "./run.ts";
 import { serve } from "./serve.ts";
 import { serveMcp } from "./mcp.ts";
 import { runApp, createShortcut } from "./app.ts";
@@ -69,6 +70,12 @@ Step by step:
                     --offline  local checks only   --apply  make the changes after asking   --yes  without asking
   export [dir]      Write out/paper.md, paper.tex, paper.docx, report.html
                     --format md,tex,docx,html
+  figure [dir]      Draw figures from your result tables (code draws them; rules pick the chart, no model needed)
+                    Writes out/figures/: SVG, pgfplots (.tex), source-data CSV, caption and alt text, and figures.html/.md
+                    Specs are kept in figures.json (edit it to change a chart). Cite a figure in the text with [fig:id].
+                    --table <name>  (re)draw one table   --chart dot|line|bar|heatmap|forest   --profile <id>   --width single|double|<mm>
+                    --ai  let the project's model choose the chart type and write the title (disclosed in the AI-use statement)
+                    --profiles  list the export profiles (Nature, Elsevier, IEEE, PLOS, …)   --list  validate only, draw nothing
   models [dir]      Test the configured model with a small request
 
 Models:
@@ -114,6 +121,12 @@ async function main() {
       add: { type: "string" },
       to: { type: "string" },
       reading: { type: "boolean" },
+      table: { type: "string" },
+      chart: { type: "string" },
+      profile: { type: "string" },
+      width: { type: "string" },
+      ai: { type: "boolean" },
+      profiles: { type: "boolean" },
       ask: { type: "string" },
       workspace: { type: "string" },
       "base-url": { type: "string" },
@@ -227,9 +240,12 @@ async function main() {
   if (cmd === "search") return searchCommand(positionals.slice(1).join(" "), values);
   if (cmd === "serve") return serve(dir, Number(values.port ?? 4477));
   if (cmd === "models") return probe(dir);
+  if (cmd === "figure" || cmd === "figures") return figureCommand(dir, values);
 
   if (cmd === "check" && values.rules) {
     for (const [id, r] of Object.entries(RULES).sort(([a], [b]) => a.localeCompare(b))) console.log(`  ${bold(id)}  ${r.title} ${dim(`(${r.severity})`)}${r.explain ? `\n          ${dim(r.explain)}` : ""}`);
+    console.log(bold("\nFigure validator (run before a figure is drawn)"));
+    for (const [id, r] of Object.entries(FIGURE_RULES)) console.log(`  ${bold(id)}  ${r.title} ${dim(`(${r.severity})`)}`);
     return;
   }
   const steps: Step[] = ["write", "ledger", "outline", "draft", "check", "export"];
@@ -279,6 +295,81 @@ function printCoach(p: Project, flags: Flag[]) {
     console.log(`      ${dim(values(item.s.question))}`);
   }
   if (items.some((i) => i.s.attach)) console.log(dim("\nAdd the suggested values to the draft with: urt check --attach"));
+}
+
+async function figureCommand(dir: string, values: { table?: string; chart?: string; profile?: string; width?: string; ai?: boolean; profiles?: boolean; list?: boolean; out?: string }) {
+  if (values.profiles) {
+    for (const p of FIGURE_PROFILES) console.log(describeProfile(p).map((l, i) => (i === 0 ? bold(l) : dim(l))).join("\n"));
+    return;
+  }
+  const p = loadProject(dir);
+  const say = (m: string) => console.log(`${cyan("›")} ${m}`);
+  const saved = loadFigureSpecs(dir);
+  for (const i of saved.issues) console.log(`  ${i.severity === "error" ? red(i.rule) : yellow(i.rule)} ${i.message}`);
+  let specs = saved.specs;
+  let changed = false;
+
+  // Which tables get a fresh default: all of them when nothing is saved yet, or the one named.
+  const wanted = values.table ? p.tables.filter((t) => t.name === values.table) : specs.length || saved.issues.length ? [] : p.tables;
+  if (values.table && !wanted.length) throw new Error(`No table "${values.table}" in results/. Tables: ${p.tables.map((t) => t.name).join(", ") || "none"}.`);
+  if (!p.tables.length) throw new Error("There are no result tables: put CSV files in results/.");
+  for (const t of wanted) {
+    const inferred = inferSpecs(t, p.config.tables[t.name]?.caption);
+    for (const n of inferred.notes) say(dim(`${t.name}: ${n}`));
+    const fresh = inferred.specs.map((s, i) => FigureSpec.parse(i === 0 && values.chart ? { ...s, chart: values.chart, chartBy: "researcher" } : s));
+    specs = [...specs.filter((s) => s.table !== t.name), ...fresh];
+    changed = true;
+  }
+  if (values.profile || values.width) {
+    specs = specs.map((s) => FigureSpec.parse({ ...s, ...(values.profile ? { profile: values.profile } : {}), ...(values.width ? { width: /^\d+(\.\d+)?$/.test(values.width) ? Number(values.width) : values.width } : {}) }));
+    changed = true;
+  }
+  if (!specs.length) return void console.log(red("No figure could be made."));
+
+  if (values.ai) {
+    const model = modelFor(p, { current: "figure" });
+    say(`Model: ${model.provider} / ${model.model} ${model.remote ? yellow("(remote: the table's rows are sent to this provider)") : green("(local)")}. It may choose the chart type and write the title; rules check both.`);
+    const next: typeof specs = [];
+    for (const s of specs) {
+      let cur = s;
+      if (s.chartBy === "rules") {
+        const r = await chooseChart(p, cur, model);
+        say(r.used ? `${s.id}: the model chose ${r.spec.chart}` : dim(`${s.id}: kept the rule-based ${s.chart}${r.why ? ` (${r.why})` : ""}`));
+        cur = r.spec;
+      }
+      if (!cur.title) {
+        const data = validateAll(p, [cur]).get(cur.id)?.data;
+        if (data) {
+          const t = await proposeTitle(p, cur, data, model);
+          say(t.used ? `${s.id}: title: ${t.spec.title}` : dim(`${s.id}: rule-based title (${t.why ?? "no title"})`));
+          cur = t.spec;
+        }
+      }
+      next.push(cur);
+    }
+    specs = next;
+    changed = true;
+  }
+  if (changed) say(`Saved ${specs.length} figure spec(s) in ${saveFigureSpecs(dir, specs)}`);
+
+  const plan = buildFigurePlan(p, { specs });
+  const show = (i: FigureIssue) => `    ${i.severity === "error" ? red(i.rule) : i.severity === "warning" ? yellow(i.rule) : dim(i.rule)} ${i.message}${i.fix ? dim(` → ${i.fix}`) : ""}`;
+  for (const item of plan.items) {
+    console.log(`\n${bold(`Figure ${item.number}`)} ${item.spec.id}: ${item.spec.chart}, ${Math.round(item.widthMm * 10) / 10} × ${item.heightMm} mm (${item.profile.label})${item.spec.chartBy === "model" || item.spec.titleBy === "model" ? yellow(" [model-assisted]") : ""}`);
+    console.log(dim(`  ${item.caption.title}`));
+    for (const i of item.issues) console.log(show(i));
+  }
+  for (const s of plan.skipped) {
+    console.log(`\n${red("Not drawn")} ${s.id}`);
+    for (const i of s.issues) console.log(show(i));
+  }
+  for (const i of plan.issues.filter((x) => !x.figure)) console.log(show(i));
+  const profiles = [...new Set(plan.items.map((i) => i.profile))].filter((x) => x.unconfirmed.length || x.note);
+  for (const pr of profiles) console.log(dim(`\n${describeProfile(pr).slice(1).join("\n")}`));
+  if (plan.skipped.length) process.exitCode = 1;
+  if (values.list) return;
+  const written = writeFigureFiles(p, plan, values.out ? resolve(values.out) : paths(dir).out);
+  if (written.length) console.log(green("\nWritten:") + "\n" + written.map((w) => `  ${w}`).join("\n"));
 }
 
 async function refsCommand(dir: string, values: { offline?: boolean; apply?: boolean; yes?: boolean }) {

@@ -1,0 +1,15 @@
+title: Figures from result tables (demo)
+authors: [A. Researcher]
+field: cs-engineering
+paperType: research-article
+venue: elsevier
+model:
+  provider: ollama
+  name: gemma4-coder:latest
+tables:
+  grouped:
+    caption: Recall@20 per dataset; the spread columns are standard deviations (SD) over 10 runs.
+  effects:
+    caption: Standardised effect of the reranker per language, with 95% confidence intervals (CI).
+  runs:
+    caption: Recall@20 of each ablation in five independent runs.

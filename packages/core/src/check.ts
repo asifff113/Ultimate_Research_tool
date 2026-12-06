@@ -9,6 +9,7 @@ import { renderRefs, findStrayNumbers, citationKeys, percentMismatches, sampleSi
 import { fieldRate } from "./learn.ts";
 import { readRefReport } from "./refcheck.ts";
 import { FILLERS, HOLLOW, OPENERS, CLOSERS, VAGUE, STACKED, PRIORITY, APPEAL, OVERUSED, HAS_CITE, sentencesOf, wordSet, overlap } from "./style.ts";
+import { FIGURE_CHECK_RULES, figureFlags } from "./figure-checks.ts";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -70,6 +71,7 @@ export const RULES: Record<string, { title: string; severity: Severity; explain?
   URT311: { title: "Mixed US and UK spelling", severity: "info", explain: "The paper's spelling setting decides which form is expected." },
   URT312: { title: "Different words for the same people", severity: "info", explain: "Switching between 'participants', 'subjects' and 'respondents' suggests different groups." },
 };
+Object.assign(RULES, FIGURE_CHECK_RULES);
 
 const sentences = sentencesOf;
 const clip = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -141,6 +143,7 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
   flags.push(...repeatedSentences(parts));
   for (const f of consistencyFindings(p, parts, draft.title)) flags.push({ ...f, severity: RULES[f.rule]!.severity, excerpt: clip(f.excerpt) });
   flags.push(...genreFlags(p, parts));
+  flags.push(...figureFlags(p, draft));
   return flags;
 }
 

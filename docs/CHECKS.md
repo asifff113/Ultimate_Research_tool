@@ -79,3 +79,12 @@ Switched on by each genre file.
 | URT205 | No contributions statement (conference papers) |
 | URT206 | Personal opinion (systematic reviews) |
 | URT207 | A chapter that does not say how it fits the thesis |
+
+## Figures and tables
+
+| Rule | Finds |
+|---|---|
+| URT401 | A figure the text never cites (write `[fig:id]` or "Figure N") |
+| URT402 | A table the text never uses |
+| URT403 | A paragraph that lists four or more values a figure already shows |
+| URT404 | A problem the figure validator found before drawing (FIG001–FIG017, see [FIGURES.md](FIGURES.md)) |
