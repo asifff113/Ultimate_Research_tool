@@ -1,0 +1,153 @@
+{
+  "diagrams": [
+    {
+      "id": "controlnet-block",
+      "title": "A locked copy of a block keeps what the model knows; a trainable copy learns the new condition through zero-initialised layers.",
+      "note": "Structure re-described from https://arxiv.org/html/2302.05543 (Fig 2). Level 3: two streams, frozen and trainable, joined by sums.",
+      "theme": "3d",
+      "direction": "LR",
+      "nodes": [
+        {
+          "id": "x",
+          "label": "Feature map x",
+          "icon": "embedding",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "c",
+          "label": "Condition c",
+          "sub": "edges, depth, pose",
+          "icon": "image",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "locked",
+          "label": "Pretrained block",
+          "sub": "locked copy",
+          "icon": "neural-net",
+          "badges": [
+            "frozen"
+          ],
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "train",
+          "label": "Trainable copy",
+          "sub": "learns the condition",
+          "icon": "neural-net",
+          "badges": [
+            "trainable",
+            "new"
+          ],
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "z1",
+          "label": "Zero convolution",
+          "sub": "starts at zero",
+          "icon": "minus",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "z2",
+          "label": "Zero convolution",
+          "icon": "minus",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "sum",
+          "label": "Sum",
+          "icon": "plus",
+          "shape": "circle",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "y",
+          "label": "Output y",
+          "icon": "response",
+          "claimIds": [
+            "m3"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "x",
+          "to": "locked",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "x",
+          "to": "train",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "c",
+          "to": "z1",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "z1",
+          "to": "train",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "train",
+          "to": "z2",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "locked",
+          "to": "sum",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "z2",
+          "to": "sum",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "sum",
+          "to": "y",
+          "claimIds": [
+            "m3"
+          ]
+        }
+      ],
+      "align": [
+        [
+          "locked",
+          "train"
+        ]
+      ]
+    }
+  ]
+}

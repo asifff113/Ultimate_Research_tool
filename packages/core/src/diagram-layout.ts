@@ -11,7 +11,7 @@
 // the feedback loops are routed here by our own code, because Graphviz routes neither well.
 
 import { Graphviz } from "@hpcc-js/wasm-graphviz";
-import type { DiagramEdge, DiagramNode, DiagramSpec, DiagramStage, ColorRole, EdgeStyle } from "./diagram.ts";
+import { type DiagramEdge, type DiagramNode, type DiagramSpec, type DiagramStage, type ColorRole, type EdgeKind, type EdgeStyle, EDGE_KINDS, EDGE_KIND_TEXT } from "./diagram.ts";
 import type { DiagramTheme } from "./diagram-themes.ts";
 import { type Box, type MeasureContext, type NodeGeom, SMALL_SIZE, UNIFORM_SHAPES, edgeLabelSize, fontsOf, measureNode, pillSize } from "./diagram-shapes.ts";
 
@@ -48,13 +48,19 @@ export interface LPanel {
   heading: boolean;
   /** The plain label of a continued piece (no heading); a shorter form when an arrow needs the room. */
   label?: string;
+  /** Nesting: 0 for a top-level stage. Panels are drawn outermost first. */
+  depth: number;
+  /** A phase band: the title runs along the left edge. */
+  band?: boolean;
 }
 
 export interface LegendItem {
-  kind: "badge" | "color" | "edge";
+  kind: "badge" | "color" | "edge" | "arrow";
   badge?: string;
   color?: ColorRole;
   style?: EdgeStyle;
+  /** An arrow class. */
+  arrow?: EdgeKind;
   text: string;
   box: Box;
 }
@@ -72,6 +78,29 @@ export interface Layout {
   overlaps: string[];
   /** How many times an arrow routed by our code (a connector between rows, a feedback loop) crosses another arrow. Not an error; the chooser prefers none. */
   crossings: number;
+  /** Set for a multi-panel figure: the panels, each a layout of its own, placed in a grid. */
+  figure?: FigureLayout;
+}
+
+export interface FigurePart {
+  id: string;
+  letter: string;
+  title?: string;
+  /** The panel's frame in the figure. */
+  frame: Box;
+  /** Where the part's own layout starts, in the figure. */
+  origin: [number, number];
+  layout: Layout;
+  spec: DiagramSpec;
+}
+
+export interface FigureLayout {
+  parts: FigurePart[];
+  /** Shared row and column headings. */
+  headers: { text: string; box: Box; rotate: boolean }[];
+  /** Zoom-in callouts: the dashed region on the source node and the lines out to the detail panel. */
+  zooms: { rect: Box; lines: [number, number, number, number][] }[];
+  letters: boolean;
 }
 
 export const stageRoles: ColorRole[] = ["blue", "green", "orange", "purple", "rose", "teal"];
@@ -99,6 +128,32 @@ function points(pos: string): [number, number][] {
     .map((t) => t.split(",").map(Number) as [number, number]);
 }
 
+/** Stages by parent (undefined: the top level). A parent that does not exist, or a cycle, counts as top level. */
+export function stageChildren(stages: DiagramStage[]): Map<string | undefined, DiagramStage[]> {
+  const ids = new Set(stages.map((s) => s.id));
+  const parentOf = (s: DiagramStage) => {
+    let p = s.parent && ids.has(s.parent) && s.parent !== s.id ? s.parent : undefined;
+    // a cycle: walk up; if it comes back, cut it here
+    for (let hops = 0, cur = p; cur && hops < stages.length + 1; hops++) {
+      const next = stages.find((x) => x.id === cur)?.parent;
+      if (next === s.id) return undefined;
+      cur = next;
+    }
+    return p;
+  };
+  const out = new Map<string | undefined, DiagramStage[]>();
+  for (const s of stages) {
+    const p = parentOf(s);
+    out.set(p, [...(out.get(p) ?? []), s]);
+  }
+  return out;
+}
+
+/** Whether a stage, or one inside it, has a node. */
+export function stageHasNodes(st: DiagramStage, kids: Map<string | undefined, DiagramStage[]>, byStage: Map<string, unknown[]>): boolean {
+  return (byStage.get(st.id)?.length ?? 0) > 0 || (kids.get(st.id) ?? []).some((c) => stageHasNodes(c, kids, byStage));
+}
+
 /** One Graphviz run in one direction. */
 async function runGraphviz(spec: DiagramSpec, theme: DiagramTheme, cx: MeasureContext, dir: Dir, geoms: Map<string, NodeGeom>, stages: DiagramStage[]): Promise<Raw> {
   const m = theme.metrics;
@@ -112,11 +167,17 @@ async function runGraphviz(spec: DiagramSpec, theme: DiagramTheme, cx: MeasureCo
     const g = geoms.get(id)!;
     return `${q(id)} [width=${((g.w * P) / 72).toFixed(4)}, height=${((g.h * P) / 72).toFixed(4)}];`;
   };
-  for (const st of stages) {
+  const kids = stageChildren(stages);
+  const emit = (st: DiagramStage): string => {
+    if (!stageHasNodes(st, kids, byStage)) return "";
     const ids = byStage.get(st.id) ?? [];
-    if (!ids.length) continue;
     const pill = pillSize(st.title, cx);
-    out.push(`subgraph ${q(`cluster_${st.id}`)} { label=${table(pill.w, pill.h + 0.5)}; labeljust=l; labelloc=t; margin=${Math.round(m.panelPad * P)}; style=invis; ${ids.map(nodeLine).join(" ")} }`);
+    const label = st.band ? table(0.2, 0.2) : table(pill.w, pill.h + 0.5);
+    return `subgraph ${q(`cluster_${st.id}`)} { label=${label}; labeljust=l; labelloc=t; margin=${Math.round(m.panelPad * P)}; style=invis; ${ids.map(nodeLine).join(" ")} ${(kids.get(st.id) ?? []).map(emit).join(" ")} }`;
+  };
+  for (const st of kids.get(undefined) ?? []) {
+    const text = emit(st);
+    if (text) out.push(text);
   }
   for (const n of spec.nodes) if (!n.stage || !byStage.has(n.stage)) out.push(nodeLine(n.id));
   spec.edges.forEach((e, i) => {
@@ -246,7 +307,7 @@ function cuts(ranks: { a0: number; a1: number; stages: Set<string> }[], rows: nu
       const gap = ranks[i]!.a0 - ranks[i - 1]!.a1;
       const mid = ranks[i - 1]!.a1 + gap / 2;
       const split = [...ranks[i - 1]!.stages].filter((s) => ranks[i]!.stages.has(s)).length;
-      const score = Math.abs(mid - target) / total + split * 0.12;
+      const score = Math.abs(mid - target) / total + split * 0.6;
       if (score < bestScore) {
         bestScore = score;
         best = i;
@@ -278,9 +339,9 @@ export async function rawLayout(input: DiagramSpec, theme: DiagramTheme, directi
     nodes: nodes.map((n) => (n.stage && !stageIds.has(n.stage) ? { ...n, stage: undefined } : n)),
     edges: input.edges.filter((e) => seen.has(e.from) && seen.has(e.to)),
   };
-  const base: MeasureContext = { theme, fonts: fontsOf(theme), dir };
-  // Equal sizes: the same width down a top-down flow, the same height along a left-to-right one.
-  const first = spec.nodes.filter((n) => UNIFORM_SHAPES.includes(n.shape)).map((n) => measureNode(n, base));
+  const base: MeasureContext = { theme, fonts: fontsOf(theme), dir, direction };
+  // Equal sizes: the same width down a top-down flow, the same height along a left-to-right one. A hero node is the exception.
+  const first = spec.nodes.filter((n) => UNIFORM_SHAPES.includes(n.shape) && n.size !== "hero").map((n) => measureNode(n, base));
   const cx: MeasureContext = { ...base, ...(direction === "TB" ? { minW: Math.max(0, ...first.map((g) => g.w)) } : { minBodyH: Math.max(0, ...first.map((g) => (g.shape === "database" ? g.h - 1.1 : g.body.h))) }) };
   const geoms = new Map(spec.nodes.map((n) => [n.id, measureNode(n, cx)]));
   const raw = await runGraphviz(spec, theme, cx, direction, geoms, spec.stages);
@@ -322,13 +383,20 @@ function pathPoints(path: Seg[]): [number, number][] {
 }
 
 /** Folds a raw layout into `rows` groups, routes connectors and loops, adds the legend, and normalises the origin. */
-export function foldLayout(r: RawLayout, rows: number): Layout {
+export function foldLayout(r: RawLayout, rows: number, o: { legend?: boolean } = {}): Layout {
   const { raw, spec, theme, cx } = r;
   const f = FRAMES[raw.direction];
   const m = theme.metrics;
   const ids = spec.nodes.map((n) => n.id);
   const nodeOf = new Map(spec.nodes.map((n) => [n.id, n]));
-  const usedStages = r.stages.filter((s) => spec.nodes.some((n) => n.stage === s.id));
+  const kidsOf = stageChildren(r.stages);
+  const nodesByStage = new Map<string, DiagramNode[]>();
+  for (const n of spec.nodes) if (n.stage) nodesByStage.set(n.stage, [...(nodesByStage.get(n.stage) ?? []), n]);
+  const usedStages = r.stages.filter((s) => stageHasNodes(s, kidsOf, nodesByStage));
+  const depthOf = (s: DiagramStage): number => {
+    const parent = [...kidsOf].find(([, list]) => list.includes(s))?.[0];
+    return parent === undefined ? 0 : 1 + depthOf(r.stages.find((x) => x.id === parent)!);
+  };
   const stageNo = new Map(usedStages.map((s, i) => [s.id, i + 1]));
   const roleOf = new Map(usedStages.map((s, i) => [s.id, s.color ?? stageRoles[i % stageRoles.length]!]));
   const band = 1.85 + 0.5; // the heading's height plus its gap
@@ -363,7 +431,7 @@ export function foldLayout(r: RawLayout, rows: number): Layout {
     const b = fb.get(id)!;
     const e = ext[g]!;
     // badges stick out of the top edge
-    const over = nodeOf.get(id)!.badges.length ? 0.75 : 0;
+    const over = nodeOf.get(id)!.badges.length || nodeOf.get(id)!.step !== undefined ? 0.75 : 0;
     e.a0 = Math.min(e.a0, b.a0 - (raw.direction === "TB" ? over : 0));
     e.a1 = Math.max(e.a1, b.a1);
     e.b0 = Math.min(e.b0, b.b0 - (raw.direction === "LR" ? over : 0));
@@ -473,9 +541,17 @@ export function foldLayout(r: RawLayout, rows: number): Layout {
   const nodeBox = new Map(nodes.map((n) => [n.node.id, n.box]));
 
   // panels
+  const descends = (ancestor: string, stage: string | undefined): boolean => {
+    for (let hops = 0, cur = stage; cur && hops <= r.stages.length; hops++) {
+      const parent = r.stages.find((x) => x.id === cur)?.parent;
+      if (parent === ancestor) return true;
+      cur = parent;
+    }
+    return false;
+  };
   const panels: LPanel[] = [];
   for (const st of usedStages) {
-    const members = nodes.filter((n) => n.node.stage === st.id);
+    const members = nodes.filter((n) => n.node.stage === st.id || descends(st.id, n.node.stage));
     const pill = pillSize(st.title, cx);
     const groups = [...new Set(members.map((n) => group.get(n.node.id)!))].sort();
     groups.forEach((g, k) => {
@@ -504,7 +580,26 @@ export function foldLayout(r: RawLayout, rows: number): Layout {
       const pw = label === undefined ? pill.w : cx.fonts.regular.width(label, SMALL_SIZE) + 0.3;
       const need2 = pw + 1.4;
       if (box.w < need2) box = { ...box, w: need2 };
-      panels.push({ stage: st, number: stageNo.get(st.id)!, role: roleOf.get(st.id)!, box, pill: { x: box.x + 0.7, y: box.y + 0.6, w: pw, h: pill.h, numberD: pill.numberD }, heading: k === 0, ...(label === undefined ? {} : { label }) });
+      panels.push({ stage: st, number: stageNo.get(st.id)!, role: roleOf.get(st.id)!, box, pill: { x: box.x + 0.7, y: box.y + 0.6, w: pw, h: pill.h, numberD: pill.numberD }, heading: k === 0, depth: depthOf(st), ...(st.band ? { band: true } : {}), ...(label === undefined ? {} : { label }) });
+    });
+  }
+
+  // Phase bands: full-width strips with the title along the left edge, touching their neighbours.
+  const bands = panels.filter((p) => p.band);
+  if (bands.length) {
+    const BAND_W = 2.1;
+    const xs = [...nodes.map((n) => n.box.x), ...panels.filter((p) => !p.band).map((p) => p.box.x)];
+    const xe = [...nodes.map((n) => n.box.x + n.box.w), ...panels.filter((p) => !p.band).map((p) => p.box.x + p.box.w)];
+    const x0 = Math.min(...xs) - 0.6 - BAND_W;
+    const x1 = Math.max(...xe) + 0.6;
+    const sorted = [...bands].sort((a, b) => a.box.y - b.box.y);
+    sorted.forEach((p, i) => {
+      const prev = sorted[i - 1];
+      const next = sorted[i + 1];
+      const top = prev ? (prev.box.y + prev.box.h + p.box.y) / 2 + 0.3 : p.box.y - 0.4;
+      const bottom = next ? (p.box.y + p.box.h + next.box.y) / 2 - 0.3 : p.box.y + p.box.h + 0.4;
+      p.box = { x: x0, y: top, w: x1 - x0, h: bottom - top };
+      p.pill = { x: x0, y: top, w: BAND_W, h: bottom - top, numberD: p.pill.numberD };
     });
   }
 
@@ -513,10 +608,43 @@ export function foldLayout(r: RawLayout, rows: number): Layout {
   const sideLane = new Map<number, number>();
   const pending: { at: number; lane: number; a0: number; a1: number; half: number; gap: number }[] = [];
   const groupBottom = (g: number) => ext[g]!.b1 + shiftB[g]!; // frame b of the group's panel edge
+  // Vertical legs of connectors must not run through a node: where one would, the connector goes round by a side channel.
+  const allFb = nodes.map((n) => ({ id: n.node.id, b: fbox(f, n.box), g: group.get(n.node.id)! }));
+  const clearV = (a: number, b0: number, b1: number, ignore: string[]) => !allFb.some(({ id, b }) => !ignore.includes(id) && a > b.a0 - 0.4 && a < b.a1 + 0.4 && Math.max(b.b0, Math.min(b0, b1)) < Math.min(b.b1, Math.max(b0, b1)));
+  const gMin = Math.min(...allFb.map((x) => x.b.a0));
+  const gMax = Math.max(...allFb.map((x) => x.b.a1));
+  const rankSpan = (of: FBox, g: number): [number, number] => {
+    const mates = allFb.filter((x) => x.g === g && x.b.a0 < of.a1 - 0.3 && x.b.a1 > of.a0 + 0.3);
+    return [Math.min(of.a0, ...mates.map((x) => x.b.a0)), Math.max(of.a1, ...mates.map((x) => x.b.a1))];
+  };
   const edgeLabel = (e: DiagramEdge, centre: [number, number]) => {
     if (!e.label) return undefined;
     const s = edgeLabelSize(e.label, cx);
     return { text: e.label, box: { x: centre[0] - s.w / 2, y: centre[1] - s.h / 2, w: s.w, h: s.h } };
+  };
+  // Where several connectors meet one side of a node they get separate points along it, not one shared point.
+  const sideCount = new Map<string, number>();
+  const sideSeen = new Map<string, number>();
+  const sideKey = (id: string, side: "lo" | "hi") => `${id}|${side}`;
+  const attach = (e: DiagramEdge) => {
+    const gs = group.get(e.from);
+    const gt = group.get(e.to);
+    if (gs === undefined || gt === undefined || (e.style !== "feedback" && gs === gt)) return undefined;
+    if (gs === gt) return { from: sideKey(e.from, "hi"), to: sideKey(e.to, "hi") };
+    const down = gt > gs;
+    return { from: sideKey(e.from, down ? "hi" : "lo"), to: sideKey(e.to, down ? "lo" : "hi") };
+  };
+  for (const e of spec.edges) {
+    const at = nodeBox.has(e.from) && nodeBox.has(e.to) ? attach(e) : undefined;
+    if (at) for (const k of [at.from, at.to]) sideCount.set(k, (sideCount.get(k) ?? 0) + 1);
+  }
+  const spread = (key: string, centre: number, b: FBox): number => {
+    const n = sideCount.get(key) ?? 1;
+    const i = sideSeen.get(key) ?? 0;
+    sideSeen.set(key, i + 1);
+    if (n < 2) return centre;
+    const step = Math.min(1.4, (b.a1 - b.a0 - 1.2) / (n - 1));
+    return centre + (i - (n - 1) / 2) * Math.max(0.5, step);
   };
   spec.edges.forEach((e, i) => {
     if (!nodeBox.has(e.from) || !nodeBox.has(e.to)) return;
@@ -524,8 +652,8 @@ export function foldLayout(r: RawLayout, rows: number): Layout {
     const gt = group.get(e.to)!;
     const sb = fbox(f, nodeBox.get(e.from)!);
     const tb = fbox(f, nodeBox.get(e.to)!);
-    const sa = (sb.a0 + sb.a1) / 2;
-    const ta = (tb.a0 + tb.a1) / 2;
+    let sa = (sb.a0 + sb.a1) / 2;
+    let ta = (tb.a0 + tb.a1) / 2;
     if (e.style !== "feedback" && gs === gt) {
       const sp = raw.splines.get(i);
       if (!sp || sp.pts.length < 2) return;
@@ -535,6 +663,9 @@ export function foldLayout(r: RawLayout, rows: number): Layout {
     }
     if (gs === gt) {
       // feedback loop under the group: out of the source's far side, along a lane, into the target's far side
+      const at = attach(e)!;
+      sa = spread(at.from, sa, sb);
+      ta = spread(at.to, ta, tb);
       const k = sideLane.get(gs) ?? 0;
       sideLane.set(gs, k + 1);
       const lane = groupBottom(gs) + loopOff[gs]! + k * LANE;
@@ -548,6 +679,9 @@ export function foldLayout(r: RawLayout, rows: number): Layout {
     }
     // between rows: down (or up) through the gap between the two groups
     const down = gt > gs;
+    const at = attach(e)!;
+    sa = spread(at.from, sa, sb);
+    ta = spread(at.to, ta, tb);
     const lo = Math.min(gs, gt);
     const k = sideLane.get(-1 - lo) ?? 0;
     sideLane.set(-1 - lo, k + 1);
@@ -591,7 +725,26 @@ export function foldLayout(r: RawLayout, rows: number): Layout {
       }
     }
     entry ??= ta;
-    const pts: [number, number][] = [f.from(sa, from), f.from(sa, lane), f.from(entry, lane), f.from(entry, to)];
+    let pts: [number, number][] = [f.from(sa, from), f.from(sa, lane), f.from(entry, lane), f.from(entry, to)];
+    const srcOk = clearV(sa, from, lane, [e.from]);
+    const dstOk = clearV(entry, lane, to, [e.to]);
+    if (!srcOk || !dstOk) {
+      const sMid = (sb.b0 + sb.b1) / 2;
+      const tMid = (tb.b0 + tb.b1) / 2;
+      const [sr0, sr1] = rankSpan(sb, gs);
+      const [tr0, tr1] = rankSpan(tb, gt);
+      let head: [number, number][] = [f.from(sa, from), f.from(sa, lane)];
+      if (!srcOk) {
+        const aS = [sr1 + 0.8, gMax + 0.8, sr0 - 0.8, gMin - 0.8].find((a) => clearV(a, sMid, lane, [e.from])) ?? sr1 + 0.8;
+        head = [f.from(aS >= sa ? sb.a1 : sb.a0, sMid), f.from(aS, sMid), f.from(aS, lane)];
+      }
+      let tail: [number, number][] = [f.from(entry, lane), f.from(entry, to)];
+      if (!dstOk) {
+        const aD = [tr0 - 0.8, gMin - 0.8, tr1 + 0.8, gMax + 0.8].find((a) => clearV(a, lane, tMid, [e.to])) ?? tr0 - 0.8;
+        tail = [f.from(aD, lane), f.from(aD, tMid), f.from(aD <= ta ? tb.a0 : tb.a1, tMid)];
+      }
+      pts = [...head, ...tail];
+    }
     edges.push({ edge: e, path: rounded(pts, 0.7), kind: "wrap", label: edgeLabel(e, f.from((sa + ta) / 2, lane)) });
     if (e.label) {
       const s = edgeLabelSize(e.label, cx);
@@ -653,7 +806,7 @@ export function foldLayout(r: RawLayout, rows: number): Layout {
     overlaps: [],
     crossings: 0,
   };
-  addLegend(out, spec, cx);
+  if (o.legend !== false) addLegend(out, spec, cx);
   out.overlaps = findOverlaps(out);
   out.crossings = countCrossings(out);
   return out;
@@ -663,12 +816,14 @@ const STYLE_TEXT: Record<EdgeStyle, string> = { solid: "Data flow", dashed: "Opt
 const BADGE_LEGEND: Record<string, string> = { frozen: "Frozen (not updated)", trainable: "Trainable (updated)", optional: "Optional step", new: "New in this work" };
 
 /** The legend: badges and colours that carry meaning, and the line styles used. Laid out under the diagram. */
-function addLegend(layout: Layout, spec: DiagramSpec, cx: MeasureContext) {
+export function addLegend(layout: Layout, spec: Pick<DiagramSpec, "nodes" | "edges" | "key" | "arrowKey">, cx: MeasureContext) {
   const items: Omit<LegendItem, "box">[] = [];
   const badges = [...new Set(spec.nodes.flatMap((n) => n.badges))];
   for (const b of badges) items.push({ kind: "badge", badge: b, text: BADGE_LEGEND[b] ?? b });
   const colours = [...new Set(spec.nodes.flatMap((n) => (n.color ? [n.color] : [])))];
   for (const c of colours) items.push({ kind: "color", color: c, text: spec.key.find((k) => k.color === c)?.text ?? c });
+  const kinds = EDGE_KINDS.filter((k) => spec.edges.some((e) => e.kind === k));
+  for (const k of kinds) items.push({ kind: "arrow", arrow: k, text: spec.arrowKey.find((a) => a.kind === k)?.text ?? EDGE_KIND_TEXT[k] });
   const styles = new Set(spec.edges.map((e) => e.style));
   const used = ([...styles] as EdgeStyle[]).filter((s) => s !== "solid");
   for (const s of used) items.push({ kind: "edge", style: s, text: STYLE_TEXT[s] });
@@ -681,7 +836,7 @@ function addLegend(layout: Layout, spec: DiagramSpec, cx: MeasureContext) {
   const placed: LegendItem[] = [];
   let widest = 0;
   for (const it of items) {
-    const w = (it.kind === "edge" ? 2.6 : 1.6) + 0.5 + cx.fonts.regular.width(it.text, SMALL_SIZE) + 1.2;
+    const w = (it.kind === "edge" || it.kind === "arrow" ? 2.6 : 1.6) + 0.5 + cx.fonts.regular.width(it.text, SMALL_SIZE) + 1.2;
     if (x + w > maxW && x > 0.5) {
       x = 0.5;
       row++;

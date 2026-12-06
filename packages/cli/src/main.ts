@@ -16,7 +16,7 @@ import {
   searchLiterature, addToReadingList, readReadingList, addToBib, Search, writeState, SOURCES, type Source,
   loadFigureSpecs, saveFigureSpecs, inferSpecs, buildFigurePlan, writeFigureFiles, chooseChart, proposeTitle, validateAll, hasErrors, describeProfile, FIGURE_PROFILES, FIGURE_RULES, FigureSpec, type FigureIssue,
   loadDiagramSpecs, upsertDiagram, prepareDiagrams, writeDiagramFiles, galleryHtml, parseDiagramSource, proposeDiagram, checkDiagramSpec, ledgerClaims, iconIds, iconKeywords, matchIcon,
-  figuresHtmlPage, EMPTY_PLAN, DIAGRAM_THEMES, DIAGRAM_RULES, TEXT_FORM_HELP, type DiagramSpec,
+  figuresHtmlPage, EMPTY_PLAN, FLOW_TEMPLATES, flowFromText, DIAGRAM_THEMES, DIAGRAM_RULES, TEXT_FORM_HELP, type DiagramSpec,
   isProjectFolder, createSession, openSession, updatePoint, mergeUp, draftResponses, savePlan, sessionFile, letterFolder, writeLetter, progress, targetStatus, type Session,
 } from "@urt/core";
 import { runStep, modelFor, type Step, quickWrite, quickRevise, newProjectDir, pickLocalModel, openPaperArg, toolModel, whereItRuns } from "./run.ts";
@@ -84,10 +84,17 @@ Step by step:
                     diagram add <file>             a spec (JSON or YAML), the text form, or basic Mermaid (flowchart LR, A[Label] --> B)
                     diagram propose [dir]          a model proposes the steps from the ledger's method claims; you approve the
                                                    arrows as plain text first (steps without a ledger claim are dropped)
+                    diagram flow prisma|consort <counts-file> [dir]   a PRISMA 2020 or CONSORT flow chart filled from your counts (JSON or YAML);
+                                                   the sums are checked first (assessed - excluded = randomised, arms add up, ...)
+                    diagram flow prisma|consort --template   print a counts file to fill in (numbers that add up)
                     diagram gallery [dir]          your diagram in every theme and both directions on one page (out/diagrams-gallery.html)
                     diagram theme <id> <theme> [LR|TB]   save the theme (classic, clean, illustrated, 3d, sketch) you picked
                     diagram icons [word]           the icon vocabulary (about 170), or those matching a word
                     --id <id>  name or select one diagram   --list  check only   --yes  approve a proposal without asking
+                    --claim <id>  the method claim a flow chart cites (default: the first method claim of the ledger)
+                    --theme <id>  theme of a flow chart   --template  print the counts file
+                    Panels, steps, token strips, stacked blocks, matrices, text and chat cards, zoom-in callouts, arrow classes
+                    and rich labels (X_v, W^2, *x*, {{word|rose}}) are set in diagrams.json: see docs/DIAGRAMS.md.
                     --text-form  show the text form
   models [dir]      Test the configured model with a small request
 
@@ -137,6 +144,9 @@ async function main() {
       table: { type: "string" },
       id: { type: "string" },
       "text-form": { type: "boolean" },
+      claim: { type: "string" },
+      theme: { type: "string" },
+      template: { type: "boolean" },
       chart: { type: "string" },
       profile: { type: "string" },
       width: { type: "string" },
@@ -389,9 +399,9 @@ async function figureCommand(dir: string, values: { table?: string; chart?: stri
   if (written.length) console.log(green("\nWritten:") + "\n" + written.map((w) => `  ${w}`).join("\n"));
 }
 
-type DiagramValues = { id?: string; list?: boolean; yes?: boolean; out?: string; provider?: string; model?: string; "text-form"?: boolean };
+type DiagramValues = { claim?: string; theme?: string; template?: boolean; id?: string; list?: boolean; yes?: boolean; out?: string; provider?: string; model?: string; "text-form"?: boolean };
 
-const SUBCOMMANDS = ["draw", "gallery", "theme", "icons", "add", "propose", "list"];
+const SUBCOMMANDS = ["draw", "gallery", "theme", "icons", "add", "propose", "list", "flow"];
 
 async function diagramCommand(args: string[], values: DiagramValues) {
   if (values["text-form"]) return void console.log(TEXT_FORM_HELP);
@@ -423,6 +433,25 @@ async function diagramCommand(args: string[], values: DiagramValues) {
     upsertDiagram(dir, { ...spec, theme: theme as DiagramSpec["theme"], ...(direction ? { direction } : {}) });
     say(`${id}: theme ${bold(theme)}${direction ? `, direction ${direction}` : ""} saved in diagrams.json.`);
     return drawDiagrams(dir, values, true);
+  }
+  if (sub === "flow") {
+    const [kind, file, dirArg] = rest;
+    if (kind !== "prisma" && kind !== "consort") throw new Error("Usage: urt diagram flow <prisma|consort> <counts-file> [dir]   (urt diagram flow prisma --template prints a counts file to fill in)");
+    if (values.template || !file) {
+      if (!values.template) throw new Error(`Usage: urt diagram flow ${kind} <counts-file> [dir]   (--template prints a counts file to fill in)`);
+      return void console.log(FLOW_TEMPLATES[kind]);
+    }
+    const dir = resolve(dirArg ?? ".");
+    const theme = values.theme;
+    if (theme && !(DIAGRAM_THEMES as readonly string[]).includes(theme)) throw new Error(`Theme "${theme}" is not one of ${DIAGRAM_THEMES.join(", ")}.`);
+    const ledger = ledgerClaims(dir);
+    const claim = values.claim ?? ledger?.claims.find((c) => c.type === "method")?.id;
+    const built = flowFromText(kind, readFileSync(resolve(file), "utf8"), { id: values.id, ...(theme ? { theme: theme as DiagramSpec["theme"] } : {}), ...(claim ? { claim } : {}) });
+    for (const i of built.issues) console.log(`  ${i.rule === "DGM120" ? red("!") : yellow("i")} ${i.message}${i.rule === "DGM120" ? "" : ""}`);
+    if (built.issues.some((i) => i.rule === "DGM120")) console.log(dim("  The chart is drawn so you can see it, but fix these counts before it goes in a paper."));
+    upsertDiagram(dir, built.spec);
+    say(`Saved flow chart ${bold(built.spec.id)} (${built.spec.nodes.length} boxes, ${built.spec.edges.length} arrows)${claim ? `, citing claim ${claim}` : ""}`);
+    return drawDiagrams(dir, values);
   }
   if (sub === "add") {
     const [file, dirArg] = rest;

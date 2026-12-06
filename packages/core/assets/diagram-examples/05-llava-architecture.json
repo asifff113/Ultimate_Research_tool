@@ -1,0 +1,116 @@
+{
+  "diagrams": [
+    {
+      "id": "llava-architecture",
+      "title": "An image encoder and a projection feed visual tokens to a language model together with the instruction.",
+      "note": "Structure re-described from https://arxiv.org/html/2304.08485 (Fig 1). Level 2: two inputs merge into one model. Symbol-style labels in the original.",
+      "theme": "clean",
+      "direction": "TB",
+      "nodes": [
+        {
+          "id": "img",
+          "label": "Image",
+          "sub": "X_v",
+          "icon": "image",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "enc",
+          "label": "Vision encoder",
+          "sub": "CLIP ViT-L",
+          "icon": "encoder",
+          "badges": [
+            "frozen"
+          ],
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "proj",
+          "label": "Projection",
+          "sub": "trainable matrix W",
+          "icon": "link",
+          "badges": [
+            "trainable"
+          ],
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "ins",
+          "label": "Language instruction",
+          "sub": "X_q",
+          "icon": "prompt",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "lm",
+          "label": "Language model",
+          "sub": "Vicuna",
+          "icon": "llm",
+          "badges": [
+            "trainable"
+          ],
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "ans",
+          "label": "Language response",
+          "sub": "X_a",
+          "icon": "response",
+          "claimIds": [
+            "m3"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "img",
+          "to": "enc",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "enc",
+          "to": "proj",
+          "label": "features Z_v",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "proj",
+          "to": "lm",
+          "label": "visual tokens H_v",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "ins",
+          "to": "lm",
+          "label": "text tokens H_q",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "lm",
+          "to": "ans",
+          "claimIds": [
+            "m3"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+{
+  "diagrams": [
+    {
+      "id": "prisma-flow",
+      "title": "Records are identified, screened for title and abstract, assessed in full text, and included.",
+      "note": "Structure re-described from https://pmc.ncbi.nlm.nih.gov/articles/PMC2714657/ (Fig 1, a 2009 template; counts are placeholders). Level 3: funnel with exclusion side-boxes.",
+      "theme": "classic",
+      "direction": "TB",
+      "stages": [
+        {
+          "id": "ident",
+          "title": "Identification"
+        },
+        {
+          "id": "screen",
+          "title": "Screening"
+        },
+        {
+          "id": "elig",
+          "title": "Eligibility"
+        },
+        {
+          "id": "incl",
+          "title": "Included"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "db",
+          "label": "Database records",
+          "sub": "n = 1200",
+          "icon": "database",
+          "shape": "database",
+          "stage": "ident",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "oth",
+          "label": "Other sources",
+          "sub": "n = 40",
+          "icon": "book",
+          "stage": "ident",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "dedup",
+          "label": "After duplicates removed",
+          "sub": "n = 980",
+          "icon": "filter",
+          "stage": "ident",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "screen",
+          "label": "Records screened",
+          "sub": "n = 980",
+          "icon": "reading",
+          "stage": "screen",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "ex1",
+          "label": "Records excluded",
+          "sub": "n = 700",
+          "icon": "ban",
+          "shape": "box",
+          "stage": "screen",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "elig",
+          "label": "Full texts assessed",
+          "sub": "n = 280",
+          "icon": "document",
+          "stage": "elig",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "ex2",
+          "label": "Full texts excluded",
+          "sub": "reasons given",
+          "icon": "ban",
+          "shape": "box",
+          "stage": "elig",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "inc",
+          "label": "Studies included",
+          "sub": "n = 60",
+          "icon": "check",
+          "stage": "incl",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "db",
+          "to": "dedup",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "oth",
+          "to": "dedup",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "dedup",
+          "to": "screen",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "screen",
+          "to": "ex1",
+          "label": "excluded",
+          "style": "dashed",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "screen",
+          "to": "elig",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "elig",
+          "to": "ex2",
+          "label": "excluded",
+          "style": "dashed",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "elig",
+          "to": "inc",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ]
+    }
+  ]
+}

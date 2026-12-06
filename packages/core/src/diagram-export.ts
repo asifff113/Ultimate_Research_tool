@@ -5,9 +5,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PT, esc } from "./svg.ts";
-import { type DiagramIssue, type DiagramSpec, type DiagramThemeId, DIAGRAM_THEMES, nodeOrder } from "./diagram.ts";
+import { type DiagramIssue, type DiagramSpec, type DiagramThemeId, DIAGRAM_THEMES, bodies, nodeOrder } from "./diagram.ts";
 import { type DiagramContext, checkDiagramLayout, checkDiagramSpec } from "./diagram-checks.ts";
 import { type Dir, type Layout, foldLayout, rawLayout } from "./diagram-layout.ts";
+import { figureCandidates } from "./diagram-figure.ts";
+import { richText } from "./diagram-rich.ts";
 import { renderDiagram } from "./diagram-render.ts";
 import { THEMES, type DiagramTheme, findTheme } from "./diagram-themes.ts";
 import { SMALL_SIZE } from "./diagram-shapes.ts";
@@ -61,12 +63,17 @@ export async function fitDiagram(spec: DiagramSpec, o: FitOptions = {}): Promise
   const theme = findTheme(o.theme ?? spec.theme);
   const profile = findProfile(spec.profile);
   const dirs: Dir[] = (o.direction ?? spec.direction) === "auto" ? ["LR", "TB"] : [(o.direction ?? spec.direction) as Dir];
-  const rowChoices = spec.wrap === "none" ? [1] : typeof spec.wrap === "number" ? [spec.wrap] : [1, 2, 3];
-  const raws = await Promise.all(dirs.map((d) => rawLayout(spec, theme, d, o.dir)));
+  // nested stages and phase bands stay whole: they are not folded onto rows
+  const whole = spec.stages.some((s) => s.parent || s.band);
+  const rowChoices = spec.wrap === "none" || whole ? [1] : typeof spec.wrap === "number" ? [spec.wrap] : [1, 2, 3];
   const candidates: Layout[] = [];
-  for (const raw of raws) for (const rows of rowChoices) {
-    const layout = foldLayout(raw, rows);
-    if (layout.rows === rows || rows === 1) candidates.push(layout);
+  if (spec.panels.length) candidates.push(...(await figureCandidates(spec, theme, { dir: o.dir })));
+  else {
+    const raws = await Promise.all(dirs.map((d) => rawLayout(spec, theme, d, o.dir)));
+    for (const raw of raws) for (const rows of rowChoices) {
+      const layout = foldLayout(raw, rows);
+      if (layout.rows === rows || rows === 1) candidates.push(layout);
+    }
   }
   const maxPt = profile.textPt.max;
   const minLabelPt = MIN_PT / SMALL_SIZE;
@@ -128,10 +135,24 @@ const sentence = (s: string) => {
 };
 const list = (items: string[]) => (items.length <= 2 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
+/** A multi-panel figure: one sentence group and one alt-text block per lettered panel. */
+function describePanels(spec: DiagramSpec, fit: Fit | undefined, disclosure?: string): Caption {
+  const subs = bodies(spec).map((b) => describeDiagram(b, undefined));
+  const title = spec.title?.trim() ? sentence(spec.title) : sentence(`Figure with ${subs.length} panels: ${spec.panels.map((p) => p.title ?? p.id).join(", ")}`);
+  const body: string[] = subs.map((d, i) => sentence(`(${String.fromCharCode(97 + i)}) ${spec.panels[i]!.title ?? "Panel"}. ${d.body}`));
+  if (spec.zoom.length) body.push(sentence(spec.zoom.map((z) => `the dashed region of panel (${String.fromCharCode(97 + spec.panels.findIndex((p) => p.id === z.panel))}) is shown in detail in panel (${String.fromCharCode(97 + spec.panels.findIndex((p) => p.id === z.to))})`).join("; ")));
+  if (spec.note?.trim()) body.push(sentence(spec.note));
+  if (disclosure) body.push(disclosure);
+  const bodyText = body.join(" ");
+  const alt = [`Figure with ${subs.length} lettered panels${fit ? `, in ${fit.rows === 1 && fit.layout.figure ? "a grid" : "rows"}` : ""}.`, ...subs.map((d, i) => `Panel (${String.fromCharCode(97 + i)}), ${spec.panels[i]!.title ?? spec.panels[i]!.id}. ${d.alt}`)];
+  return { title, body: bodyText, text: bodyText ? `${title} ${bodyText}` : title, alt: alt.join(" ") };
+}
+
 export function describeDiagram(spec: DiagramSpec, fit: Fit | undefined, disclosure?: string): Caption {
+  if (spec.panels.length) return describePanels(spec, fit, disclosure);
   const order = nodeOrder(spec);
   const byId = new Map(spec.nodes.map((n) => [n.id, n]));
-  const label = (id: string) => byId.get(id)?.label ?? id;
+  const label = (id: string) => richText(byId.get(id)?.label ?? id);
   const chain = order.slice(0, 5).map(label);
   const title = spec.title?.trim() ? sentence(spec.title) : sentence(`Overview of the method: ${chain.join(", ")}${order.length > 5 ? " and further steps" : ""}`);
   const body: string[] = [];
@@ -159,7 +180,7 @@ export function describeDiagram(spec: DiagramSpec, fit: Fit | undefined, disclos
   const alt: string[] = [`Flow diagram${where ? `, ${where}` : ""}, with ${spec.nodes.length} steps${spec.stages.length ? ` in ${spec.stages.length} stages` : ""}.`];
   const nodeText = (id: string) => {
     const n = byId.get(id)!;
-    return `${n.label}${n.sub ? ` (${n.sub})` : ""}${n.badges.length ? ` [${n.badges.join(", ")}]` : ""}`;
+    return `${richText(n.label)}${n.n !== undefined ? ` (n = ${n.n})` : ""}${n.sub ? ` (${richText(n.sub)})` : ""}${n.badges.length ? ` [${n.badges.join(", ")}]` : ""}`;
   };
   if (spec.stages.length) {
     for (const [i, s] of spec.stages.entries()) {

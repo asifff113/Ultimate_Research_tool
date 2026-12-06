@@ -46,3 +46,8 @@ export * from "./diagram-parse.ts";
 export * from "./diagram-model.ts";
 export * from "./diagram-cache.ts";
 export * from "./diagram-plan.ts";
+export * from "./diagram-rich.ts";
+export * from "./diagram-pieces.ts";
+export * from "./diagram-figure.ts";
+export * from "./diagram-flow.ts";
+export * from "./diagram-examples.ts";

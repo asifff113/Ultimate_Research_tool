@@ -1,0 +1,25 @@
+{
+  "diagrams": [
+    {
+      "id": "prompt-to-answer",
+      "title": "A real question and its context go in as text; a model writes code and a reply, and a screenshot shows the result.",
+      "note": "Written for the tool's text, code, chat and screenshot pieces; the content is invented for the example.",
+      "theme": "illustrated",
+      "direction": "LR",
+      "wrap": "none",
+      "nodes": [
+        { "id": "q", "label": "Question", "shape": "text", "body": "Which {{drug|rose}} lowers {{blood pressure|blue}} in adults over 65 with *n* = 120?", "claimIds": ["m1"] },
+        { "id": "chat", "label": "Dialogue", "shape": "chat", "turns": [{ "who": "user", "text": "Summarise the trial in one line." }, { "who": "assistant", "text": "A {{randomised|teal}} trial of two doses; the lower dose worked as well." }], "claimIds": ["m1"] },
+        { "id": "code", "label": "Analysis script", "shape": "code", "body": "{{import|purple}} pandas {{as|purple}} pd\ndf = pd.read_csv({{\"trial.csv\"|green}})\n{{print|blue}}(df.groupby(\"arm\").mean())", "claimIds": ["m2"] },
+        { "id": "shot", "label": "Result view", "sub": "figure and callouts", "shape": "thumbnail", "image": "images/scan.svg", "frame": "screenshot", "overlay": { "kind": "box", "x": 0.15, "y": 0.2, "w": 0.4, "h": 0.4, "color": "rose" }, "callouts": ["a", "b"], "claimIds": ["m3"] },
+        { "id": "mos", "label": "Held-out scans", "sub": "2 × 3 mosaic", "shape": "thumbnail", "image": "images/scan.svg", "grid": { "rows": 2, "cols": 3 }, "overlay": { "kind": "mask", "x": 0.35, "y": 0.1, "w": 0.3, "h": 0.4 }, "claimIds": ["m3"] }
+      ],
+      "edges": [
+        { "from": "q", "to": "chat", "claimIds": ["m1"] },
+        { "from": "chat", "to": "code", "label": "writes", "claimIds": ["m2"] },
+        { "from": "code", "to": "shot", "claimIds": ["m3"] },
+        { "from": "code", "to": "mos", "claimIds": ["m3"] }
+      ]
+    }
+  ]
+}

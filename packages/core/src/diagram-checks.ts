@@ -4,11 +4,13 @@
 
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { type DiagramIssue, type DiagramSpec, diagramIssue, solidCycle } from "./diagram.ts";
+import { type DiagramIssue, type DiagramSpec, bodies, diagramIssue, solidCycle } from "./diagram.ts";
 import { hasIcon, matchIcon } from "./diagram-icons.ts";
 import type { Layout } from "./diagram-layout.ts";
 import { type DiagramTheme, findTheme, paletteReport } from "./diagram-themes.ts";
 import { stageRoles } from "./diagram-layout.ts";
+import { fontsOf } from "./diagram-shapes.ts";
+import { parseRich } from "./diagram-rich.ts";
 
 /** What the checks know about the project: its folder (for pictures) and the ledger's claims (for DGM104-106). */
 export interface DiagramContext {
@@ -23,6 +25,17 @@ const MAX_NODES_PER_ROW = 7;
 const MAX_COLOURS = 4;
 
 export function checkDiagramSpec(spec: DiagramSpec, ctx: DiagramContext = {}): DiagramIssue[] {
+  if (spec.panels.length) {
+    // a multi-panel figure: each panel is checked as a diagram of its own, and the messages say which one
+    const out: DiagramIssue[] = [];
+    const zoomOk = new Set(spec.panels.map((p) => p.id));
+    for (const z of spec.zoom) if (!zoomOk.has(z.panel) || !zoomOk.has(z.to)) out.push(diagramIssue("DGM101", `Zoom from "${z.panel}" to "${z.to}": a panel of that name does not exist.`, "Name two panels of the figure.", spec.id));
+    for (const z of spec.zoom) if (!spec.panels.find((p) => p.id === z.panel)?.nodes.some((n) => n.id === z.node)) out.push(diagramIssue("DGM101", `Zoom: panel "${z.panel}" has no node "${z.node}".`, "Name a node of the source panel.", spec.id));
+    for (const [i, sub] of bodies(spec).entries()) for (const x of checkDiagramSpec({ ...sub, theme: spec.theme }, ctx)) out.push({ ...x, message: `Panel (${String.fromCharCode(97 + i)}): ${x.message}`, diagram: spec.id });
+    const dup = spec.panels.map((p) => p.id).filter((id, i, a) => a.indexOf(id) !== i);
+    for (const id of new Set(dup)) out.push(diagramIssue("DGM102", `Two panels are called "${id}".`, "Give each panel its own id.", spec.id));
+    return out;
+  }
   const out: DiagramIssue[] = [];
   const add = (rule: string, message: string, fix?: string) => out.push(diagramIssue(rule, message, fix, spec.id));
   const ids = new Set<string>();
@@ -83,9 +96,31 @@ export function checkDiagramSpec(spec: DiagramSpec, ctx: DiagramContext = {}): D
   const cyc = solidCycle(spec);
   if (cyc.length) add("DGM117", `Nodes ${cyc.join(", ")} form a loop of ordinary arrows.`, 'Mark the arrow that returns to an earlier step with "style": "feedback".');
 
+  // DGM119: a character the theme's font lacks would be drawn as a blank
+  const theme = findTheme(spec.theme);
+  const face = fontsOf(theme).regular;
+  const missing = (text: string | number | undefined) => {
+    const bad = new Set<string>();
+    for (const r of parseRich(String(text ?? ""))) for (const ch of r.t) if (!/\s/.test(ch) && !face.has(ch)) bad.add(ch);
+    return [...bad];
+  };
+  const textOf = (n: DiagramSpec["nodes"][number]) => [n.label, n.sub, n.body, n.n, n.repeat, ...(n.items ?? []), ...(n.turns ?? []).map((t) => t.text), ...(n.callouts ?? [])];
+  for (const n of spec.nodes) {
+    const bad = [...new Set(textOf(n).flatMap(missing))];
+    if (bad.length) add("DGM119", `Node "${n.id}" uses ${bad.map((c) => `"${c}"`).join(", ")}, which the ${theme.label} theme's font does not have.`, "Spell it out or use a plain character (for example 'd' for a derivative, '<=' for at most).");
+  }
+  for (const e of spec.edges) {
+    const bad = missing(e.label);
+    if (bad.length) add("DGM119", `The label of ${e.from} → ${e.to} uses ${bad.map((c) => `"${c}"`).join(", ")}, which the ${theme.label} theme's font does not have.`, "Spell it out or use a plain character.");
+  }
+  for (const st of spec.stages) {
+    const bad = missing(st.title);
+    if (bad.length) add("DGM119", `The title of stage "${st.id}" uses ${bad.map((c) => `"${c}"`).join(", ")}, which the ${theme.label} theme's font does not have.`, "Use a plain character.");
+  }
+
   const colours = new Set<string>([...spec.nodes.flatMap((n) => (n.color ? [n.color] : [])), ...spec.stages.map((s, i) => s.color ?? stageRoles[i % stageRoles.length]!)]);
   if (colours.size > MAX_COLOURS) add("DGM114", `The diagram uses ${colours.size} colours; more than ${MAX_COLOURS} is hard to keep apart.`, "Give some stages the same colour, or use one theme colour and numbered headings.");
-  out.push(...colourIssues(spec, findTheme(spec.theme)));
+  out.push(...colourIssues(spec, theme));
   return out;
 }
 

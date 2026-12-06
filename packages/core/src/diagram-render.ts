@@ -3,7 +3,9 @@
 // Arrowheads are paths, not markers, and text is aligned on the alphabetic baseline, because the editors differ on both.
 
 import { el, esc, n, PT } from "./svg.ts";
-import type { ColorRole, DiagramSpec } from "./diagram.ts";
+import { type ColorRole, type DiagramEdge, type DiagramSpec, EDGE_KINDS } from "./diagram.ts";
+import { SCRIPT_SCALE, isRich, parseRich, richWrap } from "./diagram-rich.ts";
+import { drawPiece } from "./diagram-pieces-render.ts";
 import { art3d, outlineArt, stickerArt, has3d } from "./diagram-icons.ts";
 import type { DiagramTheme, RoleColor } from "./diagram-themes.ts";
 import { type Box, LABEL_SIZE, PILL_SIZE, SMALL_SIZE, artSize, discDiameter, fontsOf, type NodeGeom, type TextBlock } from "./diagram-shapes.ts";
@@ -135,13 +137,13 @@ function ellipsePoints(b: Box): Pt[] {
 
 // ---------- the renderer ----------
 
-class Canvas {
+export class Canvas {
   readonly u: number;
   readonly t: DiagramTheme;
   readonly uid: string;
   readonly seed: string;
   private rand: () => number;
-  private fontsMeasure: ReturnType<typeof fontsOf>;
+  readonly fontsMeasure: ReturnType<typeof fontsOf>;
   defs: string[] = [];
   constructor(u: number, t: DiagramTheme, uid: string) {
     this.u = u;
@@ -189,10 +191,76 @@ class Canvas {
     return el("path", { d: segD(segs, u) + (a.closed ? "Z" : ""), fill: a.fill ?? "none", stroke: a.stroke, "stroke-width": a.sw * u, "stroke-dasharray": a.dash ? dashMm(a.dash, u) : undefined, "stroke-linecap": "round", "stroke-linejoin": "round" });
   }
 
-  /** One line of text; (x, y) is the middle of the line, so the baseline is shifted by half a capital height. */
-  text(x: number, y: number, s: string, o: { size: number; anchor?: "start" | "middle" | "end"; bold?: boolean; fill: string; italic?: boolean }): string {
-    const { u } = this;
-    return el("text", { x: x * u, y: (y + o.size * this.capCentre) * u, "font-size": o.size * u, "text-anchor": o.anchor && o.anchor !== "start" ? o.anchor : undefined, "font-weight": o.bold ? "bold" : undefined, "font-style": o.italic ? "italic" : undefined, fill: o.fill }, esc(s));
+  /** The fill behind a highlighted word or cell: the role's disc, or (black and white) a light grey. */
+  markFill(rc: RoleColor): string {
+    return this.t.id === "classic" ? "#DADADA" : rc.disc;
+  }
+
+  /** The colour of a coloured word: the role's accent, or (black and white) bold ink. */
+  roleInk(role: string | undefined, fallback: string): string {
+    return role && this.t.id !== "classic" && role in this.t.roles ? this.t.roles[role as ColorRole].accent : fallback;
+  }
+
+  /**
+   * One line of text; (x, y) is the middle of the line, so the baseline is shifted by half a capital height.
+   * Rich markup (sub- and superscripts, coloured words) is drawn with <tspan>; `mark` paints coloured words as highlights.
+   * The bundled faces have no italic, so an italic run is a slanted copy (skewX) of its own text element, placed by its
+   * measured width: the same picture in the SVG and in the PNG.
+   */
+  text(x: number, y: number, s: string, o: { size: number; anchor?: "start" | "middle" | "end"; bold?: boolean; fill: string; italic?: boolean; mark?: boolean }): string {
+    const { u, t } = this;
+    let runs = parseRich(s);
+    if (o.italic) runs = runs.map((r) => ({ ...r, it: true }));
+    const anchor = o.anchor && o.anchor !== "start" ? o.anchor : undefined;
+    const base = { "font-size": o.size * u, "font-weight": o.bold ? "bold" : undefined, fill: o.fill };
+    const baseline = (y + o.size * this.capCentre) * u;
+    if (!isRich(runs)) return el("text", { x: x * u, y: baseline, "text-anchor": anchor, ...base }, esc(runs.map((r) => r.t).join("")));
+    const f = this.fontsMeasure;
+    const widths = runs.map((r) => (r.bold || o.bold ? f.bold : f.regular).width(r.t, o.size * (r.sub || r.sup ? SCRIPT_SCALE : 1)));
+    const total = widths.reduce((a, b) => a + b, 0);
+    let x0 = o.anchor === "middle" ? x - total / 2 : o.anchor === "end" ? x - total : x;
+    const out: string[] = [];
+    // group neighbouring runs by whether they are slanted
+    let i = 0;
+    while (i < runs.length) {
+      const slanted = !!runs[i]!.it;
+      let j = i;
+      let w = 0;
+      while (j < runs.length && !!runs[j]!.it === slanted) w += widths[j++]!;
+      let off = 0;
+      const spans: string[] = [];
+      // a text element drops leading spaces, so they are skipped by moving the start
+      const lead = /^ +/.exec(runs[i]!.t)?.[0] ?? "";
+      const startX = x0 + (lead ? (runs[i]!.bold || o.bold ? f.bold : f.regular).width(lead, o.size) : 0);
+      let cx = startX;
+      for (let k = i; k < j; k++) {
+        const r = k === i && lead ? { ...runs[k]!, t: runs[k]!.t.slice(lead.length) } : runs[k]!;
+        const want = r.sub ? o.size * 0.26 : r.sup ? -o.size * 0.42 : 0;
+        const dy = want - off;
+        off = want;
+        if (o.mark && r.role && r.role in t.roles && !r.sub && !r.sup) {
+          const rc = t.roles[r.role as ColorRole];
+          out.push(this.shape("rrect", { x: cx - 0.12, y: y - o.size * 0.66, w: widths[k]! + 0.24, h: o.size * 1.3 }, 0.22, { fill: this.markFill(rc), stroke: t.id === "classic" ? t.line : rc.line, sw: 0.05 }));
+        }
+        cx += widths[k]!;
+        const coloured = !o.mark && r.role ? this.roleInk(r.role, o.fill) : undefined;
+        spans.push(el("tspan", { dy: dy ? dy * u : undefined, "font-size": r.sub || r.sup ? o.size * SCRIPT_SCALE * u : undefined, "font-weight": r.bold || (r.role && t.id === "classic") ? "bold" : undefined, fill: coloured }, esc(r.t)));
+      }
+      out.push(slanted ? el("text", { x: 0, y: 0, transform: `translate(${n(startX * u)} ${n(baseline)}) skewX(-11)`, ...base }, spans) : el("text", { x: startX * u, y: baseline, ...base }, spans));
+      x0 += w;
+      i = j;
+    }
+    return out.join("");
+  }
+
+  /** A filled circle with a number or letter, for steps and callouts. */
+  badgeNo(cx: number, cy: number, r: number, label: string, role: RoleColor): string {
+    const { t } = this;
+    const classic = t.id === "classic";
+    return (
+      this.shape("ellipse", { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r }, 0, { fill: classic ? "#FFFFFF" : role.accent, stroke: classic ? "#000000" : "#FFFFFF", sw: classic ? 0.08 : 0.1 }) +
+      this.text(cx, cy, label, { size: r * 1.25, anchor: "middle", bold: true, fill: classic ? "#000000" : "#FFFFFF" })
+    );
   }
 
   block(x: number, top: number, w: number, anchor: "start" | "middle", label: TextBlock, sub: TextBlock, ink: string, subInk: string, italic = false): string {
@@ -271,8 +339,14 @@ function drawNode(cv: Canvas, ln: LNode, stageRole: ColorRole | undefined): stri
   const body = (b: Box) => ({ x: ox + b.x, y: oy + b.y, w: b.w, h: b.h });
   const parts: string[] = [];
   const text = () => cv.block(ox + g.text.x, oy + g.text.y, g.text.w, g.text.anchor, g.label, g.sub, t.ink, t.subInk, g.shape === "bubble");
+  if (g.ghosts) {
+    const b0 = body(g.body);
+    for (let i = g.ghosts.n; i >= 1; i--) parts.push(cv.shape("rrect", { x: b0.x + i * g.ghosts.dx, y: b0.y + i * g.ghosts.dy, w: b0.w, h: b0.h }, t.node.radius, { fill, stroke, sw, filter: shadow }));
+  }
+  const pieceParts = g.piece ? drawPiece({ cv, ln, role, fill, stroke, sw, shadow, caption: text }) : undefined;
 
-  switch (g.shape) {
+  if (pieceParts) parts.push(...pieceParts);
+  else switch (g.shape) {
     case "pages": {
       const b = body(g.body);
       const cx = b.x + b.w / 2;
@@ -296,13 +370,30 @@ function drawNode(cv: Canvas, ln: LNode, stageRole: ColorRole | undefined): stri
       parts.push(cv.shape("rrect", b, t.node.radius ? 0.5 : 0, { fill: "#FFFFFF", stroke: t.node.stroke, sw: Math.max(sw, 0.06), filter: shadow }));
       const im = g.image!;
       const ib = body(im.box);
-      if (im.href && !im.missing) {
-        const clip = `${cv.uid}-clip-${ln.node.id}`;
-        cv.defs.push(el("clipPath", { id: clip }, el("rect", { x: ib.x * u, y: ib.y * u, width: ib.w * u, height: ib.h * u, rx: (t.node.radius ? 0.3 : 0) * u })));
-        parts.push(el("image", { x: ib.x * u, y: ib.y * u, width: ib.w * u, height: ib.h * u, "xlink:href": im.href, preserveAspectRatio: "xMidYMid slice", "clip-path": `url(#${clip})` }));
-      } else {
-        parts.push(cv.shape("rrect", ib, 0.3, { fill: "#F1F3F6", stroke: "#B8C0CE", sw: 0.06, dash: "0.4 0.3" }), outlineArt("image", (ib.x + ib.w / 2) * u, (ib.y + ib.h / 2) * u, 2 * u, "#8793A8", 0.1 * u));
+      const tile = (box: Box, key: string) => {
+        if (im.href && !im.missing) {
+          const clip = `${cv.uid}-clip-${ln.node.id}-${key}`;
+          cv.defs.push(el("clipPath", { id: clip }, el("rect", { x: box.x * u, y: box.y * u, width: box.w * u, height: box.h * u, rx: (t.node.radius ? 0.3 : 0) * u })));
+          return el("image", { x: box.x * u, y: box.y * u, width: box.w * u, height: box.h * u, "xlink:href": im.href, preserveAspectRatio: "xMidYMid slice", "clip-path": `url(#${clip})` });
+        }
+        return cv.shape("rrect", box, 0.25, { fill: "#F1F3F6", stroke: "#B8C0CE", sw: 0.06, dash: "0.4 0.3" }) + outlineArt("image", (box.x + box.w / 2) * u, (box.y + box.h / 2) * u, Math.min(2, box.h * 0.45) * u, "#8793A8", 0.1 * u);
+      };
+      if (im.bar) {
+        const bar = body(im.bar);
+        parts.push(cv.shape("rrect", { x: bar.x + 0.03, y: bar.y + 0.03, w: bar.w - 0.06, h: bar.h }, t.node.radius ? 0.45 : 0, { fill: role.disc }));
+        parts.push(el("rect", { x: (bar.x + 0.03) * u, y: (bar.y + bar.h * 0.55) * u, width: (bar.w - 0.06) * u, height: bar.h * 0.45 * u, fill: role.disc }));
+        [0, 1, 2].forEach((i) => parts.push(el("circle", { cx: (bar.x + 0.65 + i * 0.62) * u, cy: (bar.y + bar.h / 2 + 0.03) * u, r: 0.19 * u, fill: i === 0 ? "#E5736B" : i === 1 ? "#E9C25B" : "#7BC47F" })));
       }
+      if (im.tiles) im.tiles.forEach((tb, i) => parts.push(tile(body(tb), String(i))));
+      else parts.push(tile(ib, "0"));
+      if (im.overlay) {
+        const ob = body(im.overlay.box);
+        const orole = roleFor(t, (im.overlay.color as ColorRole | undefined) ?? "rose");
+        const ink = t.id === "classic" ? "#000000" : orole.accent;
+        if (im.overlay.kind === "mask") parts.push(cv.shape("rrect", ob, 0.15, { fill: ink, opacity: t.id === "classic" ? 0.3 : 0.38 }));
+        parts.push(cv.shape("rrect", ob, 0.15, { stroke: ink, sw: 0.14, ...(im.overlay.kind === "box" ? {} : { dash: "0.5 0.3" }) }));
+      }
+      for (const co of im.callouts ?? []) parts.push(cv.badgeNo(ox + co.cx, oy + co.cy, co.r, co.text, role));
       parts.push(text());
       break;
     }
@@ -356,7 +447,14 @@ function drawNode(cv: Canvas, ln: LNode, stageRole: ColorRole | undefined): stri
       parts.push(nodeIcon(cv, g, ox, oy, role), text());
     }
   }
+  if (g.tag) {
+    const tg = g.tag;
+    const tb = { x: ox + tg.cx - tg.w / 2, y: oy + tg.cy - tg.h / 2, w: tg.w, h: tg.h };
+    parts.push(cv.shape("rrect", tb, tg.h / 2, { fill: t.id === "classic" ? "#FFFFFF" : role.accent, stroke: t.id === "classic" ? "#000000" : "#FFFFFF", sw: 0.1 }));
+    parts.push(cv.text(tb.x + tb.w / 2, tb.y + tb.h / 2, tg.text, { size: 0.85, anchor: "middle", bold: true, fill: t.id === "classic" ? "#000000" : "#FFFFFF" }));
+  }
   for (const bg of g.badges) parts.push(badgeChip(cv, bg.kind, ox + bg.cx, oy + bg.cy, bg.r));
+  if (g.step) parts.push(cv.badgeNo(ox + g.step.cx, oy + g.step.cy, g.step.r, String(g.step.n), role));
   return el("g", { "data-node": ln.node.id }, parts);
 }
 
@@ -365,6 +463,26 @@ function drawPanel(cv: Canvas, p: LPanel): string {
   const u = cv.u;
   const role = roleFor(t, p.role);
   const out: string[] = [];
+  if (p.band) {
+    const w = p.pill.w;
+    const box = p.box;
+    out.push(cv.shape("rrect", box, Math.min(t.panel.radius, 0.6), { fill: t.panel.fill ? role.tint : "none", stroke: role.line, sw: t.panel.strokeW, dash: t.panel.dash }));
+    out.push(cv.shape("rrect", { x: box.x, y: box.y, w, h: box.h }, Math.min(t.panel.radius, 0.6), { fill: t.id === "classic" ? "#EDEDED" : role.disc, stroke: role.line, sw: t.panel.strokeW }));
+    const avail = box.h - 0.7;
+    const face = cv.fontsMeasure.bold;
+    let size = PILL_SIZE;
+    let lines = richWrap(p.stage.title, avail, face, size, 2, face);
+    const longest = () => Math.max(...lines.map((l) => face.width(l, size)));
+    if (longest() > avail) {
+      size = Math.max(0.7, (size * avail) / longest());
+      lines = richWrap(p.stage.title, avail, face, size, 2, face);
+    }
+    const cx = box.x + w / 2;
+    const cy = box.y + box.h / 2;
+    const rot = lines.map((l, i) => cv.text(cx, cy + (i - (lines.length - 1) / 2) * size * 1.25, l, { size, anchor: "middle", bold: true, fill: t.ink }));
+    out.push(el("g", { transform: `rotate(-90 ${n(cx * u)} ${n(cy * u)})` }, rot));
+    return el("g", { "data-stage": p.stage.id }, out);
+  }
   out.push(cv.shape("rrect", p.box, t.panel.radius, { fill: t.panel.fill ? role.tint : "none", stroke: role.line, sw: t.panel.strokeW, dash: t.panel.dash }));
   const pill = p.pill;
   const cy = pill.y + pill.h / 2;
@@ -422,12 +540,52 @@ function arrow(cv: Canvas, tip: Pt, dir: Pt, color: string): string {
   return el("path", { d: `M${n(tip[0] * u)} ${n(tip[1] * u)}L${n(lx * u)} ${n(ly * u)}L${n(rx * u)} ${n(ry * u)}Z`, fill: color, stroke: color, "stroke-width": 0.04 * u, "stroke-linejoin": "round" });
 }
 
+/** The colour and pattern of an arrow class: a colour in the colour themes, a pattern (and weight) in black and white. */
+export function edgeLook(t: DiagramTheme, e: Pick<DiagramEdge, "kind" | "style">): { color: string; dash?: string; width: number } {
+  const styleDash = e.style === "dashed" ? "0.75 0.5" : e.style === "feedback" ? "1.4 0.4 0.2 0.4" : undefined;
+  const classic = t.id === "classic";
+  switch (e.kind) {
+    case "operation":
+      return { color: classic ? t.line : t.roles.blue.accent, dash: styleDash, width: t.edge.width * (classic ? 1.6 : 1.15) };
+    case "gradient":
+      return { color: classic ? t.line : t.roles.orange.accent, dash: styleDash ?? "0.9 0.45", width: t.edge.width * 1.1 };
+    case "control":
+      return { color: classic ? t.line : t.roles.purple.accent, dash: styleDash ?? "0.18 0.42", width: t.edge.width * 1.1 };
+    case "data":
+      return { color: t.line, dash: styleDash, width: t.edge.width };
+    default:
+      return { color: t.line, dash: styleDash, width: t.edge.width };
+  }
+}
+
+/** The point halfway along a path, for a step number. */
+function midpoint(segs: Seg[]): Pt {
+  const pts = flatten(segs);
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]);
+  let run = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const d = Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]);
+    if (run + d >= total / 2 && d > 0) {
+      const k = (total / 2 - run) / d;
+      return [pts[i - 1]![0] + (pts[i]![0] - pts[i - 1]![0]) * k, pts[i - 1]![1] + (pts[i]![1] - pts[i - 1]![1]) * k];
+    }
+    run += d;
+  }
+  return pts[0]!;
+}
+
 function drawEdge(cv: Canvas, e: LEdge): string {
   const t = cv.t;
   const u = cv.u;
-  const dash = e.edge.style === "dashed" ? "0.75 0.5" : e.edge.style === "feedback" ? "1.4 0.4 0.2 0.4" : undefined;
+  const look = edgeLook(t, e.edge);
+  const dash = look.dash;
   const trimmed = trimEnd(e.path, t.edge.arrow === "open" ? 0.15 : ARROW_LEN * 0.7);
-  const out: string[] = [cv.path(trimmed.segs, { stroke: t.line, sw: t.edge.width, dash }), arrow(cv, trimmed.tip, trimmed.dir, t.line)];
+  const out: string[] = [cv.path(trimmed.segs, { stroke: look.color, sw: look.width, dash }), arrow(cv, trimmed.tip, trimmed.dir, look.color)];
+  if (e.edge.step !== undefined) {
+    const pos: Pt = e.label ? [e.label.box.x - 0.15 - 0.7, e.label.box.y + e.label.box.h / 2] : midpoint(e.path);
+    out.push(cv.badgeNo(pos[0], pos[1], 0.7, String(e.edge.step), roleFor(t, "blue")));
+  }
   if (e.label) {
     const b = e.label.box;
     const w = cv.t.edge.labelPill ? 0 : 0.2;
@@ -449,6 +607,10 @@ function drawLegend(cv: Canvas, layout: Layout): string {
     else if (it.kind === "color") {
       const r = roleFor(t, it.color);
       out.push(cv.shape("rrect", { x: b.x + 0.1, y: cy - 0.55, w: 1.2, h: 1.1 }, 0.25, { fill: r.tint, stroke: t.id === "classic" ? "#000000" : r.accent, sw: 0.09 }));
+    } else if (it.kind === "arrow") {
+      sw = 2.6;
+      const look = edgeLook(t, { kind: it.arrow, style: "solid" });
+      out.push(cv.path([["M", b.x + 0.1, cy], ["L", b.x + 2.3, cy]], { stroke: look.color, sw: look.width, dash: look.dash }), arrow(cv, [b.x + 2.4, cy], [1, 0], look.color));
     } else {
       sw = 2.6;
       const dash = it.style === "dashed" ? "0.75 0.5" : "1.4 0.4 0.2 0.4";
@@ -459,22 +621,69 @@ function drawLegend(cv: Canvas, layout: Layout): string {
   return el("g", { "data-legend": "" }, out);
 }
 
+const shadowDefs = (cv: Canvas): string[] => {
+  const { t, u } = cv;
+  if (!(t.node.shadow || t.icon.style === "sticker" || t.icon.style === "3d")) return [];
+  return [
+    el("filter", { id: `${cv.uid}-shadow`, x: "-20%", y: "-20%", width: "140%", height: "160%" }, el("feDropShadow", { dx: 0, dy: 0.13 * u, stdDeviation: 0.2 * u, "flood-color": "#1F2A44", "flood-opacity": 0.14 })),
+    el("filter", { id: `${cv.uid}-sticker`, x: "-30%", y: "-30%", width: "160%", height: "170%" }, el("feDropShadow", { dx: 0, dy: 0.1 * u, stdDeviation: 0.1 * u, "flood-color": "#1F2A44", "flood-opacity": 0.28 })),
+  ];
+};
+
+/** The panels, arrows and nodes of one layout (not its legend), in drawing order. */
+function drawBody(cv: Canvas, layout: Layout): string[] {
+  const roleOfStage = new Map(layout.panels.map((p) => [p.stage.id, p.role]));
+  const body: string[] = [];
+  for (const p of [...layout.panels].sort((x, y) => x.depth - y.depth)) body.push(drawPanel(cv, p));
+  for (const e of layout.edges) body.push(drawEdge(cv, e));
+  for (const nd of layout.nodes) body.push(drawNode(cv, nd, nd.node.stage ? roleOfStage.get(nd.node.stage) : undefined));
+  return body;
+}
+
+/** A multi-panel figure: a frame and a letter per panel, shared headings, zoom callouts, then each panel's own drawing. */
+function drawFigure(cv: Canvas, layout: Layout, defs: string[]): string[] {
+  const fig = layout.figure!;
+  const t = cv.t;
+  const u = cv.u;
+  const out: string[] = [];
+  const frameLine = t.id === "classic" ? "#000000" : t.roles.grey.line;
+  for (const h of fig.headers) {
+    const cx = h.box.x + h.box.w / 2;
+    const cy = h.box.y + h.box.h / 2;
+    const label = cv.text(cx, cy, h.text, { size: 1.05, anchor: "middle", bold: true, fill: t.ink });
+    out.push(h.rotate ? el("g", { transform: `rotate(-90 ${n(cx * u)} ${n(cy * u)})` }, label) : label);
+  }
+  for (const part of fig.parts) {
+    out.push(cv.shape("rrect", part.frame, t.panel.radius ? Math.min(1, t.panel.radius) : 0, { stroke: frameLine, sw: 0.06, ...(t.id === "classic" ? {} : { fill: "none" }) }));
+    const label = fig.letters ? `(${part.letter})` : "";
+    const x = part.frame.x + 0.7;
+    const y = part.frame.y + 0.7 + 0.8;
+    if (label) out.push(cv.text(x, y, label, { size: 1.15, bold: true, fill: t.ink }));
+    if (part.title) out.push(cv.text(x + (label ? cv.fontsMeasure.bold.width(label, 1.15) + 0.5 : 0), y, part.title, { size: 1.05, fill: t.ink, bold: false }));
+  }
+  // zoom lines run behind the panels' cards, so only the gaps show them
+  for (const z of fig.zooms) {
+    for (const [x1, y1, x2, y2] of z.lines) out.push(el("line", { x1: x1 * u, y1: y1 * u, x2: x2 * u, y2: y2 * u, stroke: t.subInk, "stroke-width": 0.07 * u, "stroke-dasharray": dashMm("0.45 0.35", u) }));
+    out.push(cv.shape("rrect", z.rect, t.node.radius ? 0.5 : 0, { stroke: t.subInk, sw: 0.1, dash: "0.45 0.35" }));
+  }
+  fig.parts.forEach((part, i) => {
+    const sub = new Canvas(u, t, `${cv.uid}-p${i}`);
+    const inner = drawBody(sub, part.layout);
+    defs.push(...sub.defs, ...shadowDefs(sub));
+    out.push(el("g", { transform: `translate(${n(part.origin[0] * u)} ${n(part.origin[1] * u)})`, "data-panel": part.id }, inner));
+  });
+  return out;
+}
+
 /** Draws the layout. `u` is millimetres per em. */
 export function renderDiagram(layout: Layout, spec: DiagramSpec, theme: DiagramTheme, o: DiagramRenderOptions): DiagramRendered {
   const cv = new Canvas(o.u, theme, `${o.uid}`);
   const u = o.u;
-  const roleOfStage = new Map(layout.panels.map((p) => [p.stage.id, p.role]));
-  const body: string[] = [];
-  for (const p of layout.panels) body.push(drawPanel(cv, p));
-  for (const e of layout.edges) body.push(drawEdge(cv, e));
-  for (const nd of layout.nodes) body.push(drawNode(cv, nd, nd.node.stage ? roleOfStage.get(nd.node.stage) : undefined));
+  const defs: string[] = [];
+  const body = layout.figure ? drawFigure(cv, layout, defs) : drawBody(cv, layout);
   if (layout.legend.length) body.push(drawLegend(cv, layout));
 
-  const defs: string[] = [...cv.defs];
-  if (theme.node.shadow || theme.icon.style === "sticker" || theme.icon.style === "3d") {
-    defs.push(el("filter", { id: `${cv.uid}-shadow`, x: "-20%", y: "-20%", width: "140%", height: "160%" }, el("feDropShadow", { dx: 0, dy: 0.13 * u, stdDeviation: 0.2 * u, "flood-color": "#1F2A44", "flood-opacity": 0.14 })));
-    defs.push(el("filter", { id: `${cv.uid}-sticker`, x: "-30%", y: "-30%", width: "160%", height: "170%" }, el("feDropShadow", { dx: 0, dy: 0.1 * u, stdDeviation: 0.1 * u, "flood-color": "#1F2A44", "flood-opacity": 0.28 })));
-  }
+  defs.unshift(...cv.defs, ...shadowDefs(cv));
   const widthMm = layout.w * u;
   const heightMm = layout.h * u;
   const tid = `${cv.uid}-title`;
@@ -494,5 +703,6 @@ export function renderDiagram(layout: Layout, spec: DiagramSpec, theme: DiagramT
     [o.title ? el("title", { id: tid }, esc(o.title)) : "", o.desc ? el("desc", { id: did }, esc(o.desc)) : "", defs.length ? el("defs", {}, defs) : "", ...body],
   );
   void LABEL_SIZE;
+  void spec;
   return { svg, widthMm, heightMm, minTextPt: (SMALL_SIZE * u) / PT };
 }

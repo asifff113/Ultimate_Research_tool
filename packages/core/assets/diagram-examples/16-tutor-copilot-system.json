@@ -1,0 +1,145 @@
+{
+  "diagrams": [
+    {
+      "id": "tutor-copilot-system",
+      "title": "While a tutor teaches, a model reads the lesson context and suggests expert-style responses that the tutor edits and sends.",
+      "note": "Structure re-described from https://arxiv.org/html/2410.03017 (Fig 1). Level 3: front end and back end, one feedback arrow.",
+      "theme": "illustrated",
+      "direction": "LR",
+      "stages": [
+        {
+          "id": "front",
+          "title": "Front end",
+          "color": "purple"
+        },
+        {
+          "id": "back",
+          "title": "Back end",
+          "color": "orange"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "ctx",
+          "label": "Lesson context",
+          "sub": "problem and whiteboard",
+          "icon": "notebook",
+          "stage": "front",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "ask",
+          "label": "Tutor asks for help",
+          "sub": "one click",
+          "icon": "human",
+          "stage": "front",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "safe",
+          "label": "Safety and privacy filter",
+          "sub": "removes names",
+          "icon": "shield",
+          "stage": "back",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "model",
+          "label": "Language model",
+          "sub": "prompted with expert reasoning",
+          "icon": "llm",
+          "stage": "back",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "sug",
+          "label": "Suggested responses",
+          "sub": "three options",
+          "icon": "lightbulb",
+          "stage": "front",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "send",
+          "label": "Tutor edits and sends",
+          "icon": "pencil",
+          "stage": "front",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "student",
+          "label": "Student",
+          "icon": "student",
+          "claimIds": [
+            "m5"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "ctx",
+          "to": "ask",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "ask",
+          "to": "safe",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "safe",
+          "to": "model",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "model",
+          "to": "sug",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "sug",
+          "to": "send",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "send",
+          "to": "student",
+          "claimIds": [
+            "m5"
+          ]
+        },
+        {
+          "from": "student",
+          "to": "ctx",
+          "label": "next turn",
+          "style": "feedback",
+          "claimIds": [
+            "m5"
+          ]
+        }
+      ]
+    }
+  ]
+}

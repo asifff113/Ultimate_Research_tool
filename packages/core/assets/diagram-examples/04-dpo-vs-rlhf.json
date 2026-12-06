@@ -1,0 +1,111 @@
+{
+  "diagrams": [
+    {
+      "id": "dpo-vs-rlhf",
+      "title": "RLHF fits a reward model and then runs reinforcement learning; DPO optimises the language model directly on the preferences.",
+      "note": "Structure re-described from https://arxiv.org/html/2305.18290 (Fig 1). Level 2: two panels with same-shaped steps, compare.",
+      "theme": "clean",
+      "direction": "LR",
+      "stages": [
+        {
+          "id": "rlhf",
+          "title": "RLHF",
+          "color": "rose"
+        },
+        {
+          "id": "dpo",
+          "title": "DPO",
+          "color": "teal"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "pref1",
+          "label": "Preference data",
+          "sub": "pairs of responses",
+          "icon": "survey",
+          "stage": "rlhf",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "rm",
+          "label": "Reward model",
+          "sub": "maximum likelihood",
+          "icon": "reward",
+          "stage": "rlhf",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "rl",
+          "label": "LM policy",
+          "sub": "reinforcement learning",
+          "icon": "llm",
+          "stage": "rlhf",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "pref2",
+          "label": "Preference data",
+          "sub": "pairs of responses",
+          "icon": "survey",
+          "stage": "dpo",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "lm",
+          "label": "Final LM",
+          "sub": "maximum likelihood",
+          "icon": "llm",
+          "stage": "dpo",
+          "badges": [
+            "new"
+          ],
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "pref1",
+          "to": "rm",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "rm",
+          "to": "rl",
+          "label": "label rewards",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "rl",
+          "to": "rm",
+          "label": "sample completions",
+          "style": "feedback",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "pref2",
+          "to": "lm",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ]
+    }
+  ]
+}

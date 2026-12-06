@@ -1,0 +1,169 @@
+{
+  "diagrams": [
+    {
+      "id": "graphrag-pipeline",
+      "title": "Documents are turned into a graph index, then into community summaries, and queries are answered from the summaries.",
+      "note": "Structure re-described from https://arxiv.org/html/2404.16130 (Fig 1). Level 3: seven steps in two stages, a model at three of them.",
+      "theme": "illustrated",
+      "direction": "auto",
+      "stages": [
+        {
+          "id": "index",
+          "title": "Indexing",
+          "color": "blue"
+        },
+        {
+          "id": "answer",
+          "title": "Query time",
+          "color": "green"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "docs",
+          "label": "Source documents",
+          "icon": "corpus",
+          "shape": "pages",
+          "stage": "index",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "chunks",
+          "label": "Text chunks",
+          "icon": "split",
+          "stage": "index",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "ents",
+          "label": "Entities and relations",
+          "sub": "extracted by a model",
+          "icon": "llm",
+          "stage": "index",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "graph",
+          "label": "Knowledge graph",
+          "icon": "knowledge-graph",
+          "stage": "index",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "comm",
+          "label": "Communities",
+          "sub": "Leiden clustering",
+          "icon": "cluster",
+          "stage": "index",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "sum",
+          "label": "Community summaries",
+          "icon": "notes",
+          "stage": "index",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "q",
+          "label": "Query",
+          "icon": "question",
+          "stage": "answer",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "part",
+          "label": "Partial answers",
+          "sub": "one per community",
+          "icon": "response",
+          "stage": "answer",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "glob",
+          "label": "Global answer",
+          "icon": "finish",
+          "stage": "answer",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "docs",
+          "to": "chunks",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "chunks",
+          "to": "ents",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "ents",
+          "to": "graph",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "graph",
+          "to": "comm",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "comm",
+          "to": "sum",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "sum",
+          "to": "part",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "q",
+          "to": "part",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "from": "part",
+          "to": "glob",
+          "label": "combine",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ]
+    }
+  ]
+}

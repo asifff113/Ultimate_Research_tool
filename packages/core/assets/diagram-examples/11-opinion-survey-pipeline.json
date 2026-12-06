@@ -1,0 +1,131 @@
+{
+  "diagrams": [
+    {
+      "id": "opinion-survey-pipeline",
+      "title": "Survey questions are given to a language model with optional context about a group, and its answer distribution is compared with the group's.",
+      "note": "Structure re-described from https://arxiv.org/html/2303.17548 (Fig 1). Level 3: three context forms as alternatives, compared to survey data.",
+      "theme": "clean",
+      "direction": "LR",
+      "nodes": [
+        {
+          "id": "q",
+          "label": "Survey question",
+          "sub": "with answer options",
+          "icon": "survey",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "qa",
+          "label": "Context: past answers",
+          "icon": "quote",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "bio",
+          "label": "Context: short biography",
+          "icon": "human",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "por",
+          "label": "Context: portrait description",
+          "icon": "participants",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "lm",
+          "label": "Language model",
+          "sub": "answer probabilities",
+          "icon": "llm",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "pop",
+          "label": "Group survey answers",
+          "sub": "pollster data",
+          "icon": "statistics",
+          "shape": "database",
+          "claimIds": [
+            "m4"
+          ]
+        },
+        {
+          "id": "cmp",
+          "label": "Compare distributions",
+          "sub": "alignment score",
+          "icon": "balance",
+          "claimIds": [
+            "m5"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "q",
+          "to": "lm",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "qa",
+          "to": "lm",
+          "label": "or",
+          "style": "dashed",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "bio",
+          "to": "lm",
+          "label": "or",
+          "style": "dashed",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "por",
+          "to": "lm",
+          "label": "or",
+          "style": "dashed",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "lm",
+          "to": "cmp",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "pop",
+          "to": "cmp",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "align": [
+        [
+          "qa",
+          "bio",
+          "por"
+        ]
+      ]
+    }
+  ]
+}

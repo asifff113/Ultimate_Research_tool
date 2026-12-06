@@ -1,0 +1,47 @@
+{
+  "diagrams": [
+    {
+      "id": "overview-with-zoom",
+      "title": "A retrieval-augmented pipeline (a), and the re-ranking step shown in detail (b).",
+      "note": "Written for the tool's multi-panel figure and zoom-in callout; the pipeline is generic.",
+      "theme": "illustrated",
+      "grid": { "cols": 2 },
+      "zoom": [{ "panel": "overview", "node": "rerank", "to": "detail" }],
+      "panels": [
+        {
+          "id": "overview",
+          "title": "Pipeline",
+          "direction": "LR",
+          "wrap": "none",
+          "nodes": [
+            { "id": "q", "label": "Query", "icon": "question", "claimIds": ["m1"] },
+            { "id": "ret", "label": "Retriever", "sub": "top 50", "icon": "search", "claimIds": ["m1"] },
+            { "id": "rerank", "label": "Re-ranker", "sub": "top 5", "icon": "filter", "claimIds": ["m2"], "badges": ["new"] },
+            { "id": "gen", "label": "Generator", "icon": "model", "claimIds": ["m3"] }
+          ],
+          "edges": [
+            { "from": "q", "to": "ret", "claimIds": ["m1"] },
+            { "from": "ret", "to": "rerank", "claimIds": ["m2"] },
+            { "from": "rerank", "to": "gen", "claimIds": ["m3"] }
+          ]
+        },
+        {
+          "id": "detail",
+          "title": "Inside the re-ranker",
+          "direction": "TB",
+          "wrap": "none",
+          "nodes": [
+            { "id": "pairs", "label": "Query and passage", "shape": "tokens", "items": ["[CLS]", "query", "[SEP]", "passage"], "claimIds": ["m2"] },
+            { "id": "enc", "label": "Cross-encoder", "shape": "stack", "items": ["Self-attention", "Feed-forward"], "repeat": "×12", "claimIds": ["m2"] },
+            { "id": "score", "label": "Relevance score", "sub": "s = w^T h + b", "shape": "box", "claimIds": ["m2"] }
+          ],
+          "edges": [
+            { "from": "pairs", "to": "enc", "claimIds": ["m2"] },
+            { "from": "enc", "to": "score", "claimIds": ["m2"] }
+          ]
+        }
+      ],
+      "nodes": []
+    }
+  ]
+}

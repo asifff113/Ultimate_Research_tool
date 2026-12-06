@@ -1,0 +1,121 @@
+{
+  "diagrams": [
+    {
+      "id": "r1-training-lineage",
+      "title": "A base model passes through supervised and reinforcement stages, each producing the checkpoint the next stage starts from.",
+      "note": "Structure re-described from https://arxiv.org/html/2501.12948 (Fig 2, caption-level). Level 3: checkpoint nodes joined by named training steps.",
+      "theme": "clean",
+      "direction": "LR",
+      "nodes": [
+        {
+          "id": "base",
+          "label": "Base model",
+          "icon": "model",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "sft1",
+          "label": "Cold-start model",
+          "sub": "small reasoning data",
+          "icon": "model",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "id": "rl1",
+          "label": "Reasoning model",
+          "sub": "after reasoning RL",
+          "icon": "brain",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "id": "data",
+          "label": "Curated samples",
+          "sub": "rejection sampling",
+          "icon": "filter",
+          "shape": "database",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "sft2",
+          "label": "Retrained model",
+          "sub": "reasoning plus general data",
+          "icon": "model",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "id": "rl2",
+          "label": "Final model",
+          "sub": "after alignment RL",
+          "icon": "finish",
+          "badges": [
+            "new"
+          ],
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "base",
+          "to": "sft1",
+          "label": "supervised fine-tuning",
+          "claimIds": [
+            "m1"
+          ]
+        },
+        {
+          "from": "sft1",
+          "to": "rl1",
+          "label": "reinforcement learning",
+          "claimIds": [
+            "m2"
+          ]
+        },
+        {
+          "from": "rl1",
+          "to": "data",
+          "label": "generate and filter",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "data",
+          "to": "sft2",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "base",
+          "to": "sft2",
+          "label": "start again from base",
+          "style": "dashed",
+          "claimIds": [
+            "m3"
+          ]
+        },
+        {
+          "from": "sft2",
+          "to": "rl2",
+          "label": "reinforcement learning",
+          "claimIds": [
+            "m4"
+          ]
+        }
+      ],
+      "wrap": 2
+    }
+  ]
+}
