@@ -59,10 +59,13 @@ export interface LibraryWork {
   extra: Record<string, string>;
   added: string;
   updated: string;
+  /** When the work was removed (it is hidden, not deleted), or "" for a work in the library. */
+  removed: string;
+  removedReason: string;
 }
 
 /** The fields of a work without the library's own bookkeeping. */
-export type WorkFields = Omit<LibraryWork, "id" | "added" | "updated">;
+export type WorkFields = Omit<LibraryWork, "id" | "added" | "updated" | "removed" | "removedReason">;
 
 const clean = (s: unknown) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim() : "");
 

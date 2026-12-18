@@ -27,7 +27,7 @@ The database holds:
 | **Tags and collections** | your own labels, and folders (a work can be in several; folders can hold folders) |
 | **Notes** | your notes on a work |
 | **Decisions** | include / exclude / maybe at a stage of a review, who decided, why, and the quote that shows it |
-| **Record of changes** | what was added, merged, edited or removed, and when. It is only ever added to |
+| **Record of changes** | what was added, merged, edited, removed or restored, and when. It is only ever added to |
 
 Files are stored under their fingerprint, so a file added twice (or to two works) takes the space of one. A PDF whose text cannot be read, such as a scan, is still kept, with the reason; run it through OCR and attach the result.
 
@@ -54,6 +54,10 @@ A new record is matched with the works you already have, first by identifier (DO
 - two different DOIs mean two works (a correction often repeats the title of its paper), except when one is an arXiv DOI: then the published DOI replaces the preprint's and the arXiv id stays.
 
 A match adds what the library did not know (an abstract, a DOI, a venue) and never overwrites what it already says.
+
+## Removing a work
+
+Removing a work **hides** it; nothing is deleted. It disappears from lists, searches and exports, but its files, text, notes, tags, decisions and history are kept, because a review has to report every record it excluded and why. Adding the same paper again brings it back instead of making a copy. Lists can include removed works when asked.
 
 ## Searching and filtering
 

@@ -24,8 +24,8 @@ export const DECISIONS: DecisionValue[] = ["include", "exclude", "maybe"];
 
 export interface AddResult {
   id: number;
-  /** added: new work. merged: it matched a work and taught it something. unchanged: it matched and had nothing new. */
-  status: "added" | "merged" | "unchanged";
+  /** restored: it matched a removed work, which is back in the library (and learned what was new). added: new work. merged: it matched a work and taught it something. unchanged: it matched and had nothing new. */
+  status: "added" | "merged" | "unchanged" | "restored";
   work: LibraryWork;
   /** Fields the match gained. */
   changed: string[];
@@ -129,6 +129,8 @@ export interface WorkFilter {
   /** Only works whose full text has been read. */
   hasText?: boolean;
   retracted?: boolean;
+  /** Removed works are hidden ("exclude", the default); "include" lists them with the rest; "only" lists just them. */
+  removed?: "exclude" | "include" | "only";
   /** The latest decision (per reviewer) at a stage; "none" means nobody has decided yet. */
   decision?: { stage: string; is: DecisionValue | "none"; reviewer?: string };
   sort?: "added" | "updated" | "title" | "year" | "citations";
@@ -138,7 +140,10 @@ export interface WorkFilter {
 }
 
 export interface LibraryStats {
+  /** Works in the library, not counting removed ones. */
   works: number;
+  /** Removed works, still kept with their decisions. */
+  removed: number;
   files: number;
   filesParsed: number;
   paragraphs: number;
@@ -170,6 +175,8 @@ interface WorkRow {
   json: string;
   added: string;
   updated: string;
+  removed_at: string | null;
+  removed_reason: string;
 }
 
 const parseJson = <T>(s: string, fallback: T): T => {
@@ -207,6 +214,8 @@ function workOf(r: WorkRow): LibraryWork {
     extra: parseJson<Record<string, string>>(r.extra, {}),
     added: r.added,
     updated: r.updated,
+    removed: r.removed_at ?? "",
+    removedReason: r.removed_reason,
   };
 }
 
@@ -256,19 +265,20 @@ export class Library {
   }
 
   /** The work with this identifier ({ doi }, { arxiv }, { pmid }, { pmcid }, { s2 }, { citekey }) or exact title. */
-  findWork(by: Partial<Record<"doi" | "arxiv" | "pmid" | "pmcid" | "s2" | "citekey" | "title", string>>): LibraryWork | undefined {
+  findWork(by: Partial<Record<"doi" | "arxiv" | "pmid" | "pmcid" | "s2" | "citekey" | "title", string>>, opts: { includeRemoved?: boolean } = {}): LibraryWork | undefined {
+    const live = opts.includeRemoved ? "" : " AND removed_at IS NULL";
     const f = normalizeWork({ title: by.title, doi: by.doi, arxiv: by.arxiv, pmid: by.pmid, pmcid: by.pmcid, s2: by.s2 });
     for (const k of IDENTIFIERS) {
       if (!f[k]) continue;
-      const row = get<WorkRow>(this.db, `SELECT * FROM works WHERE ${k} = ?`, f[k]);
+      const row = get<WorkRow>(this.db, `SELECT * FROM works WHERE ${k} = ?${live}`, f[k]);
       if (row) return workOf(row);
     }
     if (by.citekey) {
-      const row = get<WorkRow>(this.db, "SELECT * FROM works WHERE citekey = ?", by.citekey);
+      const row = get<WorkRow>(this.db, `SELECT * FROM works WHERE citekey = ?${live}`, by.citekey);
       if (row) return workOf(row);
     }
     if (f.title) {
-      const row = get<WorkRow>(this.db, "SELECT * FROM works WHERE title_key = ? ORDER BY id LIMIT 1", fold(f.title));
+      const row = get<WorkRow>(this.db, `SELECT * FROM works WHERE title_key = ?${live} ORDER BY id LIMIT 1`, fold(f.title));
       if (row) return workOf(row);
     }
     return undefined;
@@ -351,6 +361,7 @@ export class Library {
         return { id, status: "added" as const, work: this.mustGet(id), changed: [] };
       }
       const current = this.mustGet(twin);
+      const restored = !!current.removed;
       const { merged, changed } = mergeFields(current, f);
       // A match by title can bring an identifier that already belongs to another work: leave that one out.
       for (const k of IDENTIFIERS) {
@@ -360,10 +371,14 @@ export class Library {
         }
       }
       if (merged.citekey && merged.citekey !== current.citekey && this.takenKey(merged.citekey)) merged.citekey = current.citekey;
-      if (!changed.length) return { id: twin, status: "unchanged" as const, work: current, changed };
+      if (restored) {
+        run(this.db, "UPDATE works SET removed_at = NULL, removed_reason = '' WHERE id = ?", twin);
+        logEvent(this.db, "restore work", { title: current.title, removedAt: current.removed, source: opts.source ?? "" }, twin);
+      }
+      if (!changed.length) return { id: twin, status: restored ? ("restored" as const) : ("unchanged" as const), work: restored ? this.mustGet(twin) : current, changed };
       this.writeRow(twin, merged);
       logEvent(this.db, "merge work", { title: current.title, changed, source: opts.source ?? "" }, twin);
-      return { id: twin, status: "merged" as const, work: this.mustGet(twin), changed };
+      return { id: twin, status: restored ? ("restored" as const) : ("merged" as const), work: this.mustGet(twin), changed };
     });
   }
 
@@ -382,15 +397,29 @@ export class Library {
     });
   }
 
-  /** Deletes a work with its files, text, notes and decisions. The event record keeps its title. */
-  removeWork(id: number): void {
+  /**
+   * Removes a work from the library: it is hidden from lists, searches and exports, but nothing is deleted. Its
+   * files, text, notes, tags, decisions and history stay, because a review must still report what it excluded
+   * and why. Adding the same work again (or `restoreWork`) brings it back.
+   */
+  removeWork(id: number, reason = ""): void {
     const w = this.mustGet(id);
-    const files = this.listFiles(id);
+    if (w.removed) return;
     transaction(this.db, () => {
-      run(this.db, "DELETE FROM works WHERE id = ?", id);
-      logEvent(this.db, "remove work", { title: w.title, doi: w.doi }, id);
+      run(this.db, "UPDATE works SET removed_at = ?, removed_reason = ? WHERE id = ?", now(), reason.trim(), id);
+      logEvent(this.db, "remove work", { title: w.title, doi: w.doi, reason: reason.trim() }, id);
     });
-    for (const f of files) this.dropStoredFile(f.path);
+  }
+
+  /** Brings a removed work back, with everything that was kept for it. */
+  restoreWork(id: number): LibraryWork {
+    const w = this.mustGet(id);
+    if (!w.removed) return w;
+    transaction(this.db, () => {
+      run(this.db, "UPDATE works SET removed_at = NULL, removed_reason = '' WHERE id = ?", id);
+      logEvent(this.db, "restore work", { title: w.title, removedAt: w.removed }, id);
+    });
+    return this.mustGet(id);
   }
 
   listWorks(filter: WorkFilter = {}): LibraryWork[] {
@@ -409,6 +438,7 @@ export class Library {
   private whereOf(f: WorkFilter): { where: string; params: (string | number)[] } {
     const sql: string[] = [];
     const params: (string | number)[] = [];
+    if (f.removed !== "include") sql.push(f.removed === "only" ? "w.removed_at IS NOT NULL" : "w.removed_at IS NULL");
     if (f.ids) sql.push(f.ids.length ? `w.id IN (${f.ids.map(() => "?").join(",")})` : "0"), params.push(...f.ids);
     for (const term of fold(f.text ?? "").split(" ").filter(Boolean)) sql.push("w.search LIKE ?"), params.push(`%${term}%`);
     if (f.collection !== undefined) {
@@ -458,7 +488,7 @@ export class Library {
   }
 
   listTags(): { name: string; works: number }[] {
-    return all<{ name: string; works: number }>(this.db, "SELECT t.name, COUNT(wt.work_id) AS works FROM tags t LEFT JOIN work_tags wt ON wt.tag_id = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE");
+    return all<{ name: string; works: number }>(this.db, "SELECT t.name, COUNT(w.id) AS works FROM tags t LEFT JOIN work_tags wt ON wt.tag_id = t.id LEFT JOIN works w ON w.id = wt.work_id AND w.removed_at IS NULL GROUP BY t.id ORDER BY t.name COLLATE NOCASE");
   }
 
   // ---------- collections ----------
@@ -482,7 +512,7 @@ export class Library {
   }
 
   listCollections(): Collection[] {
-    const rows = all<{ id: number; name: string; parent_id: number | null; works: number }>(this.db, "SELECT c.id, c.name, c.parent_id, (SELECT COUNT(*) FROM work_collections wc WHERE wc.collection_id = c.id) AS works FROM collections c ORDER BY c.name COLLATE NOCASE");
+    const rows = all<{ id: number; name: string; parent_id: number | null; works: number }>(this.db, "SELECT c.id, c.name, c.parent_id, (SELECT COUNT(*) FROM work_collections wc JOIN works w ON w.id = wc.work_id WHERE wc.collection_id = c.id AND w.removed_at IS NULL) AS works FROM collections c ORDER BY c.name COLLATE NOCASE");
     const byId = new Map(rows.map((r) => [r.id, r]));
     const pathOf = (r: { name: string; parent_id: number | null }): string => (r.parent_id && byId.has(r.parent_id) ? `${pathOf(byId.get(r.parent_id)!)}/${r.name}` : r.name);
     return rows.map((r) => ({ id: r.id, name: r.name, parentId: r.parent_id, path: pathOf(r), works: r.works })).sort((a, b) => a.path.localeCompare(b.path));
@@ -682,12 +712,12 @@ export class Library {
   }
 
   /** Paragraphs of full text containing all the words (accents and case ignored), in reading order. */
-  searchText(query: string, opts: { workId?: number; limit?: number } = {}): TextHit[] {
+  searchText(query: string, opts: { workId?: number; limit?: number; includeRemoved?: boolean } = {}): TextHit[] {
     const terms = fold(query).split(" ").filter(Boolean);
     if (!terms.length) return [];
     const rows = all<{ work_id: number; file_id: number; section: string; page: number; para: number; text: string }>(
       this.db,
-      `SELECT work_id, file_id, section, page, para, text FROM texts WHERE ${terms.map(() => "norm LIKE ?").join(" AND ")}${opts.workId === undefined ? "" : " AND work_id = ?"} ORDER BY work_id, file_id, para LIMIT ?`,
+      `SELECT work_id, file_id, section, page, para, text FROM texts WHERE ${terms.map(() => "norm LIKE ?").join(" AND ")}${opts.includeRemoved ? "" : " AND work_id IN (SELECT id FROM works WHERE removed_at IS NULL)"}${opts.workId === undefined ? "" : " AND work_id = ?"} ORDER BY work_id, file_id, para LIMIT ?`,
       ...terms.map((t) => `%${t}%`),
       ...(opts.workId === undefined ? [] : [opts.workId]),
       opts.limit ?? 50,
@@ -766,7 +796,8 @@ export class Library {
   stats(): LibraryStats {
     const n = (sql: string) => get<{ n: number }>(this.db, sql)!.n;
     return {
-      works: n("SELECT COUNT(*) AS n FROM works"),
+      works: n("SELECT COUNT(*) AS n FROM works WHERE removed_at IS NULL"),
+      removed: n("SELECT COUNT(*) AS n FROM works WHERE removed_at IS NOT NULL"),
       files: n("SELECT COUNT(*) AS n FROM files"),
       filesParsed: n("SELECT COUNT(*) AS n FROM files WHERE parsed = 1"),
       paragraphs: n("SELECT COUNT(*) AS n FROM texts"),

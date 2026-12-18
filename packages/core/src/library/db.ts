@@ -160,6 +160,17 @@ CREATE TRIGGER events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT
 CREATE TRIGGER events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 `,
   },
+  {
+    version: 2,
+    about: "removing a work hides it instead of deleting it",
+    sql: `
+-- A removed work keeps its files, text, notes, decisions and history; it is only hidden. Its identifiers
+-- stay reserved, so adding the same work again finds it and restores it.
+ALTER TABLE works ADD COLUMN removed_at TEXT;
+ALTER TABLE works ADD COLUMN removed_reason TEXT NOT NULL DEFAULT '';
+CREATE INDEX works_removed ON works(removed_at);
+`,
+  },
 ];
 
 const depth = new WeakMap<DatabaseSync, number>();

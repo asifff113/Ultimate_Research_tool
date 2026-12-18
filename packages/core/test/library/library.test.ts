@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { MIGRATIONS, libraryPaths, migrate, openLibrary, schemaVersion } from "../../src/library/index.ts";
+import { MIGRATIONS, exportBibtex, exportCsv, importBibtex, libraryPaths, migrate, openLibrary, schemaVersion } from "../../src/library/index.ts";
 import { openDb, transaction } from "../../src/library/db.ts";
 import { openDocument } from "../../src/reader.ts";
 import { tempDir, writePdf, writeText, pdf } from "./fixtures.ts";
@@ -18,12 +18,12 @@ test("the library is created on first use, in library/library.db, with every tab
   assert.ok(existsSync(libraryPaths(ws).db));
   const tables = lib.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((r) => String(r.name));
   for (const t of ["schema_version", "works", "files", "texts", "collections", "work_collections", "tags", "work_tags", "notes", "decisions", "events"]) assert.ok(tables.includes(t), t);
-  assert.equal(schemaVersion(lib.db), 1);
+  assert.equal(schemaVersion(lib.db), MIGRATIONS.length);
   lib.close();
   // Opening again keeps the data and applies nothing twice.
   const again = openLibrary(ws);
-  assert.equal(schemaVersion(again.db), 1);
-  assert.equal(again.db.prepare("SELECT COUNT(*) AS n FROM schema_version").get()!.n, 1);
+  assert.equal(schemaVersion(again.db), MIGRATIONS.length);
+  assert.equal(again.db.prepare("SELECT COUNT(*) AS n FROM schema_version").get()!.n, MIGRATIONS.length);
   again.close();
 });
 
@@ -32,10 +32,10 @@ test("migrations are applied once, in order, and keep the data", () => {
   const db = openDb(file);
   db.prepare("INSERT INTO works (title, added, updated) VALUES ('Kept', 'now', 'now')").run();
   db.close();
-  const later = [...MIGRATIONS, { version: 2, about: "a column", sql: "ALTER TABLE works ADD COLUMN rating INTEGER;" }, { version: 3, about: "an index", sql: "CREATE INDEX works_rating ON works(rating);" }];
+  const later = [...MIGRATIONS, { version: 3, about: "a column", sql: "ALTER TABLE works ADD COLUMN rating INTEGER;" }, { version: 4, about: "an index", sql: "CREATE INDEX works_rating ON works(rating);" }];
   const db2 = new DatabaseSync(file);
-  assert.deepEqual(migrate(db2, later), [2, 3]);
-  assert.equal(schemaVersion(db2), 3);
+  assert.deepEqual(migrate(db2, later), [3, 4]);
+  assert.equal(schemaVersion(db2), 4);
   assert.equal(db2.prepare("SELECT title FROM works").get()!.title, "Kept");
   assert.deepEqual(migrate(db2, later), []);
   db2.close();
@@ -43,8 +43,8 @@ test("migrations are applied once, in order, and keep the data", () => {
 
 test("a failing migration leaves no half-applied step", () => {
   const db = openDb(":memory:");
-  assert.throws(() => migrate(db, [...MIGRATIONS, { version: 2, about: "broken", sql: "CREATE TABLE ok (a); CREATE TABLE bad (" }]));
-  assert.equal(schemaVersion(db), 1);
+  assert.throws(() => migrate(db, [...MIGRATIONS, { version: 3, about: "broken", sql: "CREATE TABLE ok (a); CREATE TABLE bad (" }]));
+  assert.equal(schemaVersion(db), MIGRATIONS.length);
   assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name = 'ok'").get(), undefined);
 });
 
@@ -322,17 +322,108 @@ test("a file on its own becomes a work; the same file in two works is stored onc
   lib.close();
 });
 
-test("removing a work removes its files, text and notes, and the record of changes keeps its title", async () => {
+test("a library made before removal was soft gets the new columns and keeps its works", () => {
+  const file = join(tempDir("upgrade"), "x.db");
+  const old = openDb(file, MIGRATIONS.slice(0, 1));
+  old.prepare("INSERT INTO works (title, title_key, added, updated) VALUES ('Made earlier', 'made earlier', 'n', 'n')").run();
+  old.close();
+  const db = new DatabaseSync(file);
+  assert.deepEqual(migrate(db), [2]);
+  const row = db.prepare("SELECT title, removed_at, removed_reason FROM works").get()!;
+  assert.deepEqual({ ...row }, { title: "Made earlier", removed_at: null, removed_reason: "" });
+  db.close();
+});
+
+test("removing a work hides it everywhere by default but keeps its files, text, notes and decisions", async () => {
   const ws = tempDir("remove");
   const lib = openLibrary(ws);
-  const id = lib.addWork({ title: "A paper to be removed" }).id;
+  const id = lib.addWork({ title: "A paper to be removed", abstract: "Students recalled more words after spaced practice.", doi: "10.1000/gone" }).id;
+  const keep = lib.addWork({ title: "A paper that stays", abstract: "Students recalled words." }).id;
   await lib.attachFile(id, writePdf(ws, "x.pdf"));
   lib.addNote(id, "n");
   lib.addTag(id, "t");
+  lib.addToCollection(id, "Reviews");
+  lib.recordDecision({ workId: id, stage: "title-abstract", reviewer: "owner", decision: "exclude", reason: "wrong population", quote: "Students recalled more words" });
+  const files = lib.stats().files;
+  const paragraphs = lib.stats().paragraphs;
+
+  lib.removeWork(id, "duplicate of a retracted record");
+  const removed = lib.getWork(id)!;
+  assert.ok(removed.removed);
+  assert.equal(removed.removedReason, "duplicate of a retracted record");
+
+  // Hidden by default: lists, counts, text search, lookups, tags, collections, export
+  assert.deepEqual(lib.listWorks().map((w) => w.id), [keep]);
+  assert.equal(lib.countWorks(), 1);
+  assert.equal(lib.countWorks({ text: "removed" }), 0);
+  assert.equal(lib.searchText("massed practice").length, 0);
+  assert.equal(lib.findWork({ doi: "10.1000/gone" }), undefined);
+  assert.equal(lib.findWork({ doi: "10.1000/gone" }, { includeRemoved: true })!.id, id);
+  assert.deepEqual(lib.listTags().map((t) => [t.name, t.works]), [["t", 0]]);
+  assert.deepEqual(lib.listCollections().map((c) => [c.path, c.works]), [["Reviews", 0]]);
+  assert.ok(!exportBibtex(lib).includes("A paper to be removed"));
+  assert.ok(!exportCsv(lib).includes("A paper to be removed"));
+  assert.deepEqual(lib.stats().works, 1);
+  assert.deepEqual(lib.stats().removed, 1);
+
+  // ...and listed when asked
+  assert.deepEqual(lib.listWorks({ removed: "only" }).map((w) => w.id), [id]);
+  assert.deepEqual(lib.listWorks({ removed: "include", sort: "added", order: "asc" }).map((w) => w.id), [id, keep]);
+  assert.ok(exportBibtex(lib, { removed: "include" }).includes("A paper to be removed"));
+  assert.equal(lib.searchText("massed practice", { includeRemoved: true }).length, 1);
+
+  // Nothing was deleted: what a review has to report is all still there
+  assert.equal(lib.listDecisions({ workId: id }).length, 1);
+  assert.equal(lib.listDecisions({ stage: "title-abstract" })[0]!.reason, "wrong population");
+  assert.equal(lib.listDecisions({ workId: id })[0]!.grounded, true);
+  assert.equal(lib.listNotes(id).length, 1);
+  assert.deepEqual(lib.tagsOf(id), ["t"]);
+  assert.equal(lib.listFiles(id).length, 1);
+  assert.ok(existsSync(lib.filePath(lib.listFiles(id)[0]!)));
+  assert.deepEqual([lib.stats().files, lib.stats().paragraphs], [files, paragraphs]);
+  assert.deepEqual(lib.listWorks({ removed: "include", decision: { stage: "title-abstract", is: "exclude" } }).map((w) => w.id), [id]);
+  const events = lib.listEvents({ workId: id }).map((e) => e.action);
+  assert.ok(events.includes("add work") && events.includes("remove work"));
+  assert.match(lib.listEvents({ action: "remove work" })[0]!.detail, /A paper to be removed.*duplicate of a retracted record/);
+
+  // Removing again changes nothing and is not recorded twice
   lib.removeWork(id);
-  assert.deepEqual(lib.stats(), { works: 0, files: 0, filesParsed: 0, paragraphs: 0, tags: 1, collections: 0, notes: 0, decisions: 0 });
-  assert.equal(readdirSync(libraryPaths(ws).files).filter((d) => readdirSync(join(libraryPaths(ws).files, d)).length).length, 0);
-  assert.ok(lib.listEvents().some((e) => e.action === "remove work" && e.detail.includes("A paper to be removed")));
+  assert.equal(lib.listEvents({ action: "remove work" }).length, 1);
+  lib.close();
+});
+
+test("adding a removed work again restores it, with everything it had, instead of making a duplicate", async () => {
+  const ws = tempDir("restore");
+  const lib = openLibrary(ws);
+  const id = lib.addWork({ title: "Effects of sleep on learning in adolescents", authors: ["Kim Park"], year: 2019, doi: "10.1000/sleep" }).id;
+  lib.addTag(id, "kept tag");
+  lib.recordDecision({ workId: id, stage: "title-abstract", reviewer: "owner", decision: "exclude" });
+  lib.removeWork(id);
+  // By DOI
+  const back = lib.addWork({ title: "Effects of sleep on learning in adolescents", doi: "10.1000/sleep", abstract: "Teenagers slept longer." });
+  assert.equal(back.status, "restored");
+  assert.equal(back.id, id);
+  assert.equal(back.work.removed, "");
+  assert.equal(back.work.abstract, "Teenagers slept longer.");
+  assert.equal(lib.countWorks({ removed: "include" }), 1, "no duplicate");
+  assert.deepEqual(lib.tagsOf(id), ["kept tag"]);
+  assert.equal(lib.listDecisions({ workId: id }).length, 1);
+  assert.deepEqual(lib.listEvents({ workId: id }).map((e) => e.action), ["add work", "tag", "decision", "remove work", "restore work", "merge work"]);
+  // By title alone, and nothing new learned
+  lib.removeWork(id);
+  const again = lib.addWork({ title: "Effects of Sleep on Learning in Adolescents", authors: ["Kim Park"], year: 2019 });
+  assert.equal(again.status, "restored");
+  assert.equal(again.id, id);
+  assert.equal(lib.countWorks(), 1);
+  // Or by hand
+  lib.removeWork(id);
+  assert.equal(lib.restoreWork(id).removed, "");
+  assert.equal(lib.listEvents({ action: "restore work" }).length, 3);
+  assert.equal(lib.restoreWork(id).id, id, "restoring a work that is in the library does nothing");
+  // An import reports it
+  lib.removeWork(id);
+  const r = await importBibtex(lib, "@article{k, author = {Park, Kim}, title = {Effects of sleep on learning in adolescents}, year = {2019}, doi = {10.1000/sleep}}");
+  assert.deepEqual([r.added, r.merged, r.restored], [0, 0, 1]);
   lib.close();
 });
 

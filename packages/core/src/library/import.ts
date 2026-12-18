@@ -35,6 +35,8 @@ export interface LibraryImportReport {
   added: number;
   /** Records that matched a work already in the library (whether or not they told it anything new). */
   merged: number;
+  /** Records that matched a work removed earlier, which is back in the library. */
+  restored: number;
   /** Records that could not be used (no title). */
   skipped: number;
   filesAttached: number;
@@ -50,7 +52,7 @@ export interface LibraryImportReport {
   ids: number[];
 }
 
-const emptyReport = (format: string): LibraryImportReport => ({ format, found: 0, added: 0, merged: 0, skipped: 0, filesAttached: 0, filesMissing: 0, filesSkipped: 0, filesUnreadable: 0, notes: [], ids: [] });
+const emptyReport = (format: string): LibraryImportReport => ({ format, found: 0, added: 0, merged: 0, restored: 0, skipped: 0, filesAttached: 0, filesMissing: 0, filesSkipped: 0, filesUnreadable: 0, notes: [], ids: [] });
 
 /** Where a file reference points on this computer, if anywhere. */
 export function resolveFileRef(ref: FileRef, baseDir?: string): { path: string } | { skipped: "link" | "type" } | { missing: string } {
@@ -89,6 +91,7 @@ async function store(lib: Library, format: string, source: string, records: Pend
     const res = lib.addWork(r.work, { source });
     report.ids.push(res.id);
     if (res.status === "added") report.added++;
+    else if (res.status === "restored") report.restored++;
     else report.merged++;
     for (const t of [...r.tags, ...tagsAll]) lib.addTag(res.id, t);
     for (const c of [...(r.collections ?? []), ...(opts.collection ? [opts.collection] : [])]) lib.addToCollection(res.id, c);
@@ -115,7 +118,7 @@ async function store(lib: Library, format: string, source: string, records: Pend
   }
   if (report.filesMissing) report.notes.push(`${report.filesMissing} file(s) named in the ${format} were not found on this computer${missing.length ? ` (${missing.slice(0, 3).join("; ")})` : ""}.`);
   if (report.filesUnreadable) report.notes.push(`${report.filesUnreadable} file(s) were kept but their text could not be read (a scanned PDF has pictures of pages, not text).`);
-  logEvent(lib.db, "import", { format, source, found: report.found, added: report.added, merged: report.merged, skipped: report.skipped, filesAttached: report.filesAttached });
+  logEvent(lib.db, "import", { format, source, found: report.found, added: report.added, merged: report.merged, restored: report.restored, skipped: report.skipped, filesAttached: report.filesAttached });
   return report;
 }
 
