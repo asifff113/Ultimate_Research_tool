@@ -4,20 +4,30 @@ The plan is [../docs/PLATFORM-PLAN.md](../docs/PLATFORM-PLAN.md). The coordinato
 
 ## Starting a task
 
-Open the AI tool in this repository's folder and send one line:
+Open the AI tool in this repository's folder and send one line, naming yourself as the agent:
 
-> Read tasks/README.md and tasks/T04-sources.md, then do T04.
+> Read tasks/README.md, claim T04 as "Puku AI 2.8", then do it.
+
+## One agent per task
+
+A task belongs to exactly one agent at a time. The lock is the claim script, not the board:
+
+```
+node scripts/task.ts claim T04 --agent "Puku AI 2.8"
+node scripts/task.ts list
+node scripts/task.ts release T04
+```
+
+`claim` takes a lock that every worktree on this computer shares, then creates branch `task/T04` from `origin/dev` and the worktree `../urt-wt/T04`. If the task is already claimed it fails and says by whom: **then stop, do no work on it, and tell the owner.** Only the owner or the coordinator releases a claim (for example when an agent hit its usage limit and another must take over; the new agent continues in the same worktree).
+
+- **Never choose a task yourself.** Do only the task the owner's message names. "Do the next task" is not an instruction to pick one: ask which.
+- **No parallel copies of yourself on one task.** If your tool has a multi-agent or multitask mode, use one agent per task. Splitting one task across sub-agents is allowed only when the brief lists disjoint files for each part.
+- **Tasks without git** (a deep-research prompt in a browser, a browser agent writing notes): the owner claims them on the agent's behalf, with the same command, before pasting the brief.
 
 ## Rules for the agent doing a task
 
-1. **Work in your own worktree, never in the main folder.** Two tools switching branches in one folder break each other. From the main folder:
-   ```
-   git fetch origin
-   git worktree add ../urt-wt/T04 -b task/T04 origin/dev
-   cd ../urt-wt/T04
-   pnpm install
-   ```
-   Exception: research tasks that only write untracked notes (the brief says so) work in the main folder and use no git commands.
+1. **Claim first, then work only in the worktree the claim created**, never in the main folder: two tools switching branches in one folder break each other. Run `pnpm install` there once.
+   Exception: research tasks that only write untracked notes (the brief says so) still claim, then work in the main folder and use no other git commands.
 2. **Touch only the files your brief lists.** Other tasks run at the same time on other files. If you must change a file outside your list, stop and say so in your report.
 3. **No new dependencies** and no API keys without the owner's approval. If you need one, stop and ask in your report.
 4. **Nothing invented.** Every tool follows "grounded or dropped": model output that cannot show its quote in the source text, or carries a number its passage does not have, is removed. References come only from real records.
