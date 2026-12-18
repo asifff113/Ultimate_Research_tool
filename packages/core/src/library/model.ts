@@ -1,7 +1,7 @@
 // What a work is in the library, how identifiers are cleaned, and when two records are the same work.
 // Everything here is pure: no database, no files.
 
-import type { Work } from "../literature.ts";
+import type { Work } from "../sources/types.ts";
 import { lastName } from "../bib.ts";
 import { normalizeDoi, squashTitle, titleSimilarity } from "../scholar.ts";
 import { slug } from "../tables.ts";
@@ -23,6 +23,11 @@ export interface WorkInput {
   type?: string;
   citations?: number;
   topic?: string;
+  /** Fields of study (Semantic Scholar). Kept with the record, not filtered on. */
+  fieldsOfStudy?: string[];
+  /** The open-access copy's address and licence, as the sources service names them (openAccess and license are the same things). */
+  oaUrl?: string;
+  oaLicence?: string;
   retracted?: boolean;
   openAccess?: string;
   sources?: string[];
@@ -68,6 +73,7 @@ export interface LibraryWork extends Provenance {
   /** -1 when unknown. */
   citations: number;
   topic: string;
+  fieldsOfStudy: string[];
   retracted: boolean;
   openAccess: string;
   sources: string[];
@@ -162,7 +168,7 @@ export function normalizeWork(input: WorkInput): WorkFields {
     pmid: cleanPmid(input.pmid),
     pmcid: cleanPmcid(input.pmcid),
     s2: clean(input.s2),
-    ...cleanLicense(input.license, input.licenseUrl),
+    ...cleanLicense(input.license || input.oaLicence, input.licenseUrl),
     source: clean(input.source),
     fetchedAt: clean(input.fetchedAt),
     url: clean(input.url),
@@ -170,8 +176,9 @@ export function normalizeWork(input: WorkInput): WorkFields {
     type: clean(input.type),
     citations: Number.isFinite(input.citations) ? Math.trunc(input.citations!) : -1,
     topic: clean(input.topic),
+    fieldsOfStudy: unique(input.fieldsOfStudy),
     retracted: !!input.retracted,
-    openAccess: clean(input.openAccess),
+    openAccess: clean(input.openAccess || input.oaUrl),
     sources: unique(input.sources),
     foundBy: unique(input.foundBy),
     extra,
@@ -198,6 +205,13 @@ export function toWork(w: WorkFields): Work {
     openAccess: w.openAccess,
     sources: w.sources,
     foundBy: w.foundBy,
+    ...(w.pmid ? { pmid: w.pmid } : {}),
+    ...(w.pmcid ? { pmcid: w.pmcid } : {}),
+    ...(w.s2 ? { s2: w.s2 } : {}),
+    ...(w.fieldsOfStudy.length ? { fieldsOfStudy: w.fieldsOfStudy } : {}),
+    ...(w.openAccess ? { oaUrl: w.openAccess } : {}),
+    // Only an open licence describes the open-access copy; "© Publisher" does not.
+    ...(isOpenLicense(w.license) ? { oaLicence: w.license } : {}),
   };
 }
 
@@ -278,7 +292,7 @@ export function mergeFields(into: WorkFields, from: WorkFields): { merged: WorkF
     merged.retracted = true;
     changed.push("retracted");
   }
-  for (const k of ["sources", "foundBy"] as const) {
+  for (const k of ["sources", "foundBy", "fieldsOfStudy"] as const) {
     const all = [...new Set([...merged[k], ...from[k]])];
     if (all.length !== merged[k].length) {
       merged[k] = all;

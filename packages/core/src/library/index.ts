@@ -230,6 +230,7 @@ function workOf(r: WorkRow): LibraryWork {
     openAccess: r.oa_url,
     sources: list(json.sources),
     foundBy: list(json.foundBy),
+    fieldsOfStudy: list(json.fieldsOfStudy),
     extra: parseJson<Record<string, string>>(r.extra, {}),
     added: r.added,
     updated: r.updated,

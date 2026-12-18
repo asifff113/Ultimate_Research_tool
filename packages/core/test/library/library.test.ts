@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { MIGRATIONS, exportBibtex, exportCsv, importBibtex, libraryPaths, migrate, openLibrary, schemaVersion } from "../../src/library/index.ts";
+import { MIGRATIONS, toWork, exportBibtex, exportCsv, importBibtex, libraryPaths, migrate, openLibrary, schemaVersion } from "../../src/library/index.ts";
 import { openDb, transaction } from "../../src/library/db.ts";
 import { openDocument } from "../../src/reader.ts";
+import { Work as WorkSchema, type Work } from "../../src/sources/types.ts";
 import { tempDir, writePdf, writeText, pdf } from "./fixtures.ts";
 
 const fresh = () => openLibrary(tempDir("library"));
@@ -483,5 +484,35 @@ test("a failed change rolls back, and a failed inner step undoes only its own pa
     }
   });
   assert.deepEqual(lib.listWorks().map((w) => w.title), ["Kept by the outer change"]);
+  lib.close();
+});
+
+test("a Work from the sources service keeps its PubMed, PMC and Semantic Scholar ids, fields of study and open-access details", () => {
+  const lib = fresh();
+  const work: Work = {
+    id: "doi:10.1000/sources.1", title: "A work found by the sources service", authors: ["Ana Lopez"], year: "2022", venue: "Journal", doi: "10.1000/sources.1", arxiv: "", url: "", abstract: "An abstract.",
+    citations: 40, type: "article", topic: "Memory", retracted: false, openAccess: "https://example.org/paper.pdf", sources: ["semanticscholar"], foundBy: ["topic"],
+    pmid: "31337", pmcid: "PMC99999", s2: "abc123def", fieldsOfStudy: ["Psychology", "Education"], oaUrl: "https://example.org/paper.pdf", oaLicence: "cc-by",
+  };
+  const added = lib.addWork(work, { source: "semanticscholar" });
+  const w = added.work;
+  assert.deepEqual([w.pmid, w.pmcid, w.s2], ["31337", "PMC99999", "abc123def"]);
+  assert.deepEqual(w.fieldsOfStudy, ["Psychology", "Education"]);
+  assert.equal(w.openAccess, "https://example.org/paper.pdf");
+  assert.equal(w.license, "CC-BY", "oaLicence fills the licence");
+  assert.equal(lib.findWork({ pmid: "31337" })!.id, added.id);
+  assert.equal(lib.findWork({ s2: "abc123def" })!.id, added.id);
+  // A later record of the same work from elsewhere adds fields of study and does not lose any
+  const more = lib.addWork({ title: "A work found by the sources service", doi: "10.1000/sources.1", fieldsOfStudy: ["Medicine", "Psychology"] });
+  assert.deepEqual(more.work.fieldsOfStudy, ["Psychology", "Education", "Medicine"]);
+  // And it goes back to the search tools in their own shape
+  const back = toWork(lib.getWork(added.id)!);
+  assert.deepEqual([back.pmid, back.pmcid, back.s2, back.oaUrl, back.oaLicence], ["31337", "PMC99999", "abc123def", "https://example.org/paper.pdf", "CC-BY"]);
+  assert.deepEqual(back.fieldsOfStudy, ["Psychology", "Education", "Medicine"]);
+  assert.equal(back.id, "doi:10.1000/sources.1");
+  assert.ok(WorkSchema.safeParse(back).success, "a valid Work for the other tools");
+  // A work with only a rights statement has no oaLicence
+  const closed = lib.addWork({ title: "Behind a paywall entirely", license: "© 2020 Publisher" }).work;
+  assert.equal(toWork(closed).oaLicence, undefined);
   lib.close();
 });
