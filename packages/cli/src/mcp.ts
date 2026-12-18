@@ -8,6 +8,7 @@ import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { type Draft, type Flag, type Project, loadProject, loadSkills, paths, readState, Draft as DraftSchema, PROVIDERS, summarize, RULES, renderRefs, toMarkdown } from "@urt/core";
 import { quickWrite, quickRevise, newProjectDir, runStep, pickLocalModel } from "./run.ts";
+import { loadMcpTools } from "./mcp-tools/index.ts";
 
 export const MODERN = ["2026-07-28"];
 export const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -46,6 +47,8 @@ const SCHEMAS = {
   urt_papers: z.object({}),
 };
 type ToolName = keyof typeof SCHEMAS;
+/** Tools added by the research tools, each from its own file in mcp-tools/. */
+const EXTRA = await loadMcpTools();
 
 const DESCRIPTIONS: Record<ToolName, { title: string; description: string }> = {
   urt_write: { title: "Write a paper", description: "Writes a structured paper from the researcher's notes, results and references, checks it and exports it. Takes minutes with a local model." },
@@ -55,12 +58,21 @@ const DESCRIPTIONS: Record<ToolName, { title: string; description: string }> = {
   urt_papers: { title: "List papers", description: "Lists the papers in the workspace, and the genres and fields available." },
 };
 
-export const toolList = () =>
-  (Object.keys(SCHEMAS) as ToolName[]).map((name) => {
-    const schema = z.toJSONSchema(SCHEMAS[name]) as Record<string, unknown>;
-    delete schema.$schema;
-    return { name, ...DESCRIPTIONS[name], inputSchema: schema, annotations: { readOnlyHint: name === "urt_check" || name === "urt_papers", destructiveHint: false, openWorldHint: name === "urt_write" || name === "urt_revise" } };
-  });
+const inputSchema = (schema: z.ZodType) => {
+  const json = z.toJSONSchema(schema) as Record<string, unknown>;
+  delete json.$schema;
+  return json;
+};
+
+export const toolList = () => [
+  ...(Object.keys(SCHEMAS) as ToolName[]).map((name) => ({
+    name,
+    ...DESCRIPTIONS[name],
+    inputSchema: inputSchema(SCHEMAS[name]),
+    annotations: { readOnlyHint: name === "urt_check" || name === "urt_papers", destructiveHint: false, openWorldHint: name === "urt_write" || name === "urt_revise" },
+  })),
+  ...EXTRA.map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: inputSchema(t.schema), annotations: { readOnlyHint: !!t.readOnly, destructiveHint: false, openWorldHint: !!t.openWorld } })),
+];
 
 /** A paper folder named by a call, which must be inside the workspace. */
 function paperDir(workspace: string, name: string): string {
@@ -194,6 +206,17 @@ export function createMcpServer(options: McpOptions, send: (message: Record<stri
     if (method === "ping" && legacy) return answer({});
     if (method === "tools/list") return answer({ tools: toolList(), ...(requested ? { ttlMs: 3_600_000, cacheScope: "public" } : {}) });
     if (method === "tools/call") {
+      const extra = EXTRA.find((t) => t.name === params.name);
+      if (extra) {
+        const parsed = extra.schema.safeParse(params.arguments ?? {});
+        if (!parsed.success) return answer({ content: [{ type: "text", text: `Invalid arguments: ${z.prettifyError(parsed.error)}` }], isError: true });
+        try {
+          const r = await extra.run(parsed.data, { workspace: options.workspace, say: (text) => process.stderr.write(`${text}\n`) });
+          return answer({ content: [{ type: "text", text: r.text }], ...(r.structured ? { structuredContent: r.structured } : {}), isError: false });
+        } catch (e) {
+          return answer({ content: [{ type: "text", text: (e as Error).message }], isError: true });
+        }
+      }
       const name = params.name as ToolName;
       if (!Object.hasOwn(SCHEMAS, name)) return error(id, -32602, `Unknown tool: ${String(params.name)}`);
       const long = name === "urt_write" || name === "urt_revise";

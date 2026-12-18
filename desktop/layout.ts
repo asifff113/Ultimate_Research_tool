@@ -15,7 +15,7 @@ export const RUNTIME_FILES: [string, string][] = [
   // Diagrams: the icon vocabulary and the 3D pictures (read by packages/core/src/diagram-icons.ts), and their licences.
   ["packages/core/assets", "packages/engine/assets"],
   ["packages/core/node_modules/@resvg/resvg-wasm/index_bg.wasm", "packages/engine/wasm/index_bg.wasm"],
-  ["packages/cli/web/index.html", "packages/engine/web/index.html"],
+  ["packages/cli/web", "packages/engine/web"], // the page, and the screens of the tools beside it (web/tools/)
   ["benchmarks/leaderboard.json", "benchmarks/leaderboard.json"],
   ["LICENSE", "LICENSE"],
 ];

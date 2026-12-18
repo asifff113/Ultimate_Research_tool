@@ -1,6 +1,8 @@
-// The app is a toolbox. Each tool is one entry here; the web page shows them as cards on the home
-// screen and opens the tool's own screen (route #/<id>) with one click. To add a tool: add an entry,
-// add its screen to the web page, and (if it needs a server) its routes under /api/<id>/.
+// The app is a toolbox. Each tool is one entry here, and this list is the one place a new tool is announced:
+// the web page shows the entries as cards on the home screen, and `urt tools` lists them. A tool that is
+// built adds its own files, named by its id: packages/cli/web/tools/<id>.js (its screen), packages/cli/src/routes/<id>.ts
+// (its /api/<id>/ routes) and packages/cli/src/commands/<id>.ts (its command). The registries find them by
+// that name. Writing is the exception: its screens and routes belong to the page itself. See docs/tools/README.md.
 
 export type ToolStatus = "ready" | "beta" | "planned";
 
@@ -30,4 +32,15 @@ export const TOOLS: ToolInfo[] = [
   { id: "reader", name: "Paper reader", tagline: "Read PDFs with grounded summaries", description: "Summaries and answers that quote the paper they come from.", status: "ready", glyph: "R", uses: ["models"] },
   { id: "reviewer", name: "Reviewer simulation", tagline: "See the objections before reviewers do", description: "Likely reviewer objections tied to the exact sentences that trigger them.", status: "ready", glyph: "V", uses: ["models"] },
   { id: "rebuttal", name: "Response to reviewers", tagline: "Answer every comment, track every change", description: "Split reviews into points, map each to a change, and draft the response letter.", status: "ready", glyph: "B", uses: ["models"] },
+  { id: "library", name: "Library", tagline: "Your papers, files and notes in one place", description: "Keep PDFs, full text, tags, collections and notes. Import from a reference manager, fetch free full text where it is allowed, and export BibTeX, RIS or CSV.", status: "planned", glyph: "Lb", uses: [] },
+  { id: "ask-library", name: "Ask your library", tagline: "Questions over all your papers, with sources", description: "Ask a question and get an answer where every sentence cites the paper, the quote and the page. It says so when your library does not answer.", status: "planned", glyph: "Q", uses: ["models"] },
+  { id: "matrix", name: "Extraction matrix", tagline: "The same facts from every paper, in one table", description: "Choose the columns once. Each cell holds the value, its quote and page, and a tick you set when you have checked it. Export to CSV.", status: "planned", glyph: "M", uses: ["models"] },
+  { id: "evidence", name: "Evidence answer", tagline: "What the papers say about a question", description: "Ask a question, search, and see for each paper which way it points. A yes, no or mixed summary is weighted by study design and size, and retracted papers are flagged.", status: "planned", glyph: "E", uses: ["models"] },
+  { id: "screening", name: "Screening", tagline: "Decide which papers belong in your review", description: "Set your criteria, see a model's vote with the quoted reason, and make the decision yourself. Supports a second reviewer, agreement scores and PRISMA counts.", status: "planned", glyph: "S", uses: ["models"] },
+  { id: "citation-map", name: "Citation map", tagline: "See how papers cite each other", description: "Start from a few papers and map what they cite and what cites them, with a timeline and the papers often cited together that are not in your library yet.", status: "planned", glyph: "Cm", uses: [] },
+  { id: "citation-check", name: "Citation check", tagline: "Does the cited paper support the sentence?", description: "See whether papers cite yours in support, in contrast or only in passing, and check that each citation in your draft supports the sentence it sits in.", status: "planned", glyph: "Cc", uses: ["models"] },
+  { id: "gaps", name: "Gap finder", tagline: "Where the literature has not looked yet", description: "A grid of populations, methods, outcomes and years built from your matrix. Limits and future work stated by the authors are listed apart from gaps inferred from the grid.", status: "planned", glyph: "G", uses: ["models"] },
+  { id: "statistics", name: "Statistics", tagline: "Common tests and meta-analysis on your data", description: "Descriptive statistics and common tests on your CSV files, with the assumptions checked, and a meta-analysis with heterogeneity and a funnel plot. Results are saved where the writer can use them.", status: "planned", glyph: "St", uses: [] },
+  { id: "bibliometrics", name: "Bibliometrics", tagline: "Maps of authors, keywords and citations", description: "Co-authorship, keyword and citations-by-year maps for a search or your library.", status: "planned", glyph: "Bm", uses: [] },
+  { id: "review-workflow", name: "Systematic review", tagline: "From search to a draft with PRISMA", description: "Chains search, screening, full-text screening, extraction, risk of bias and statistics to a PRISMA flow chart, the writer and the PRISMA checklist.", status: "planned", glyph: "Sr", uses: ["models"] },
 ];
