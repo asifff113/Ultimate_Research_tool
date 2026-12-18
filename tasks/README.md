@@ -35,8 +35,9 @@ node scripts/task.ts release T04
 6. **Network:** only when the user asks, through `packages/core/src/scholar.ts` (polite, retried, `UltimateResearchTool/0.1` as client name). Tests never touch the network: pass a `fetcher` as `packages/core/test/literature.test.ts` does.
 7. **Privacy:** no personal details (names, emails, paths with user names) in code, tests, docs, commits or requests to outside services.
 8. **Commits:** on your task branch only. Plain messages saying what changed and why. **No AI attribution of any kind**: no `Co-Authored-By` lines, no "Generated with" lines. Do not push, merge or rebase other branches.
-9. **Style:** match the code around you: TypeScript run directly by Node 24 (no build step), zod for data shapes, small pure functions, comments only where the reason is not obvious. Plain English in user-facing text and docs.
-10. **Done when:** `pnpm test` and `pnpm typecheck` pass in your worktree, the brief's own "Done when" list is met, and your report is written.
+9. **No third-party text in the repository.** Test fixtures and examples are written by hand, never copied abstracts or papers. Tools follow the design rules in `docs/PLATFORM-PLAN.md` section 9.
+10. **Style:** match the code around you: TypeScript run directly by Node 24 (no build step), zod for data shapes, small pure functions, comments only where the reason is not obvious. Plain English in user-facing text and docs.
+11. **Done when:** `pnpm test` and `pnpm typecheck` pass in your worktree, the brief's own "Done when" list is met, and your report is written.
 
 ## The report
 

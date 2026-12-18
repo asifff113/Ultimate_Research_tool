@@ -126,7 +126,57 @@ The owner has Claude Pro, ChatGPT Pro, Antigravity Pro, Puku AI, Gemini (one Pro
 
 How work is handed out, reviewed and merged: [../tasks/README.md](../tasks/README.md). Current tasks: [../tasks/BOARD.md](../tasks/BOARD.md).
 
-## 9. Open questions
+## 9. Design rules from the evidence
+
+From the T08 research report (2026-12-18, kept locally in `reports/`) and the ML figure study (T02). Every brief for these tools must follow them.
+
+**All tools**
+- Every record and stored passage carries `source`, `fetched_at`, `license` and `license_url`. Full text is quoted only where a licence is recorded; otherwise the answer says it rests on the abstract.
+- "Not found" is always a valid answer, and is phrased as "not in your library" or "not in the databases searched on <date>", never as "not in the literature".
+- The repository holds no third-party text: test fixtures are written by hand.
+- Each tool states its coverage with each result: which databases, which date, abstract or full text.
+
+**Screening**
+- Never auto-exclude. Active-learning order, and a human screens every record.
+- A "you can stop" message comes only from a statistical stopping test (target recall and confidence), shown with the residual risk. "N irrelevant in a row" counters are shown as warnings with no guarantee: in a 2026 comparison of 15 stopping methods over 81 reviews they averaged about 35% recall.
+- A model is a second reviewer: "include if either reviewer includes", unsure means include, temperature 0, a quote for every include, calibration on 100-300 labelled records, and a visible sample of every model exclusion.
+
+**Extraction matrix**
+- Every cell has a quote and location, or "not found".
+- Figures and tables are flagged for human extraction; independent tests of Elicit found most of its errors there.
+- Results are scored by error type (equal, more, partially equal, deviating), never as a single accuracy number.
+
+**Evidence answer**
+- Show per-paper verdicts with quotes, the published classification rule, and the papers dropped and why. Never a single yes/no number.
+- Retracted papers are flagged. Find the API field that supplies retraction status before building.
+- Benchmark on MedEvidence (284 Cochrane-derived questions; the best published model reaches 62%).
+
+**Ask your library**
+- The measured failure is attribution drift, not invented facts: every sentence is checked against its stored quote.
+- A run log makes every answer reproducible.
+
+**Citation map, citation check, bibliometrics**
+- OpenAlex (CC0) is the backbone. Semantic Scholar contexts and intents are an optional, attributed layer used with the user's own key.
+- The citation check shows the citing sentence, the label rule, and precision and recall per class. Users can correct labels.
+
+**Statistics and meta-analysis**
+- REML by default; DL, PM, ML, SJ and HE offered. The CI method is explicit (Wald, HKSJ, modified HKSJ), and HKSJ is never applied to one study.
+- The mean-difference variance form is named in the API.
+- Tests are pinned to the BCG vaccine data (REML, to 1e-4) and the stroke-unit example. The prediction-interval degrees of freedom (k-1 or k-2) is an option until settled.
+- Every converted statistic records its method (Wan, Shi, Luo for medians and IQRs).
+- Funnel plots and Egger-type tests need at least 10 studies.
+
+**Risk of bias**
+- Code applies the published algorithm. The model only pre-fills answers, with quotes, and a human confirms (in one study, model agreement with Cochrane authors on RoB 2 was kappa 0.22).
+- The question text of RoB 2 and ROBINS is CC BY-NC-ND, so it cannot ship inside an Apache-2.0 repository without permission. Ship the structure and algorithm with a replaceable question file, ship CASP as a separately licensed package, and link out to NOS, QUADAS-2, JBI and AMSTAR 2 until their terms are confirmed.
+
+**Systematic review workflow**
+- Log tool, version, date, stage, model, prompt, temperature and validation numbers, and export them as a methods paragraph.
+- Keep and export the full decision history, including conflicts and how they were resolved.
+
+**Diagrams** (T02, ten ranked gaps in `research_notes/diagram-study-2/ml/FINDINGS.md`): the top three are attaching an edge to one token or tensor cell, two towers running in opposite directions inside one graph, and grid spans with nodes locked across panels.
+
+## 10. Open questions
 
 - What Puku AI can do: open a local folder and run commands, or only chat? Until known, its briefs also name a fallback.
 - Unpaywall asks for an email with each request: the user enters their own in settings, like the OpenAlex key.
