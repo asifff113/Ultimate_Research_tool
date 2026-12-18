@@ -1,44 +1,130 @@
-// Literature search: OpenAlex and arXiv from a topic or from a paper's claims. Results are merged, grouped
-// by theme, kept in a reading list, and added to a paper's refs.bib when the user chooses them.
-// Only search words (and, if the user saved one, their OpenAlex key) leave this computer.
+// Literature search: OpenAlex, arXiv, Semantic Scholar, PubMed, Europe PMC, and Unpaywall from a topic
+// or from a paper's claims. Results are merged, grouped by theme, kept in a reading list, logged for
+// PRISMA-S reporting, and added to a paper's refs.bib when the user chooses them.
+// Only search words (and, if saved, the user's API keys or Unpaywall email) leave this computer.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { type ChatModel, structured, resolveKey } from "./llm.ts";
-import { getJson, getText, normalizeDoi, squashTitle, wait, type RequestOptions } from "./scholar.ts";
+import { type ChatModel, structured } from "./llm.ts";
+import { normalizeDoi, squashTitle, type RequestOptions } from "./scholar.ts";
 import { parseBib, lastName } from "./bib.ts";
 import { appendLog, loadProject, paths, readState, writeState, type Project } from "./project.ts";
 import { Ledger } from "./writer.ts";
 import { slug } from "./tables.ts";
+import {
+  Work,
+  Citation,
+  SOURCES as SOURCE_REGISTRY,
+  getSourceInfo,
+  OPENALEX,
+  invertedAbstract,
+  fromOpenAlex,
+  searchOpenAlex,
+  ARXIV,
+  arxivSearchQuery,
+  fromArxiv,
+  searchArxiv,
+  SEMANTIC_SCHOLAR_GRAPH,
+  SEMANTIC_SCHOLAR_RECS,
+  s2PaperId,
+  s2PathId,
+  fromSemanticScholar,
+  searchSemanticScholar,
+  getSemanticScholarPaper,
+  getSemanticScholarCitations,
+  getSemanticScholarReferences,
+  recommendSemanticScholar,
+  PUBMED,
+  parsePubMedAbstracts,
+  fromPubMed,
+  searchPubMed,
+  EUROPE_PMC,
+  fromEuropePmc,
+  searchEuropePmc,
+  parseEuropePmcXml,
+  fetchEuropePmcFullText,
+  UNPAYWALL,
+  lookupUnpaywall,
+  enrichWithUnpaywall,
+  mergeWorks,
+  SEARCH_LOG_FILE,
+  SearchRun,
+  SearchLogEntry,
+  searchLogPath,
+  appendSearchLog,
+  readSearchLog,
+  renderSearchLog,
+  type SourceInfo,
+  type SourceId,
+  type OaWork,
+  type S2Paper,
+  type PubMedArticleExtra,
+  type EpmcResult,
+  type FullTextSection,
+  type FullTextPaper,
+  type UnpaywallLocation,
+  type UnpaywallLookup,
+} from "./sources/index.ts";
 
-export const OPENALEX = "https://api.openalex.org";
-export const ARXIV = "https://export.arxiv.org/api/query";
-export const SOURCES = ["openalex", "arxiv"] as const;
+export {
+  Work,
+  Citation,
+  SOURCE_REGISTRY,
+  getSourceInfo,
+  OPENALEX,
+  invertedAbstract,
+  fromOpenAlex,
+  searchOpenAlex,
+  ARXIV,
+  arxivSearchQuery,
+  fromArxiv,
+  searchArxiv,
+  SEMANTIC_SCHOLAR_GRAPH,
+  SEMANTIC_SCHOLAR_RECS,
+  s2PaperId,
+  s2PathId,
+  fromSemanticScholar,
+  searchSemanticScholar,
+  getSemanticScholarPaper,
+  getSemanticScholarCitations,
+  getSemanticScholarReferences,
+  recommendSemanticScholar,
+  PUBMED,
+  parsePubMedAbstracts,
+  fromPubMed,
+  searchPubMed,
+  EUROPE_PMC,
+  fromEuropePmc,
+  searchEuropePmc,
+  parseEuropePmcXml,
+  fetchEuropePmcFullText,
+  UNPAYWALL,
+  lookupUnpaywall,
+  enrichWithUnpaywall,
+  mergeWorks,
+  SEARCH_LOG_FILE,
+  SearchRun,
+  SearchLogEntry,
+  searchLogPath,
+  appendSearchLog,
+  readSearchLog,
+  renderSearchLog,
+  type SourceInfo,
+  type SourceId,
+  type OaWork,
+  type S2Paper,
+  type PubMedArticleExtra,
+  type EpmcResult,
+  type FullTextSection,
+  type FullTextPaper,
+  type UnpaywallLocation,
+  type UnpaywallLookup,
+};
+
+export const SOURCES = ["openalex", "arxiv", "semanticscholar", "pubmed", "europepmc"] as const;
 export type Source = (typeof SOURCES)[number];
-
-export const Work = z.object({
-  /** "doi:…", "arxiv:…" or "openalex:…". */
-  id: z.string(),
-  title: z.string(),
-  authors: z.array(z.string()),
-  year: z.string(),
-  venue: z.string(),
-  doi: z.string(),
-  arxiv: z.string(),
-  url: z.string(),
-  abstract: z.string(),
-  /** Citation count from OpenAlex; -1 when unknown. */
-  citations: z.number(),
-  type: z.string(),
-  topic: z.string(),
-  retracted: z.boolean(),
-  openAccess: z.string(),
-  sources: z.array(z.string()),
-  /** The searches (or claim ids) that found it. */
-  foundBy: z.array(z.string()),
-});
-export type Work = z.infer<typeof Work>;
+export const DEFAULT_SOURCES: readonly Source[] = ["openalex", "arxiv", "semanticscholar"];
 
 const Theme = z.object({ name: z.string(), works: z.array(z.string()) });
 export const Search = z.object({
@@ -76,121 +162,6 @@ export function claimQueries(p: Project): { label: string; words: string }[] {
   const out = claims.map((c) => ({ label: c.id, words: queryFrom(`${c.text}`) })).filter((q) => q.words.split(" ").length >= 2);
   if (!out.length) out.push({ label: "title", words: queryFrom(p.config.title) });
   return out.slice(0, 6);
-}
-
-// ---------- the two sources ----------
-
-interface OaWork {
-  id: string;
-  doi?: string | null;
-  title?: string | null;
-  publication_year?: number;
-  authorships?: { author?: { display_name?: string } }[];
-  primary_location?: { source?: { display_name?: string } | null; landing_page_url?: string | null } | null;
-  cited_by_count?: number;
-  abstract_inverted_index?: Record<string, number[]> | null;
-  primary_topic?: { display_name?: string } | null;
-  type?: string;
-  is_retracted?: boolean;
-  open_access?: { oa_url?: string | null };
-  biblio?: { volume?: string | null; issue?: string | null; first_page?: string | null; last_page?: string | null };
-}
-
-export function invertedAbstract(index: Record<string, number[]> | null | undefined): string {
-  if (!index) return "";
-  const out: string[] = [];
-  for (const [word, at] of Object.entries(index)) for (const i of at) out[i] = word;
-  return out.filter(Boolean).join(" ");
-}
-
-const tidy = (s: string) => s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
-
-export function fromOpenAlex(w: OaWork, label: string): Work {
-  const doi = w.doi ? normalizeDoi(w.doi) : "";
-  const arxiv = /^10\.48550\/arxiv\.(.+)$/i.exec(doi)?.[1] ?? "";
-  return {
-    id: doi ? `doi:${doi}` : `openalex:${w.id.split("/").pop()}`,
-    title: tidy(w.title ?? ""),
-    authors: (w.authorships ?? []).map((a) => a.author?.display_name ?? "").filter(Boolean),
-    year: w.publication_year ? String(w.publication_year) : "",
-    venue: tidy(w.primary_location?.source?.display_name ?? ""),
-    doi,
-    arxiv,
-    url: doi ? `https://doi.org/${doi}` : (w.primary_location?.landing_page_url ?? w.id),
-    abstract: invertedAbstract(w.abstract_inverted_index).slice(0, 2500),
-    citations: w.cited_by_count ?? -1,
-    type: w.type ?? "",
-    topic: w.primary_topic?.display_name ?? "",
-    retracted: !!w.is_retracted,
-    openAccess: w.open_access?.oa_url ?? "",
-    sources: ["openalex"],
-    foundBy: [label],
-  };
-}
-
-const xmlText = (s: string) => tidy(s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'"));
-const tag = (xml: string, name: string) => xmlText(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`).exec(xml)?.[1] ?? "");
-
-/** Reads arXiv's Atom feed. */
-export function fromArxiv(feed: string, label: string): Work[] {
-  return [...feed.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].flatMap((m) => {
-    const e = m[1]!;
-    const id = tag(e, "id").replace(/^https?:\/\/arxiv\.org\/abs\//, "").replace(/v\d+$/, "");
-    const title = tag(e, "title");
-    if (!id || !title || /^Error/.test(title)) return [];
-    const doi = normalizeDoi(tag(e, "arxiv:doi"));
-    return [
-      {
-        id: doi ? `doi:${doi}` : `arxiv:${id}`,
-        title,
-        authors: [...e.matchAll(/<name>([\s\S]*?)<\/name>/g)].map((a) => xmlText(a[1]!)),
-        year: tag(e, "published").slice(0, 4),
-        venue: tag(e, "arxiv:journal_ref"),
-        doi,
-        arxiv: id,
-        url: `https://arxiv.org/abs/${id}`,
-        abstract: tag(e, "summary").slice(0, 2500),
-        citations: -1,
-        type: "preprint",
-        topic: /<arxiv:primary_category[^>]*term="([^"]+)"/.exec(e)?.[1] ?? "",
-        retracted: false,
-        openAccess: `https://arxiv.org/pdf/${id}`,
-        sources: ["arxiv"],
-        foundBy: [label],
-      },
-    ];
-  });
-}
-
-async function searchOpenAlex(query: string, label: string, limit: number, opts: RequestOptions): Promise<Work[]> {
-  const key = resolveKey("OPENALEX_API_KEY");
-  const url = `${OPENALEX}/works?search=${encodeURIComponent(query)}&per-page=${limit}&select=id,doi,title,publication_year,authorships,primary_location,cited_by_count,abstract_inverted_index,primary_topic,type,is_retracted,open_access${key ? `&api_key=${encodeURIComponent(key)}` : ""}`;
-  const r = await getJson<{ results: OaWork[] }>(url, opts);
-  return (r?.results ?? []).map((w) => fromOpenAlex(w, label)).filter((w) => w.title);
-}
-
-async function searchArxiv(query: string, label: string, limit: number, opts: RequestOptions): Promise<Work[]> {
-  const terms = query.split(/\s+/).filter(Boolean).slice(0, 6).map((w) => `all:${encodeURIComponent(w)}`).join("+AND+");
-  const text = await getText(`${ARXIV}?search_query=${terms}&start=0&max_results=${limit}&sortBy=relevance`, opts);
-  return text ? fromArxiv(text, label) : [];
-}
-
-/** One entry per work: the same DOI or title found twice is merged. */
-export function mergeWorks(found: Work[]): Work[] {
-  const out: Work[] = [];
-  for (const w of found) {
-    const twin = out.find((x) => (w.doi && x.doi === w.doi) || (w.arxiv && x.arxiv === w.arxiv) || (squashTitle(x.title) === squashTitle(w.title) && Math.abs(Number(x.year || 0) - Number(w.year || 0)) <= 2));
-    if (!twin) {
-      out.push({ ...w, sources: [...w.sources], foundBy: [...w.foundBy] });
-      continue;
-    }
-    twin.sources = [...new Set([...twin.sources, ...w.sources])];
-    twin.foundBy = [...new Set([...twin.foundBy, ...w.foundBy])];
-    for (const k of ["doi", "arxiv", "venue", "abstract", "openAccess", "topic"] as const) twin[k] ||= w[k];
-    twin.citations = Math.max(twin.citations, w.citations);
-    twin.retracted ||= w.retracted;
-  }
-  return out;
 }
 
 /**
@@ -264,14 +235,30 @@ ${works.map((w, i) => `W${i + 1}: ${w.title} (${w.year})${w.abstract ? ` — ${w
   return themes;
 }
 
+type SearchAdapter = (query: string, label: string, limit: number, opts: RequestOptions) => Promise<Work[]>;
+
+const ADAPTERS: Record<Source, SearchAdapter> = {
+  openalex: searchOpenAlex,
+  arxiv: searchArxiv,
+  semanticscholar: searchSemanticScholar,
+  pubmed: searchPubMed,
+  europepmc: searchEuropePmc,
+};
+
 export interface SearchOptions extends RequestOptions {
   topic?: string;
   /** A paper project to search for (its claims), and to log the requests in. */
   project?: string;
+  /** Folder where search-log.jsonl should be written (defaults to `project` when set). Searches without a folder are not logged. */
+  folder?: string;
   fromClaims?: boolean;
   sources?: Source[];
   /** Results per query and source. */
   limit?: number;
+  /** Extra filter metadata recorded in search-log.jsonl. */
+  filters?: Record<string, string | number | boolean>;
+  /** Enrich DOI results with Unpaywall open-access locations when UNPAYWALL_EMAIL is set. */
+  unpaywall?: boolean;
   model?: ChatModel;
   say?: (s: string) => void;
 }
@@ -281,29 +268,71 @@ export async function searchLiterature(opts: SearchOptions): Promise<Search> {
   const project = opts.project ? loadProject(opts.project) : undefined;
   const queries = opts.fromClaims && project ? claimQueries(project) : [{ label: "topic", words: (opts.topic ?? "").trim() }];
   if (!queries[0]?.words) throw new Error(opts.fromClaims ? "No claims to search for yet: write the paper's claims first, or search a topic." : "Type what you want to search for.");
-  const sources = opts.sources?.length ? opts.sources : [...SOURCES];
+  const sources = opts.sources?.length ? opts.sources : [...DEFAULT_SOURCES];
   const limit = Math.min(50, opts.limit ?? (queries.length > 1 ? 8 : 20));
   const found: Work[] = [];
   const notes: string[] = [];
   const failed = new Set<string>();
-  let asked = 0;
+  const runs: SearchRun[] = [];
   for (const q of queries) {
     for (const source of sources) {
       if (failed.has(source)) continue;
-      say(`Searching ${source === "arxiv" ? "arXiv" : "OpenAlex"} for “${q.words}”`);
-      // arXiv asks clients to wait a few seconds between requests.
-      if (source === "arxiv" && asked++) await wait(opts.pause ?? 3000);
+      const meta = getSourceInfo(source);
+      const label = meta?.name ?? source;
+      const adapter = ADAPTERS[source];
+      if (!adapter) {
+        failed.add(source);
+        notes.push(`${label}: unknown search source "${source}".`);
+        continue;
+      }
+      say(`Searching ${label} for “${q.words}”`);
+      const exactQuery = source === "arxiv" ? arxivSearchQuery(q.words) : q.words;
       try {
-        found.push(...(await (source === "arxiv" ? searchArxiv : searchOpenAlex)(q.words, q.label, limit, opts)));
+        const hits = await adapter(q.words, q.label, limit, opts);
+        found.push(...hits);
+        runs.push({ source, label: q.label, query: exactQuery, count: hits.length });
       } catch (e) {
         failed.add(source);
-        notes.push(`${source === "arxiv" ? "arXiv" : "OpenAlex"}: ${(e as Error).message}`);
+        const message = (e as Error).message;
+        notes.push(`${label}: ${message}`);
+        runs.push({ source, label: q.label, query: exactQuery, count: 0, error: message });
       }
     }
   }
-  if (project) appendLog(project.dir, { action: "literature search", provider: sources.join(", "), model: sources.map((s) => (s === "arxiv" ? "export.arxiv.org" : "api.openalex.org")).join(", "), remote: true, inputChars: queries.reduce((n, q) => n + q.words.length, 0), outputChars: 0, detail: queries.map((q) => q.words).join("; "), kind: "lookup" });
-  const { works, folded } = foldFloods(mergeWorks(found));
+  if (project) {
+    appendLog(project.dir, {
+      action: "literature search",
+      provider: sources.join(", "),
+      model: sources.map((s) => getSourceInfo(s)?.host ?? s).join(", "),
+      remote: true,
+      inputChars: queries.reduce((n, q) => n + q.words.length, 0),
+      outputChars: 0,
+      detail: queries.map((q) => q.words).join("; "),
+      kind: "lookup",
+    });
+  }
+  const { works: mergedWorks, folded } = foldFloods(mergeWorks(found));
+  let works = mergedWorks;
+  if (opts.unpaywall && works.length) {
+    const enriched = await enrichWithUnpaywall(works, opts);
+    works = enriched.works;
+    if (enriched.note) notes.push(enriched.note);
+  }
   for (const f of folded) notes.push(`${f.count} more never-cited records by ${f.author} were left out; two of them are listed.`);
+
+  const logFolder = opts.folder ?? project?.dir;
+  if (logFolder) {
+    appendSearchLog(logFolder, {
+      time: new Date().toISOString(),
+      source: sources.join(", "),
+      query: queries.map((q) => q.words).join("; "),
+      filters: { limit, ...(opts.fromClaims ? { fromClaims: true } : {}), ...(opts.filters ?? {}) },
+      resultCount: found.length,
+      afterMerge: works.length,
+      runs,
+    });
+  }
+
   if (!works.length && failed.size === sources.length) throw new Error(notes.join(" "));
   let themes = themesByWords(works, queries.map((q) => q.words));
   let groupedBy = "words in the results";
