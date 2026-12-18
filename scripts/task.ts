@@ -3,13 +3,14 @@
 //
 //   node scripts/task.ts claim T04 --agent "Puku AI 2.8"   lock T04, branch task/T04 from origin/dev, worktree ../urt-wt/T04
 //   node scripts/task.ts list                              every claim, its agent, age and last commit
+//   node scripts/task.ts done T04                          the agent hands the task over for review
 //   node scripts/task.ts release T04                       drop the lock (the branch and worktree stay)
 //
 // The lock is a file created with O_EXCL in <git common dir>/urt-claims/, so two agents claiming at the same
 // moment cannot both succeed, and it is never committed. Agents on this computer share it; nothing is pushed.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync, closeSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync, closeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 interface Claim {
@@ -18,6 +19,9 @@ interface Claim {
   claimedAt: string;
   branch: string;
   worktree: string;
+  /** "working" after the claim, "review" once the agent ran `done`. */
+  status?: "working" | "review";
+  doneAt?: string;
 }
 
 const git = (args: string[], cwd = process.cwd()) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -65,7 +69,7 @@ function claim(task: string, agent: string, base: string) {
   mkdirSync(claimsDir, { recursive: true });
   const branch = `task/${task}`;
   const worktree = resolve(mainRoot, "..", "urt-wt", task);
-  const record: Claim = { task, agent: agent.trim(), claimedAt: new Date().toISOString(), branch, worktree };
+  const record: Claim = { task, agent: agent.trim(), claimedAt: new Date().toISOString(), branch, worktree, status: "working" };
   let fd: number;
   try {
     fd = openSync(claimFile(task), "wx");
@@ -104,8 +108,32 @@ function list() {
     } catch {
       last = "branch missing";
     }
-    console.log(`${c.task}  ${c.agent}  claimed ${age(c.claimedAt)} ago  [${c.branch}]  last commit ${last}`);
+    const state = c.status === "review" ? `READY FOR REVIEW (${age(c.doneAt ?? c.claimedAt)} ago)` : "working";
+    console.log(`${c.task}  ${state}  ${c.agent}  claimed ${age(c.claimedAt)} ago  [${c.branch}]  last commit ${last}`);
   }
+}
+
+// The agent's last step. Code tasks must have committed work and their report on the task branch, with nothing
+// left uncommitted; tasks that only write untracked notes (--notes) need their report in the main folder.
+function done(task: string, notes: boolean) {
+  const held = readClaim(task);
+  if (!held) fail(`${task} is not claimed. Claim it before working on it.`);
+  const report = `tasks/reports/${task}.md`;
+  if (notes) {
+    if (!existsSync(join(mainRoot, report))) fail(`Write ${report} in the main folder first.`);
+  } else {
+    const ahead = Number(git(["rev-list", "--count", `origin/dev..${held.branch}`], mainRoot));
+    if (!ahead) fail(`${held.branch} has no commits beyond origin/dev. Commit your work first.`);
+    try {
+      git(["cat-file", "-e", `${held.branch}:${report}`], mainRoot);
+    } catch {
+      fail(`${report} is not committed on ${held.branch}. Write and commit your report first.`);
+    }
+    if (existsSync(held.worktree) && git(["status", "--porcelain"], held.worktree)) fail(`${held.worktree} has uncommitted changes. Commit or remove them first.`);
+  }
+  const updated: Claim = { ...held, status: "review", doneAt: new Date().toISOString() };
+  writeFileSync(claimFile(task), JSON.stringify(updated, null, 2) + "\n");
+  console.log(`${task} is handed over for review. Stop here: do not start another task unless the owner asks.`);
 }
 
 function release(task: string) {
@@ -122,5 +150,6 @@ const flag = (name: string) => {
 };
 if (cmd === "claim") claim(taskId(rest[0]), flag("agent") ?? "", flag("base") ?? "origin/dev");
 else if (cmd === "list") list();
+else if (cmd === "done") done(taskId(rest[0]), rest.includes("--notes"));
 else if (cmd === "release") release(taskId(rest[0]));
-else fail("Usage:\n  node scripts/task.ts claim T04 --agent \"Puku AI 2.8\"\n  node scripts/task.ts list\n  node scripts/task.ts release T04");
+else fail("Usage:\n  node scripts/task.ts claim T04 --agent \"Puku AI 2.8\"\n  node scripts/task.ts list\n  node scripts/task.ts done T04 [--notes]\n  node scripts/task.ts release T04");

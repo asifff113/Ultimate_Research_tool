@@ -4,9 +4,9 @@ The plan is [../docs/PLATFORM-PLAN.md](../docs/PLATFORM-PLAN.md). The coordinato
 
 ## Starting a task
 
-Open the AI tool in this repository's folder and send one line, naming yourself as the agent:
+Give any AI tool opened in this repository the prompt in [PROMPT.md](PROMPT.md). It reads these rules and the board, picks a task, claims it and does it.
 
-> Read tasks/README.md, claim T04 as "Puku AI 2.8", then do it.
+**Picking a task.** Take one task whose status on [BOARD.md](BOARD.md) is **ready**, whose "Needs" you can meet (a browser, running commands, a strong model) and, if possible, one suggested for your tool. Run `node scripts/task.ts list` first and skip claimed tasks. If no ready task fits you, say so and stop: do not invent work.
 
 ## One agent per task
 
@@ -20,7 +20,7 @@ node scripts/task.ts release T04
 
 `claim` takes a lock that every worktree on this computer shares, then creates branch `task/T04` from `origin/dev` and the worktree `../urt-wt/T04`. If the task is already claimed it fails and says by whom: **then stop, do no work on it, and tell the owner.** Only the owner or the coordinator releases a claim (for example when an agent hit its usage limit and another must take over; the new agent continues in the same worktree).
 
-- **Never choose a task yourself.** Do only the task the owner's message names. "Do the next task" is not an instruction to pick one: ask which.
+- **One task at a time.** Finish, hand it over with `done`, then stop. Start another only when the owner asks.
 - **No parallel copies of yourself on one task.** If your tool has a multi-agent or multitask mode, use one agent per task. Splitting one task across sub-agents is allowed only when the brief lists disjoint files for each part.
 - **Tasks without git** (a deep-research prompt in a browser, a browser agent writing notes): the owner claims them on the agent's behalf, with the same command, before pasting the brief.
 
@@ -53,7 +53,14 @@ Branch: task/T<nn>, last commit <hash>
 ## How to try it (commands)
 ```
 
-Then tell the owner the task is finished. The coordinator (or Codex as a second reviewer) reads the branch, asks for fixes or merges it into `dev`. `dev` goes to `master` when the owner says so.
+Then hand it over:
+
+```
+node scripts/task.ts done T04            # code tasks: checks your commits, report and a clean worktree
+node scripts/task.ts done T02 --notes    # tasks that only write untracked notes
+```
+
+and tell the owner it is ready for review. The coordinator (or Codex as a second reviewer) reads the branch, asks for fixes or merges it into `dev`. `dev` goes to `master` when the owner says so.
 
 ## Files
 
