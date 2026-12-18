@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { type ChatModel, structured } from "./llm.ts";
+import { type ChatModel, structured, resolveKey } from "./llm.ts";
 import { normalizeDoi, squashTitle, type RequestOptions } from "./scholar.ts";
 import { parseBib, lastName } from "./bib.ts";
 import { appendLog, loadProject, paths, readState, writeState, type Project } from "./project.ts";
@@ -124,7 +124,9 @@ export {
 
 export const SOURCES = ["openalex", "arxiv", "semanticscholar", "pubmed", "europepmc"] as const;
 export type Source = (typeof SOURCES)[number];
-export const DEFAULT_SOURCES: readonly Source[] = ["openalex", "arxiv", "semanticscholar"];
+// Semantic Scholar's keyless pool is shared by everyone and refuses most searches with HTTP 429, so it joins
+// the defaults only when the user has saved their own free key; without one it can still be chosen by name.
+export const defaultSources = (): Source[] => (resolveKey("SEMANTIC_SCHOLAR_API_KEY")?.trim() ? ["openalex", "arxiv", "semanticscholar"] : ["openalex", "arxiv"]);
 
 const Theme = z.object({ name: z.string(), works: z.array(z.string()) });
 export const Search = z.object({
@@ -268,7 +270,7 @@ export async function searchLiterature(opts: SearchOptions): Promise<Search> {
   const project = opts.project ? loadProject(opts.project) : undefined;
   const queries = opts.fromClaims && project ? claimQueries(project) : [{ label: "topic", words: (opts.topic ?? "").trim() }];
   if (!queries[0]?.words) throw new Error(opts.fromClaims ? "No claims to search for yet: write the paper's claims first, or search a topic." : "Type what you want to search for.");
-  const sources = opts.sources?.length ? opts.sources : [...DEFAULT_SOURCES];
+  const sources = opts.sources?.length ? opts.sources : defaultSources();
   const limit = Math.min(50, opts.limit ?? (queries.length > 1 ? 8 : 20));
   const found: Work[] = [];
   const notes: string[] = [];

@@ -116,7 +116,7 @@ test("legacy Work and Search JSON without optional fields still validate cleanly
   );
 });
 
-test("searchLiterature defaults to OpenAlex + arXiv + Semantic Scholar, logs per folder, and skips log without folder", async () => {
+test("searchLiterature adds Semantic Scholar to the defaults only with a key, logs per folder, and skips log without folder", async () => {
   const seenHosts: string[] = [];
   const fetcher: Fetcher = async (url) => {
     seenHosts.push(new URL(url).host);
@@ -161,8 +161,20 @@ test("searchLiterature defaults to OpenAlex + arXiv + Semantic Scholar, logs per
     return { ok: false, status: 500, text: async () => "boom", headers: { get: () => null } };
   };
 
-  // Without a folder, no search-log.jsonl is created.
-  const noFolder = await searchLiterature({ topic: "shared retrieval", fetcher, pause: 0 });
+  // Without a Semantic Scholar key, its keyless pool is not asked by default.
+  const savedKey = process.env.SEMANTIC_SCHOLAR_API_KEY;
+  delete process.env.SEMANTIC_SCHOLAR_API_KEY;
+  const keyless = await searchLiterature({ topic: "shared retrieval", fetcher, pause: 0 });
+  assert.deepEqual(keyless.sources, ["openalex", "arxiv"]);
+  assert.deepEqual(seenHosts, ["api.openalex.org", "export.arxiv.org"]);
+  seenHosts.length = 0;
+
+  // With a key it joins the defaults. Without a folder, no search-log.jsonl is created.
+  process.env.SEMANTIC_SCHOLAR_API_KEY = "test-key";
+  const noFolder = await searchLiterature({ topic: "shared retrieval", fetcher, pause: 0 }).finally(() => {
+    if (savedKey === undefined) delete process.env.SEMANTIC_SCHOLAR_API_KEY;
+    else process.env.SEMANTIC_SCHOLAR_API_KEY = savedKey;
+  });
   assert.deepEqual(seenHosts, ["api.openalex.org", "export.arxiv.org", "api.semanticscholar.org"]);
   assert.deepEqual(noFolder.sources, ["openalex", "arxiv", "semanticscholar"]);
   assert.equal(noFolder.works.length, 2);
