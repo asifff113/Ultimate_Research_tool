@@ -26,7 +26,7 @@ node scripts/task.ts release T04
 
 ## Rules for the agent doing a task
 
-1. **Claim first, then work only in the worktree the claim created**, never in the main folder: two tools switching branches in one folder break each other. Run `pnpm install` there once.
+1. **Claim first, then work only in the worktree the claim created**, never in the main folder: two tools switching branches in one folder break each other. Run `pnpm install` there once. If your tool only edits files inside the folder it has open, stop after the claim and ask the owner to open the worktree folder in it; never copy files back and forth through the main folder, and never write files there with shell commands to get around the tool.
    Exception: research tasks that only write untracked notes (the brief says so) still claim, then work in the main folder and use no other git commands.
 2. **Touch only the files your brief lists.** Other tasks run at the same time on other files. If you must change a file outside your list, stop and say so in your report.
 3. **No new dependencies** and no API keys without the owner's approval. If you need one, stop and ask in your report.
