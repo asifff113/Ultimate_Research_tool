@@ -16,7 +16,7 @@ Updated by the coordinator. Status: **ready** (can start now), **waiting** (need
 | [T06](T06-claim-strength-lint.md) | Claim-strength and statistics lint | runs commands, strong model | Codex | Puku AI 2.8 | `check.ts`, `style.ts`, new `claims-lint.ts`, `docs/CHECKS.md`, tests | ready |
 | [T07](T07-competitor-teardown.md) | Competitor side-by-side on free tiers | browser; the owner signs in | Antigravity or ChatGPT agent | Gemini | `docs/competitors/` | ready |
 | [T08](T08-research-report.md) | Research report: eval datasets, screening, meta-analysis, risk of bias, API terms | deep research (no commands) | ChatGPT Pro deep research | Gemini deep research | `reports/` (untracked) | approved: Claude Sonnet; findings in PLATFORM-PLAN section 9 |
-| [T09](T09-tool-layout.md) | Tool plug-in layout: one folder per tool in the CLI and web page | runs commands, strong model | Codex | Claude Sonnet | `packages/cli/**`, `tools.ts`, `docs/tools/` | ready |
+| [T09](T09-tool-layout.md) | Tool plug-in layout: one folder per tool in the CLI and web page | runs commands, strong model | Codex | Claude Sonnet | `packages/cli/**`, `tools.ts`, `docs/tools/` | merged (Claude Sonnet; also copies the whole web folder into the desktop app) |
 
 T04, T05, T06 and T09 own different files and can run at the same time. New tool screens wait for T09.
 
