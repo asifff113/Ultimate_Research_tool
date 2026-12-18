@@ -11,24 +11,19 @@ import {
   PROVIDERS, PROVIDER_GROUPS, cliInstalled, resolveKey, saveKey, ModelConfig, runBench, saveLocalBench, readLocalBench, leaderboard, type BenchResult,
   renderRefs, claimSpecificity, readState, paths, Ledger, type Project,
   checkReferences, applyRefChanges, type RefReport,
-  reviewPaper, reviewMarkdown, saveReview,
-  openDocument, summarizeDocument, askDocument, readingMarkdown,
-  searchLiterature, addToReadingList, readReadingList, addToBib, Search, writeState, SOURCES, type Source,
+  writeState,
   loadFigureSpecs, saveFigureSpecs, inferSpecs, buildFigurePlan, writeFigureFiles, chooseChart, proposeTitle, validateAll, hasErrors, describeProfile, FIGURE_PROFILES, FIGURE_RULES, FigureSpec, type FigureIssue,
   loadDiagramSpecs, upsertDiagram, prepareDiagrams, writeDiagramFiles, galleryHtml, parseDiagramSource, proposeDiagram, checkDiagramSpec, ledgerClaims, iconIds, iconKeywords, matchIcon,
   figuresHtmlPage, EMPTY_PLAN, FLOW_TEMPLATES, flowFromText, DIAGRAM_THEMES, DIAGRAM_RULES, TEXT_FORM_HELP, type DiagramSpec,
-  isProjectFolder, createSession, openSession, updatePoint, mergeUp, draftResponses, savePlan, sessionFile, letterFolder, writeLetter, progress, targetStatus, type Session,
 } from "@urt/core";
-import { runStep, modelFor, type Step, quickWrite, quickRevise, newProjectDir, pickLocalModel, openPaperArg, toolModel, whereItRuns } from "./run.ts";
+import { runStep, modelFor, type Step, quickWrite, quickRevise, newProjectDir, pickLocalModel } from "./run.ts";
 import { serve } from "./serve.ts";
 import { serveMcp } from "./mcp.ts";
 import { runApp, createShortcut } from "./app.ts";
+import { bold, cyan, dim, green, red, yellow } from "./ui.ts";
+import { loadCommands } from "./commands/index.ts";
 
-const tty = process.stdout.isTTY;
-const c = (code: string) => (s: string) => (tty ? `\x1b[${code}m${s}\x1b[0m` : s);
-const bold = c("1"), dim = c("2"), red = c("31"), yellow = c("33"), green = c("32"), cyan = c("36");
-
-const HELP = `${bold("urt")}: you do the research, it writes the paper.
+const help = (toolCommandHelp: string) => `${bold("urt")}: you do the research, it writes the paper.
 
 Usage: urt <command> [project-dir] [options]
 
@@ -53,20 +48,7 @@ Step by step:
                     The specificity coach finds comparisons without a number and looks them up in your tables.
                     --attach   add the values it found to those sentences
                     --rules    list every rule and what it looks for
-  review <paper>    Likely reviewer objections, each tied to the sentences that invite it (a paper folder or file)
-                    --no-model  built-in checks only   --provider --model   --out <file.md>
-  respond <paper> <reviews-file>
-                    Split reviews into numbered points tied to the paper, then track and answer them
-                    <paper>: a paper folder, or a paper file (its response is kept in papers/responses/)
-  respond <folder>  Show the points   --done <ids>  --undo <ids>   --draft [--only <id>] (uses a model)
-                    --letter   write response-letter.md and .docx
-  search <topic>    Search OpenAlex and arXiv (the search words are sent to them); results grouped by theme
-  search <paper> --claims   search for the claims of a paper
-                    --source openalex,arxiv   --group (a model names the themes)
-                    --keep 1,3  add results of the last search to your reading list   --reading  show it
-                    --add 1,3 --to <paper>    add them to that paper's refs.bib
-  read <file>       Summary of a PDF (or text file) where every sentence quotes its passage
-                    --ask "question"   --no-model   --provider --model   --out <file.md>
+${toolCommandHelp}
   refs [dir]        Check refs.bib: duplicates, incomplete entries, and at api.crossref.org (titles and DOIs
                     are sent there) missing DOIs and fields and retractions. Proposed changes are shown first.
                     --offline  local checks only   --apply  make the changes after asking   --yes  without asking
@@ -119,66 +101,58 @@ Learning (keeps improving the writing):
 Init options: --title "..." --genre <id> --field <id> --venue <id> --provider <id> --model <name>
 `;
 
+/** The flags read in this file. The tools declare their own in commands/<id>.ts. */
+const OPTIONS = {
+  fresh: { type: "boolean" },
+  attach: { type: "boolean" },
+  offline: { type: "boolean" },
+  apply: { type: "boolean" },
+  yes: { type: "boolean" },
+  to: { type: "string" },
+  table: { type: "string" },
+  id: { type: "string" },
+  "text-form": { type: "boolean" },
+  claim: { type: "string" },
+  theme: { type: "string" },
+  template: { type: "boolean" },
+  chart: { type: "string" },
+  profile: { type: "string" },
+  width: { type: "string" },
+  ai: { type: "boolean" },
+  profiles: { type: "boolean" },
+  workspace: { type: "string" },
+  "base-url": { type: "string" },
+  "allow-remote": { type: "boolean" },
+  shortcut: { type: "boolean" },
+  rules: { type: "boolean" },
+  section: { type: "string" },
+  format: { type: "string" },
+  port: { type: "string" },
+  title: { type: "string" },
+  field: { type: "string" },
+  type: { type: "string" },
+  genre: { type: "string" },
+  venue: { type: "string" },
+  out: { type: "string" },
+  samples: { type: "string" },
+  list: { type: "boolean" },
+  import: { type: "string" },
+  export: { type: "string" },
+  provider: { type: "string" },
+  model: { type: "string" },
+  help: { type: "boolean", short: "h" },
+} as const;
+
 async function main() {
+  const commands = await loadCommands();
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: {
-      fresh: { type: "boolean" },
-      attach: { type: "boolean" },
-      offline: { type: "boolean" },
-      apply: { type: "boolean" },
-      yes: { type: "boolean" },
-      "no-model": { type: "boolean" },
-      done: { type: "string" },
-      undo: { type: "string" },
-      draft: { type: "boolean" },
-      only: { type: "string" },
-      letter: { type: "boolean" },
-      claims: { type: "boolean" },
-      source: { type: "string" },
-      group: { type: "boolean" },
-      keep: { type: "string" },
-      add: { type: "string" },
-      to: { type: "string" },
-      reading: { type: "boolean" },
-      table: { type: "string" },
-      id: { type: "string" },
-      "text-form": { type: "boolean" },
-      claim: { type: "string" },
-      theme: { type: "string" },
-      template: { type: "boolean" },
-      chart: { type: "string" },
-      profile: { type: "string" },
-      width: { type: "string" },
-      ai: { type: "boolean" },
-      profiles: { type: "boolean" },
-      ask: { type: "string" },
-      workspace: { type: "string" },
-      "base-url": { type: "string" },
-      "allow-remote": { type: "boolean" },
-      shortcut: { type: "boolean" },
-      rules: { type: "boolean" },
-      section: { type: "string" },
-      format: { type: "string" },
-      port: { type: "string" },
-      title: { type: "string" },
-      field: { type: "string" },
-      type: { type: "string" },
-      genre: { type: "string" },
-      venue: { type: "string" },
-      out: { type: "string" },
-      samples: { type: "string" },
-      list: { type: "boolean" },
-      import: { type: "string" },
-      export: { type: "string" },
-      provider: { type: "string" },
-      model: { type: "string" },
-      help: { type: "boolean", short: "h" },
-    },
+    // The flags of the tools come from their own command files; only the ones read here are typed.
+    options: { ...OPTIONS, ...Object.assign({}, ...commands.map((x) => x.options)) } as typeof OPTIONS,
   });
   const [cmd, dirArg] = positionals;
   const dir = resolve(dirArg ?? ".");
-  if (!cmd || values.help || cmd === "help") return void console.log(HELP);
+  if (!cmd || values.help || cmd === "help") return void console.log(help(commands.map((x) => x.help).join("\n")));
 
   if (cmd === "init") {
     const provider = values.provider ?? "ollama";
@@ -259,10 +233,8 @@ async function main() {
     return;
   }
   if (cmd === "refs") return refsCommand(dir, values);
-  if (cmd === "review") return reviewCommand(dirArg, values);
-  if (cmd === "respond") return respondCommand(positionals.slice(1), values);
-  if (cmd === "read") return readCommand(dirArg, values);
-  if (cmd === "search") return searchCommand(positionals.slice(1).join(" "), values);
+  const tool = commands.find((x) => x.names.includes(cmd));
+  if (tool) return tool.run({ name: cmd, args: positionals.slice(1), dirArg, values: values as Record<string, string | boolean | undefined> });
   if (cmd === "serve") return serve(dir, Number(values.port ?? 4477));
   if (cmd === "models") return probe(dir);
   if (cmd === "figure" || cmd === "figures") return figureCommand(dir, values);
@@ -276,7 +248,7 @@ async function main() {
   }
   const steps: Step[] = ["write", "ledger", "outline", "draft", "check", "export"];
   if (!steps.includes(cmd as Step)) {
-    console.error(red(`Unknown command "${cmd}".`) + "\n\n" + HELP);
+    console.error(red(`Unknown command "${cmd}".`) + "\n\n" + help(commands.map((x) => x.help).join("\n")));
     process.exitCode = 1;
     return;
   }
@@ -578,141 +550,6 @@ function printRefReport(r: RefReport) {
     const what = c.kind === "remove-duplicate" ? `remove (cite ${c.to} instead)` : c.kind === "add" ? `${green("+")} ${c.field} = {${c.to}}` : `${c.field}: {${c.from}} → {${c.to}}`;
     console.log(`  ${bold(c.key)}  ${what}  ${dim(`from ${c.source}`)}`);
   }
-}
-
-async function readCommand(file: string | undefined, values: { ask?: string; provider?: string; model?: string; "no-model"?: boolean; out?: string }) {
-  if (!file) throw new Error('Usage: urt read <file.pdf> [--ask "question"] [--no-model] [--out <file.md>]');
-  const say = (m: string) => console.log(`${cyan("›")} ${m}`);
-  const doc = await openDocument(resolve(file));
-  const model = values["no-model"] ? undefined : await toolModel(values, undefined, "reading");
-  if (model) say(whereItRuns(model).replace("the paper's text", "passages of the paper"));
-  const answer = values.ask ? await askDocument(doc, values.ask, model, say) : null;
-  const reading = answer ?? (await summarizeDocument(doc, model, say));
-  console.log(`\n${bold(doc.title)} ${dim(`(${doc.passages.length} passages)`)}`);
-  if (answer) console.log(`${bold("Question:")} ${answer.question}`);
-  for (const p of reading.points) console.log(`\n• ${p.sentence}\n  ${dim(`"${p.quote}"\n  — ${p.section}${p.page ? `, page ${p.page}` : ""} [${p.passage}]`)}`);
-  if (answer && !answer.found) for (const p of answer.passages) console.log(`\n  ${dim(`[${p.id}] ${p.section}${p.page ? `, page ${p.page}` : ""}`)}\n  ${p.text}`);
-  for (const n of reading.notes) console.log(yellow(`\n${n}`));
-  if (values.out) {
-    writeFileSync(resolve(values.out), readingMarkdown(doc, reading, values.ask), "utf8");
-    console.log(`\n${green("Saved:")} ${resolve(values.out)}`);
-  }
-}
-
-async function searchCommand(input: string, values: { claims?: boolean; source?: string; group?: boolean; keep?: string; add?: string; to?: string; reading?: boolean; provider?: string; model?: string }) {
-  const folder = resolve("papers", "literature");
-  const lastFile = join(folder, "last-search.json");
-  const say = (m: string) => console.log(`${cyan("›")} ${m}`);
-  if (values.reading) {
-    const items = readReadingList(folder).items;
-    if (!items.length) return void console.log(dim("The reading list is empty. Add results with: urt search --keep 1,3"));
-    for (const [i, x] of items.entries()) console.log(`  ${i + 1}. ${x.read ? dim("(read) ") : ""}${x.work.title} ${dim(`${x.work.authors[0] ?? ""} ${x.work.year} ${x.work.url}`)}${x.note ? `\n     ${x.note}` : ""}`);
-    return;
-  }
-  if (values.keep || values.add) {
-    const last = readState(lastFile, Search);
-    if (!last) throw new Error("Search first.");
-    const order = last.themes.flatMap((th) => th.works);
-    const picked = (values.add ?? values.keep!).split(",").map((n) => {
-      const work = last.works.find((w) => w.id === order[Number(n) - 1]);
-      if (!work) throw new Error(`There is no result number ${n.trim()} in the last search.`);
-      return work;
-    });
-    if (values.keep) console.log(green(`Added ${addToReadingList(folder, picked)} work(s) to your reading list.`));
-    if (values.add) {
-      if (!values.to) throw new Error("Which paper? urt search --add 1,3 --to <paper-folder>");
-      const r = addToBib(resolve(values.to), picked);
-      for (const a of r.added) console.log(`${green("+")} @${a.key}  ${a.title}`);
-      for (const a of r.skipped) console.log(dim(`  already there as @${a.key}: ${a.title}`));
-    }
-    return;
-  }
-  const paper = values.claims ? resolve(input || ".") : undefined;
-  if (!values.claims && !input) throw new Error('Usage: urt search "<topic>"   or   urt search <paper-folder> --claims');
-  const sources = values.source?.split(",").map((x) => x.trim().toLowerCase()) as Source[] | undefined;
-  if (sources?.some((x) => !SOURCES.includes(x))) throw new Error(`Sources are: ${SOURCES.join(", ")}.`);
-  const model = values.group ? await toolModel(values, paper, "literature themes") : undefined;
-  if (model) say(`${whereItRuns(model).replace("the paper's text", "the titles of the results")}`);
-  const search = await searchLiterature({ topic: input, project: paper, fromClaims: values.claims, sources, model, say });
-  writeState(lastFile, search);
-  const byId = new Map(search.works.map((w) => [w.id, w]));
-  console.log(`\n${bold(`${search.works.length} work(s)`)}${dim(`, grouped by ${search.groupedBy}`)}`);
-  let n = 0;
-  for (const theme of search.themes) {
-    console.log(`\n${bold(theme.name)}`);
-    for (const id of theme.works) {
-      const w = byId.get(id)!;
-      console.log(`  ${String(++n).padStart(3)}. ${w.retracted ? red("[retracted] ") : ""}${w.title}\n       ${dim(`${w.authors.slice(0, 3).join(", ")}${w.authors.length > 3 ? " et al." : ""} · ${w.year}${w.venue ? `  · ${w.venue}` : ""}${w.citations >= 0 ? ` · cited ${w.citations}×` : ""}${w.foundBy[0] !== "topic" ? ` · ${w.foundBy.join(", ")}` : ""}\n       ${w.url}`)}`);
-    }
-  }
-  for (const note of search.notes) console.log(yellow(`\n${note}`));
-  console.log(dim("\nKeep some: urt search --keep 1,3    Cite them: urt search --add 1,3 --to <paper-folder>"));
-}
-
-async function respondCommand(args: string[], values: { provider?: string; model?: string; done?: string; undo?: string; draft?: boolean; only?: string; letter?: boolean; fresh?: boolean }) {
-  const [target, reviewsFile] = args;
-  if (!target) throw new Error("Usage: urt respond <paper> <reviews-file>   or   urt respond <folder> [--done R1.1] [--draft] [--letter]");
-  let session: Session;
-  if (reviewsFile) {
-    const path = resolve(target);
-    const reviews = readFileSync(resolve(reviewsFile), "utf8");
-    if (statSync(path).isDirectory()) session = createSession(path, reviews, { fresh: values.fresh });
-    else {
-      const folder = newProjectDir(resolve("papers", "responses"), basename(path).replace(/\.\w+$/, ""));
-      session = createSession(folder, reviews, { pasted: await readDocument(path), fresh: values.fresh });
-    }
-  } else session = openSession(resolve(target));
-  const folder = session.folder;
-  const ids = (list: string | undefined) => (list ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-  for (const id of ids(values.done)) updatePoint(folder, id, { done: true });
-  for (const id of ids(values.undo)) updatePoint(folder, id, { done: false });
-  session = openSession(folder);
-  if (values.draft) {
-    if (!session.paper) throw new Error("The paper of this response cannot be opened any more.");
-    const model = await toolModel(values, isProjectFolder(folder) ? folder : undefined, "response");
-    console.log(`${cyan("›")} ${whereItRuns(model)}`);
-    const r = await draftResponses(session.paper, session.plan, model, { only: values.only, say: (s) => console.log(`${cyan("›")} ${s}`) });
-    savePlan(sessionFile(folder), session.plan);
-    console.log(green(`Drafted ${r.drafted} answer(s). Read each one: you decide what is true and what you will change.`));
-    for (const x of r.rejected) console.log(yellow(`  not drafted — ${x}`));
-  }
-  const { plan, paper } = session;
-  const p = progress(plan);
-  console.log(`\n${bold("Response to reviewers")}: ${plan.title} — ${p.done}/${p.total} done (${p.changes} changes, ${p.rebuttals} rebuttals, ${p.undecided} undecided)`);
-  for (const point of plan.points) {
-    console.log(`\n${point.done ? green("✓") : yellow("○")} ${bold(point.id)} ${dim(`${point.reviewer} · ${point.kind} · ${point.action}`)}\n   ${point.comment}`);
-    const status = targetStatus(paper, point);
-    for (const [i, t] of point.targets.entries()) console.log(dim(`   ↳ ${t.section} ¶${t.paragraph}: "${t.text.slice(0, 110)}"${status[i] === "changed" ? " (changed since)" : ""}`));
-    if (point.change) console.log(`   ${cyan("change:")} ${point.change}`);
-    if (point.response) console.log(`   ${green("answer:")} ${point.response}`);
-  }
-  if (values.letter) {
-    const files = await writeLetter(letterFolder(folder), plan);
-    console.log(`\n${green("Letter:")} ${files.join(", ")}${p.done < p.total ? yellow(" (marked as a draft: not every point is done)") : ""}`);
-  }
-  console.log(dim(`\nSaved in ${folder}. Edit answers in the web page (urt serve) or in ${sessionFile(folder)}`));
-}
-
-async function reviewCommand(target: string | undefined, values: { provider?: string; model?: string; "no-model"?: boolean; out?: string }) {
-  if (!target) throw new Error("Usage: urt review <paper-folder | paper-file> [--no-model] [--provider <p> --model <name>] [--out <file.md>]");
-  const say = (m: string) => console.log(`${cyan("›")} ${m}`);
-  const { paper, dir } = await openPaperArg(target);
-  const model = values["no-model"] ? undefined : await toolModel(values, dir, "review");
-  if (model) say(whereItRuns(model));
-  const review = await reviewPaper(paper, model, say);
-  console.log(`\n${bold("Likely reviewer objections")}: ${review.title}`);
-  for (const o of review.objections) {
-    console.log(`\n${bold(o.id)} ${o.severity === "major" ? red("major") : yellow("minor")} ${dim(`${o.category}${o.source === "model" ? " · model" : ""}`)}  ${o.objection}`);
-    for (const s of o.sentences) console.log(`   ${dim(`${s.section} ¶${s.paragraph}:`)} "${s.text}"`);
-    console.log(`   ${green("fix:")} ${o.fix}`);
-  }
-  for (const n of review.notes) console.log(dim(`\n${n}`));
-  const files = [...(dir ? saveReview(dir, review) : [])];
-  if (values.out) {
-    writeFileSync(resolve(values.out), reviewMarkdown(review), "utf8");
-    files.push(resolve(values.out));
-  }
-  if (files.length) console.log(`\n${green("Saved:")} ${files.join(", ")}`);
 }
 
 async function learnCommand(inputs: string[], values: { field?: string; list?: boolean; out?: string; import?: string; export?: string }) {
