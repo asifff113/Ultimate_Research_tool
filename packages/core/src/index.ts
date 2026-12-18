@@ -51,3 +51,4 @@ export * from "./diagram-pieces.ts";
 export * from "./diagram-figure.ts";
 export * from "./diagram-flow.ts";
 export * from "./diagram-examples.ts";
+export * from "./library/index.ts";
