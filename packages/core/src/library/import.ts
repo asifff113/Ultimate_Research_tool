@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { logEvent } from "./db.ts";
+import { isOpenLicense } from "./model.ts";
 import type { Library } from "./index.ts";
 import { kindOf } from "./fulltext.ts";
 import { type FileRef, type ParsedRecord, parseBibtex, parseCslJson, parseRis, sniffFormat } from "./parse.ts";
@@ -104,7 +105,9 @@ async function store(lib: Library, format: string, source: string, records: Pend
         else if (found === null) report.filesMissing++;
         else {
           try {
-            const f = await lib.attachFile(res.id, found, { parse: opts.parse });
+            // A licence on the record goes to its files only when it is an open one; "© Publisher" says nothing about reuse.
+            const open = isOpenLicense(res.work.license);
+            const f = await lib.attachFile(res.id, found, { parse: opts.parse, source, ...(open ? { license: res.work.license, licenseUrl: res.work.licenseUrl } : {}) });
             if (f.status === "attached") report.filesAttached++;
             if (f.status === "attached" && f.parseError) report.filesUnreadable++;
           } catch (e) {

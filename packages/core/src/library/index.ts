@@ -9,7 +9,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { findQuote, type Passage, type ReadableDocument } from "../reader.ts";
 import { all, get, libraryPaths, logEvent, openDb, run, transaction } from "./db.ts";
 import { type FileKind, kindOf, parseFile } from "./fulltext.ts";
-import { IDENTIFIERS, type LibraryWork, type WorkFields, type WorkInput, fold, makeCitekey, mergeFields, normalizeWork, sameByTitle, searchText, toWork } from "./model.ts";
+import { IDENTIFIERS, type LibraryWork, type Provenance, cleanLicense, isOpenLicense, type WorkFields, type WorkInput, fold, makeCitekey, mergeFields, normalizeWork, sameByTitle, searchText, toWork } from "./model.ts";
 
 export * from "./model.ts";
 export { MIGRATIONS, libraryPaths, migrate, schemaVersion, type Migration } from "./db.ts";
@@ -31,7 +31,7 @@ export interface AddResult {
   changed: string[];
 }
 
-export interface LibraryFile {
+export interface LibraryFile extends Provenance {
   id: number;
   workId: number;
   /** Relative to library/files/. */
@@ -105,7 +105,20 @@ export interface TextHit {
   section: string;
   page: number;
   text: string;
+  /** The licence recorded for the file this paragraph came from; "" when none. */
+  license: string;
+  licenseUrl: string;
+  source: string;
 }
+
+/** What was recorded about a file or record when it came in. */
+export type ProvenanceInput = Partial<Pick<Provenance, "source" | "fetchedAt" | "license" | "licenseUrl">>;
+
+/** true: a licence of any kind is recorded. "open": a Creative Commons or public-domain licence is recorded. */
+export type LicenseFilter = boolean | "open";
+
+/** SQL for "this row's licence", on a table whose licence column is `col`. */
+const licenseSql = (col: string, want: LicenseFilter) => (want === "open" ? `(${col} GLOB 'CC0*' OR ${col} GLOB 'CC-BY*' OR ${col} = 'public-domain')` : want ? `${col} IS NOT NULL` : `${col} IS NULL`);
 
 export interface LibraryEvent {
   id: number;
@@ -128,6 +141,8 @@ export interface WorkFilter {
   hasFile?: boolean;
   /** Only works whose full text has been read. */
   hasText?: boolean;
+  /** Only works with a stored text that has a recorded licence (true), an open one ("open"), or none (false). */
+  licensedText?: LicenseFilter;
   retracted?: boolean;
   /** Removed works are hidden ("exclude", the default); "include" lists them with the rest; "only" lists just them. */
   removed?: "exclude" | "include" | "only";
@@ -177,6 +192,10 @@ interface WorkRow {
   updated: string;
   removed_at: string | null;
   removed_reason: string;
+  source: string | null;
+  fetched_at: string | null;
+  license: string | null;
+  license_url: string | null;
 }
 
 const parseJson = <T>(s: string, fallback: T): T => {
@@ -216,10 +235,16 @@ function workOf(r: WorkRow): LibraryWork {
     updated: r.updated,
     removed: r.removed_at ?? "",
     removedReason: r.removed_reason,
+    source: r.source ?? "",
+    fetchedAt: r.fetched_at ?? "",
+    license: r.license ?? "",
+    licenseUrl: r.license_url ?? "",
   };
 }
 
 const now = () => new Date().toISOString();
+/** Empty text is stored as NULL: "not recorded". */
+const orNull = (s: string) => (s ? s : null);
 
 interface PreparedFile {
   name: string;
@@ -231,6 +256,7 @@ interface PreparedFile {
   relative: string;
   doc: ReadableDocument | null;
   error: string;
+  prov: Provenance;
 }
 
 export class Library {
@@ -332,6 +358,10 @@ export class Library {
       extra: JSON.stringify(f.extra),
       json,
       search: searchText(f),
+      source: orNull(f.source),
+      fetched_at: orNull(f.fetchedAt),
+      license: orNull(f.license),
+      license_url: orNull(f.licenseUrl),
     };
     const names = Object.keys(cols);
     const values = Object.values(cols);
@@ -350,7 +380,7 @@ export class Library {
 
   /** Adds a work, or teaches the work it matches. `source` is noted on the record ("bibtex", "zotero" …). */
   addWork(input: WorkInput, opts: { source?: string } = {}): AddResult {
-    const f = normalizeWork({ ...input, sources: [...(input.sources ?? []), ...(opts.source ? [opts.source] : [])] });
+    const f = normalizeWork({ ...input, sources: [...(input.sources ?? []), ...(opts.source ? [opts.source] : [])], source: input.source || opts.source, fetchedAt: input.fetchedAt || (opts.source || input.source ? now() : "") });
     if (!f.title) throw new Error("A work needs a title.");
     return transaction(this.db, () => {
       const twin = this.findTwin(f);
@@ -452,6 +482,7 @@ export class Library {
     if (f.yearTo !== undefined) sql.push("w.year <= ?"), params.push(f.yearTo);
     if (f.hasFile !== undefined) sql.push(`${f.hasFile ? "" : "NOT "}EXISTS (SELECT 1 FROM files fl WHERE fl.work_id = w.id)`);
     if (f.hasText !== undefined) sql.push(`${f.hasText ? "" : "NOT "}EXISTS (SELECT 1 FROM files fl WHERE fl.work_id = w.id AND fl.parsed = 1)`);
+    if (f.licensedText !== undefined) sql.push(`${f.licensedText ? "" : "NOT "}EXISTS (SELECT 1 FROM texts tx WHERE tx.work_id = w.id AND ${licenseSql("tx.license", f.licensedText === "open" ? "open" : true)})`);
     if (f.retracted !== undefined) sql.push("w.retracted = ?"), params.push(f.retracted ? 1 : 0);
     if (f.decision) {
       // The latest row of each reviewer counts: a changed mind replaces the earlier decision.
@@ -585,11 +616,11 @@ export class Library {
   // ---------- files and full text ----------
 
   listFiles(workId: number): LibraryFile[] {
-    return all<Record<string, string | number>>(this.db, "SELECT * FROM files WHERE work_id = ? ORDER BY id", workId).map(fileOf);
+    return all<Record<string, string | number | null>>(this.db, "SELECT * FROM files WHERE work_id = ? ORDER BY id", workId).map(fileOf);
   }
 
   getFile(id: number): LibraryFile | undefined {
-    const r = get<Record<string, string | number>>(this.db, "SELECT * FROM files WHERE id = ?", id);
+    const r = get<Record<string, string | number | null>>(this.db, "SELECT * FROM files WHERE id = ?", id);
     return r && fileOf(r);
   }
 
@@ -601,7 +632,7 @@ export class Library {
   }
 
   /** Copies the file into the library (under its content hash, so it is kept once) and reads its text. */
-  private async prepare(path: string, parse: boolean): Promise<PreparedFile> {
+  private async prepare(path: string, parse: boolean, prov: ProvenanceInput = {}): Promise<PreparedFile> {
     const name = basename(path);
     const kind = kindOf(name);
     if (!kind) throw new Error(`${name}: use a PDF, HTML, XML, Markdown, text or LaTeX file.`);
@@ -623,7 +654,8 @@ export class Library {
         error = (e as Error).message;
       }
     }
-    return { name, kind, sha256, bytes: data.length, stored, relative, doc, error };
+    const lic = cleanLicense(prov.license, prov.licenseUrl);
+    return { name, kind, sha256, bytes: data.length, stored, relative, doc, error, prov: { source: prov.source ?? "", fetchedAt: prov.fetchedAt || now(), ...lic } };
   }
 
   private storeFile(workId: number, p: PreparedFile): FileResult {
@@ -631,32 +663,32 @@ export class Library {
       const existing = get<{ id: number }>(this.db, "SELECT id FROM files WHERE work_id = ? AND sha256 = ?", workId, p.sha256);
       if (existing) return { fileId: existing.id, workId, status: "already attached" as const, paragraphs: get<{ n: number }>(this.db, "SELECT COUNT(*) AS n FROM texts WHERE file_id = ?", existing.id)!.n, parseError: "" };
       const pages = p.doc ? Math.max(0, ...p.doc.passages.map((x) => x.page)) : 0;
-      const fileId = Number(run(this.db, "INSERT INTO files (work_id, path, name, kind, sha256, bytes, pages, parsed, parse_error, added) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", workId, p.relative, p.name, p.kind, p.sha256, p.bytes, pages, p.doc ? 1 : 0, p.error, now()).lastInsertRowid);
-      if (p.doc) this.writeTexts(workId, fileId, p.doc.passages);
-      logEvent(this.db, "attach file", { name: p.name, kind: p.kind, paragraphs: p.doc?.passages.length ?? 0, parseError: p.error }, workId);
+      const fileId = Number(run(this.db, "INSERT INTO files (work_id, path, name, kind, sha256, bytes, pages, parsed, parse_error, added, source, fetched_at, license, license_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", workId, p.relative, p.name, p.kind, p.sha256, p.bytes, pages, p.doc ? 1 : 0, p.error, now(), orNull(p.prov.source), orNull(p.prov.fetchedAt), orNull(p.prov.license), orNull(p.prov.licenseUrl)).lastInsertRowid);
+      if (p.doc) this.writeTexts(workId, fileId, p.doc.passages, p.prov);
+      logEvent(this.db, "attach file", { name: p.name, kind: p.kind, source: p.prov.source, license: p.prov.license, paragraphs: p.doc?.passages.length ?? 0, parseError: p.error }, workId);
       return { fileId, workId, status: "attached" as const, paragraphs: p.doc?.passages.length ?? 0, parseError: p.error };
     });
   }
 
-  private writeTexts(workId: number, fileId: number, passages: Passage[]) {
-    const insert = this.db.prepare("INSERT INTO texts (work_id, file_id, section, page, para, text, norm) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    passages.forEach((p, i) => insert.run(workId, fileId, p.section, p.page, i + 1, p.text, fold(p.text)));
+  private writeTexts(workId: number, fileId: number, passages: Passage[], prov: Provenance) {
+    const insert = this.db.prepare("INSERT INTO texts (work_id, file_id, section, page, para, text, norm, source, fetched_at, license, license_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    passages.forEach((p, i) => insert.run(workId, fileId, p.section, p.page, i + 1, p.text, fold(p.text), orNull(prov.source), orNull(prov.fetchedAt), orNull(prov.license), orNull(prov.licenseUrl)));
   }
 
   /**
    * Attaches a PDF, HTML, XML, Markdown, text or LaTeX file to a work and reads its text. A file whose text
    * cannot be read (a scanned PDF) is still kept; `parseError` says why.
    */
-  async attachFile(workId: number, path: string, opts: { parse?: boolean } = {}): Promise<FileResult> {
+  async attachFile(workId: number, path: string, opts: { parse?: boolean } & ProvenanceInput = {}): Promise<FileResult> {
     this.mustGet(workId);
-    return this.storeFile(workId, await this.prepare(path, opts.parse ?? true));
+    return this.storeFile(workId, await this.prepare(path, opts.parse ?? true, opts));
   }
 
   /** A file on its own: its title (or file name) becomes a new work, or it joins the work it matches. */
-  async addFile(path: string, opts: { parse?: boolean; source?: string } = {}): Promise<FileResult & { work: AddResult }> {
-    const p = await this.prepare(path, opts.parse ?? true);
+  async addFile(path: string, opts: { parse?: boolean } & ProvenanceInput = {}): Promise<FileResult & { work: AddResult }> {
+    const p = await this.prepare(path, opts.parse ?? true, { source: "file", ...opts });
     const title = p.doc && p.doc.title !== p.name ? p.doc.title : p.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ");
-    const work = this.addWork({ title, type: p.kind === "pdf" ? "article" : "" }, { source: opts.source ?? "file" });
+    const work = this.addWork({ title, type: p.kind === "pdf" ? "article" : "" }, { source: p.prov.source });
     return { ...this.storeFile(work.id, p), work };
   }
 
@@ -674,7 +706,7 @@ export class Library {
     return transaction(this.db, () => {
       run(this.db, "DELETE FROM texts WHERE file_id = ?", fileId);
       run(this.db, "UPDATE files SET parsed = ?, parse_error = ?, pages = ? WHERE id = ?", doc ? 1 : 0, error, doc ? Math.max(0, ...doc.passages.map((x) => x.page)) : 0, fileId);
-      if (doc) this.writeTexts(f.workId, fileId, doc.passages);
+      if (doc) this.writeTexts(f.workId, fileId, doc.passages, f);
       logEvent(this.db, "reparse file", { name: f.name, paragraphs: doc?.passages.length ?? 0, parseError: error }, f.workId);
       return { fileId, workId: f.workId, status: "attached" as const, paragraphs: doc?.passages.length ?? 0, parseError: error };
     });
@@ -704,25 +736,38 @@ export class Library {
   }
 
   /** Every file of a work that has text, as documents. */
-  documentsOf(workId: number): { file: LibraryFile; doc: ReadableDocument }[] {
-    return this.listFiles(workId).flatMap((file) => {
+  documentsOf(workId: number, opts: { licensed?: LicenseFilter } = {}): { file: LibraryFile; doc: ReadableDocument }[] {
+    return this.listFiles(workId).filter((f) => opts.licensed === undefined || (opts.licensed === "open" ? isOpenLicense(f.license) : !!f.license === opts.licensed)).flatMap((file) => {
       const doc = this.getDocument(file.id);
       return doc ? [{ file, doc }] : [];
     });
   }
 
   /** Paragraphs of full text containing all the words (accents and case ignored), in reading order. */
-  searchText(query: string, opts: { workId?: number; limit?: number; includeRemoved?: boolean } = {}): TextHit[] {
+  searchText(query: string, opts: { workId?: number; limit?: number; includeRemoved?: boolean; licensed?: LicenseFilter } = {}): TextHit[] {
     const terms = fold(query).split(" ").filter(Boolean);
     if (!terms.length) return [];
-    const rows = all<{ work_id: number; file_id: number; section: string; page: number; para: number; text: string }>(
+    const rows = all<{ work_id: number; file_id: number; section: string; page: number; para: number; text: string; license: string | null; license_url: string | null; source: string | null }>(
       this.db,
-      `SELECT work_id, file_id, section, page, para, text FROM texts WHERE ${terms.map(() => "norm LIKE ?").join(" AND ")}${opts.includeRemoved ? "" : " AND work_id IN (SELECT id FROM works WHERE removed_at IS NULL)"}${opts.workId === undefined ? "" : " AND work_id = ?"} ORDER BY work_id, file_id, para LIMIT ?`,
+      `SELECT work_id, file_id, section, page, para, text, license, license_url, source FROM texts WHERE ${terms.map(() => "norm LIKE ?").join(" AND ")}${opts.includeRemoved ? "" : " AND work_id IN (SELECT id FROM works WHERE removed_at IS NULL)"}${opts.licensed === undefined ? "" : ` AND ${licenseSql("license", opts.licensed)}`}${opts.workId === undefined ? "" : " AND work_id = ?"} ORDER BY work_id, file_id, para LIMIT ?`,
       ...terms.map((t) => `%${t}%`),
       ...(opts.workId === undefined ? [] : [opts.workId]),
       opts.limit ?? 50,
     );
-    return rows.map((r) => ({ workId: r.work_id, fileId: r.file_id, passage: `P${r.para}`, section: r.section, page: r.page, text: r.text }));
+    return rows.map((r) => ({ workId: r.work_id, fileId: r.file_id, passage: `P${r.para}`, section: r.section, page: r.page, text: r.text, license: r.license ?? "", licenseUrl: r.license_url ?? "", source: r.source ?? "" }));
+  }
+
+  /** Records a licence found later (for example by an open-access lookup) on a stored file and its text. */
+  setFileLicense(fileId: number, license: string, licenseUrl = ""): LibraryFile {
+    const f = this.getFile(fileId);
+    if (!f) throw new Error(`No file number ${fileId}.`);
+    const lic = cleanLicense(license, licenseUrl);
+    transaction(this.db, () => {
+      run(this.db, "UPDATE files SET license = ?, license_url = ? WHERE id = ?", orNull(lic.license), orNull(lic.licenseUrl), fileId);
+      run(this.db, "UPDATE texts SET license = ?, license_url = ? WHERE file_id = ?", orNull(lic.license), orNull(lic.licenseUrl), fileId);
+      logEvent(this.db, "set licence", { name: f.name, license: lic.license, licenseUrl: lic.licenseUrl }, f.workId);
+    });
+    return this.getFile(fileId)!;
   }
 
   // ---------- decisions ----------
@@ -809,8 +854,8 @@ export class Library {
   }
 }
 
-function fileOf(r: Record<string, string | number>): LibraryFile {
-  return { id: Number(r.id), workId: Number(r.work_id), path: String(r.path), name: String(r.name), kind: r.kind as FileKind, sha256: String(r.sha256), bytes: Number(r.bytes), pages: Number(r.pages), parsed: !!r.parsed, parseError: String(r.parse_error), added: String(r.added) };
+function fileOf(r: Record<string, string | number | null>): LibraryFile {
+  return { id: Number(r.id), workId: Number(r.work_id), path: String(r.path), name: String(r.name), kind: r.kind as FileKind, sha256: String(r.sha256), bytes: Number(r.bytes), pages: Number(r.pages), parsed: !!r.parsed, parseError: String(r.parse_error), added: String(r.added), source: String(r.source ?? ""), fetchedAt: String(r.fetched_at ?? ""), license: String(r.license ?? ""), licenseUrl: String(r.license_url ?? "") };
 }
 
 function decisionOf(r: Record<string, string | number | null>): Decision {

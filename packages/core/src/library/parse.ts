@@ -84,6 +84,7 @@ export function parseBibtex(text: string): ParsedRecord[] {
       type,
       citekey: e.key,
       extra,
+      license: f.license ?? f.rights ?? f.copyright,
     };
     return { work, tags: f.keywords ? splitKeywords(f.keywords) : [], notes: [], files: f.file ? bibFileRefs(f.file) : [], ...(e.title ? {} : { problem: `${e.key}: no title` }) };
   });
@@ -204,6 +205,7 @@ export function parseCslJson(text: string): ParsedRecord[] {
       type,
       citekey: str(c["citation-key"]) || str(c.id).replace(/^.*\//, ""),
       extra,
+      license: str(c.license) || str(c.rights),
     };
     return { work, tags: keywords, notes: [], files: [], ...(work.title ? {} : { problem: `${str(c.id) || "an item"}: no title` }) };
   });

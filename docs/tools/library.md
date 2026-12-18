@@ -59,6 +59,12 @@ A match adds what the library did not know (an abstract, a DOI, a venue) and nev
 
 Removing a work **hides** it; nothing is deleted. It disappears from lists, searches and exports, but its files, text, notes, tags, decisions and history are kept, because a review has to report every record it excluded and why. Adding the same paper again brings it back instead of making a copy. Lists can include removed works when asked.
 
+## Where things came from, and licences
+
+Every work, file and paragraph of text records **where it came from** (the import format or database, such as "bibtex", "zotero" or "openalex") and **when** it was fetched or imported. A **licence** is recorded only when the input carries one: a `license` or `rights` field in a BibTeX or CSL-JSON file, Zotero's Rights field, or one set later (for example from an open-access lookup). Creative Commons names and links are written one way ("CC-BY-4.0"); other statements ("© 2021 Publisher") are kept as given. A licence on a record is passed on to its attached files only when it is an open one (Creative Commons or public domain), because "© Publisher" says nothing about reuse.
+
+Text can be asked for by licence: all texts with any recorded licence, only those with an open one, or only those with none. The "ask your library" tool uses this to decide what it may quote in full and what it may only use the abstract of.
+
 ## Searching and filtering
 
 Works can be filtered by words (in title, authors, venue, abstract; accents and capitals do not matter), year, tag, collection (with its sub-collections), whether they have a file or readable text, retraction, and the latest decision at a stage. The full text can be searched for paragraphs containing all your words; each hit carries the page and the passage number the paper reader uses.

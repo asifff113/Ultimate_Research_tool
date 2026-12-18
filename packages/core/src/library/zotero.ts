@@ -107,6 +107,7 @@ interface ZData {
   language?: string;
   archiveID?: string;
   extra?: string;
+  rights?: string;
   tags?: { tag?: string }[];
   collections?: string[];
   parentItem?: string;
@@ -153,6 +154,7 @@ export function recordFromZotero(d: ZData): ZoteroRecord {
       abstract: d.abstractNote,
       type: ITEM_TYPES[d.itemType ?? ""] ?? "other",
       extra,
+      license: d.rights,
     },
     tags: (d.tags ?? []).map((t) => t.tag ?? "").filter(Boolean),
     collections: d.collections ?? [],

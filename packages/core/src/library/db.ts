@@ -162,13 +162,30 @@ CREATE TRIGGER events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT
   },
   {
     version: 2,
-    about: "removing a work hides it instead of deleting it",
+    about: "removing a work hides it instead of deleting it; where each record, file and text came from, and under what licence",
     sql: `
 -- A removed work keeps its files, text, notes, decisions and history; it is only hidden. Its identifiers
 -- stay reserved, so adding the same work again finds it and restores it.
 ALTER TABLE works ADD COLUMN removed_at TEXT;
 ALTER TABLE works ADD COLUMN removed_reason TEXT NOT NULL DEFAULT '';
 CREATE INDEX works_removed ON works(removed_at);
+
+-- Provenance: which database or import format a record came from, when it was fetched or imported, and the
+-- licence it carries (NULL when none was recorded). Texts copy their file's, so a text can be told apart
+-- from a licensed one without a join.
+ALTER TABLE works ADD COLUMN source TEXT;
+ALTER TABLE works ADD COLUMN fetched_at TEXT;
+ALTER TABLE works ADD COLUMN license TEXT;
+ALTER TABLE works ADD COLUMN license_url TEXT;
+ALTER TABLE files ADD COLUMN source TEXT;
+ALTER TABLE files ADD COLUMN fetched_at TEXT;
+ALTER TABLE files ADD COLUMN license TEXT;
+ALTER TABLE files ADD COLUMN license_url TEXT;
+ALTER TABLE texts ADD COLUMN source TEXT;
+ALTER TABLE texts ADD COLUMN fetched_at TEXT;
+ALTER TABLE texts ADD COLUMN license TEXT;
+ALTER TABLE texts ADD COLUMN license_url TEXT;
+CREATE INDEX texts_license ON texts(license) WHERE license IS NOT NULL;
 `,
   },
 ];

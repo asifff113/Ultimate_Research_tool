@@ -30,10 +30,26 @@ export interface WorkInput {
   citekey?: string;
   /** Bibliographic details that have no column: volume, issue, pages, publisher, isbn, issn, language … */
   extra?: Record<string, string>;
+  /** Where the record came from ("bibtex", "zotero", "openalex" …) and when it was fetched or imported (ISO time). */
+  source?: string;
+  fetchedAt?: string;
+  /** A licence the input carries: "CC-BY-4.0", a licence URL, or a rights statement. Nothing is assumed when absent. */
+  license?: string;
+  licenseUrl?: string;
+}
+
+/** Where something came from and what it may be used for. Empty strings when nothing was recorded. */
+export interface Provenance {
+  source: string;
+  /** ISO time the record or file was fetched or imported. */
+  fetchedAt: string;
+  /** "CC-BY-4.0", "public-domain", or the rights statement as given. */
+  license: string;
+  licenseUrl: string;
 }
 
 /** A work as the library stores and returns it. */
-export interface LibraryWork {
+export interface LibraryWork extends Provenance {
   id: number;
   citekey: string;
   title: string;
@@ -63,6 +79,27 @@ export interface LibraryWork {
   removed: string;
   removedReason: string;
 }
+
+const CC = /creativecommons\.org\/(licenses|publicdomain)\/([a-z-]+)(?:\/(\d\.\d))?/i;
+
+/** Licence text as recorded: Creative Commons names and URLs become "CC-BY-4.0"; anything else is kept as written. */
+export function cleanLicense(license: unknown, url: unknown = ""): { license: string; licenseUrl: string } {
+  let text = clean(license);
+  let licenseUrl = clean(url);
+  if (/^https?:\/\//i.test(text)) {
+    licenseUrl ||= text;
+    text = "";
+  }
+  const fromUrl = CC.exec(licenseUrl);
+  if (!text && fromUrl) text = fromUrl[1]!.toLowerCase() === "publicdomain" ? "CC0-1.0" : `CC-${fromUrl[2]!.toUpperCase()}${fromUrl[3] ? `-${fromUrl[3]}` : ""}`;
+  const named = /^cc[\s-]*(0|by(?:[\s-]*(?:nc|nd|sa))*)(?:[\s-]*(\d\.\d))?$/i.exec(text);
+  if (named) text = named[1] === "0" ? "CC0-1.0" : `CC-${named[1]!.toUpperCase().replace(/[\s-]+/g, "-")}${named[2] ? `-${named[2]}` : ""}`;
+  if (/^public[\s-]*domain$/i.test(text)) text = "public-domain";
+  return { license: text, licenseUrl };
+}
+
+/** An open licence (Creative Commons or public domain), as opposed to a rights statement such as "© Publisher". */
+export const isOpenLicense = (license: string) => /^CC(?:0|-BY)/.test(license) || license === "public-domain";
 
 /** The fields of a work without the library's own bookkeeping. */
 export type WorkFields = Omit<LibraryWork, "id" | "added" | "updated" | "removed" | "removedReason">;
@@ -125,6 +162,9 @@ export function normalizeWork(input: WorkInput): WorkFields {
     pmid: cleanPmid(input.pmid),
     pmcid: cleanPmcid(input.pmcid),
     s2: clean(input.s2),
+    ...cleanLicense(input.license, input.licenseUrl),
+    source: clean(input.source),
+    fetchedAt: clean(input.fetchedAt),
     url: clean(input.url),
     abstract: clean(input.abstract).replace(/^abstract[:.\s]+/i, ""),
     type: clean(input.type),
@@ -249,6 +289,12 @@ export function mergeFields(into: WorkFields, from: WorkFields): { merged: WorkF
     if (!merged.extra[k]) {
       merged.extra[k] = v;
       changed.push(`extra.${k}`);
+    }
+  }
+  for (const k of ["source", "fetchedAt", "license", "licenseUrl"] as const) {
+    if (!merged[k] && from[k]) {
+      merged[k] = from[k];
+      changed.push(k);
     }
   }
   if (!merged.citekey && from.citekey) merged.citekey = from.citekey;
