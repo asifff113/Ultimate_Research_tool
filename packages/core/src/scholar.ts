@@ -1,27 +1,56 @@
-// Requests to scholarly databases (Crossref, OpenAlex, arXiv). The network is only used when the user asks
-// for a lookup or a search. What leaves this computer is a title, DOI or search words, nothing else, with a
-// plain client name as User-Agent.
+// Requests to scholarly databases (Crossref, OpenAlex, arXiv, Semantic Scholar, PubMed, Europe PMC, Unpaywall).
+// The network is only used when the user asks for a lookup or a search. What leaves this computer is a title,
+// DOI, identifier or search words, nothing else, with a plain client name as User-Agent.
 
 export const USER_AGENT = "UltimateResearchTool/0.1";
 
-export type Fetcher = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ ok: boolean; status: number; text(): Promise<string>; headers: { get(name: string): string | null } }>;
+export type FetchInit = {
+  method?: string;
+  headers: Record<string, string>;
+  body?: string;
+  signal: AbortSignal;
+};
+
+export type Fetcher = (url: string, init: FetchInit) => Promise<{ ok: boolean; status: number; text(): Promise<string>; headers: { get(name: string): string | null } }>;
 
 export interface RequestOptions {
   fetcher?: Fetcher;
   /** Pause between retries and between requests, in ms (tests use 0). */
   pause?: number;
+  /** Extra HTTP headers for the request (for example x-api-key). */
+  headers?: Record<string, string>;
 }
 
 export const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 
-/** A polite GET: one at a time, retried when the service asks us to slow down. Returns null for "not found". */
-export async function getText(url: string, opts: RequestOptions = {}): Promise<string | null> {
+const lastHostRequest = new Map<string, number>();
+
+/** Waits politely between consecutive requests to the same host, unless `opts.pause === 0` (used in tests). */
+export async function paceHost(host: string, minIntervalMs: number, opts: RequestOptions = {}): Promise<void> {
+  if (opts.pause === 0 || minIntervalMs <= 0) return;
+  const prev = lastHostRequest.get(host);
+  if (prev !== undefined) {
+    const gap = opts.pause ?? Math.max(0, minIntervalMs - (Date.now() - prev));
+    if (gap > 0) await wait(gap);
+  }
+  lastHostRequest.set(host, Date.now());
+}
+
+/** A polite HTTP request: retried when the service asks us to slow down. Returns null for "not found". */
+async function requestText(url: string, opts: RequestOptions & { method?: string; body?: string } = {}): Promise<string | null> {
   const fetcher = opts.fetcher ?? (fetch as unknown as Fetcher);
   const host = new URL(url).host;
+  const headers: Record<string, string> = { "user-agent": USER_AGENT, ...(opts.headers ?? {}) };
   for (let attempt = 0; ; attempt++) {
     let res: Awaited<ReturnType<Fetcher>>;
     try {
-      res = await fetcher(url, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(30_000) });
+      const init: FetchInit = {
+        headers,
+        signal: AbortSignal.timeout(30_000),
+        ...(opts.method ? { method: opts.method } : {}),
+        ...(opts.body !== undefined ? { body: opts.body } : {}),
+      };
+      res = await fetcher(url, init);
     } catch (e) {
       if (attempt < 1) {
         await wait(opts.pause ?? 1000);
@@ -41,8 +70,23 @@ export async function getText(url: string, opts: RequestOptions = {}): Promise<s
   }
 }
 
+/** A polite GET: one at a time, retried when the service asks us to slow down. Returns null for "not found". */
+export async function getText(url: string, opts: RequestOptions = {}): Promise<string | null> {
+  return requestText(url, opts);
+}
+
 export async function getJson<T>(url: string, opts: RequestOptions = {}): Promise<T | null> {
   const text = await getText(url, opts);
+  return text === null ? null : (JSON.parse(text) as T);
+}
+
+export async function postJson<T>(url: string, body: unknown, opts: RequestOptions = {}): Promise<T | null> {
+  const text = await requestText(url, {
+    ...opts,
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "content-type": "application/json", ...(opts.headers ?? {}) },
+  });
   return text === null ? null : (JSON.parse(text) as T);
 }
 
@@ -51,6 +95,26 @@ export const normalizeDoi = (doi: string) =>
     .trim()
     .replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, "")
     .toLowerCase();
+
+export const normalizeArxivId = (id: string) =>
+  id
+    .trim()
+    .replace(/^https?:\/\/arxiv\.org\/(?:abs|pdf)\//i, "")
+    .replace(/^arxiv:\s*/i, "")
+    .replace(/\.pdf$/i, "")
+    .replace(/v\d+$/i, "")
+    .toLowerCase();
+
+export const normalizePmid = (id: string) => {
+  const clean = id.trim().replace(/^pmid:\s*/i, "");
+  return /^\d+$/.test(clean) ? clean : "";
+};
+
+export const normalizePmcid = (id: string) => {
+  const clean = id.trim().replace(/^(?:pmcid|pmc):\s*/i, "").toUpperCase();
+  if (/^PMC\d+$/.test(clean)) return clean;
+  return /^\d+$/.test(clean) ? `PMC${clean}` : "";
+};
 
 /** Titles compare by their words alone: case, punctuation and accents differ between databases. */
 export const squashTitle = (s: string) =>
