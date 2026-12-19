@@ -48,7 +48,7 @@ export type HistoryEntry = z.infer<typeof HistoryEntry>;
 
 export const FLAG_TABLE = "check: from a table or figure";
 
-export const Cell = z.object({
+export const ExtractedCell = z.object({
   value: z.string().default(""),
   /** Words copied from the work. Empty only for a cell that is not found or dropped, or a value you typed. */
   quote: z.string().default(""),
@@ -75,7 +75,7 @@ export const Cell = z.object({
   time: z.string().default(""),
   history: z.array(HistoryEntry).default([]),
 });
-export type Cell = z.infer<typeof Cell>;
+export type ExtractedCell = z.infer<typeof ExtractedCell>;
 
 export const Matrix = z.object({
   version: z.literal(1).default(1),
@@ -87,16 +87,16 @@ export const Matrix = z.object({
   /** The works (library ids), in row order. */
   works: z.array(z.number()),
   /** Cells by work id, then by column id. A missing cell has not been extracted yet. */
-  rows: z.record(z.string(), z.record(z.string(), Cell)).default({}),
+  rows: z.record(z.string(), z.record(z.string(), ExtractedCell)).default({}),
   /** The model of the last run, "provider:model", for the record. */
   model: z.string().default(""),
 });
 export type Matrix = z.infer<typeof Matrix>;
 
-export const cellOf = (m: Matrix, workId: number, columnId: string): Cell | undefined => m.rows[String(workId)]?.[columnId];
+export const cellOf = (m: Matrix, workId: number, columnId: string): ExtractedCell | undefined => m.rows[String(workId)]?.[columnId];
 
 /** The value a cell contributes to exports and scores: only a cell that holds a value counts. */
-export const hasValue = (c: Cell | undefined): c is Cell => !!c && c.value.trim() !== "" && c.status !== "not found" && c.status !== "dropped";
+export const hasValue = (c: ExtractedCell | undefined): c is ExtractedCell => !!c && c.value.trim() !== "" && c.status !== "not found" && c.status !== "dropped";
 
 // ---------- columns ----------
 
