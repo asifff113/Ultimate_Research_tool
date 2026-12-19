@@ -8,7 +8,7 @@ You are one of several AI agents building this repository, each on a different t
 2. Pick ONE task that is "ready", that nobody has claimed, and whose "Needs" you can meet. Claim it:
    node scripts/task.ts claim <ID> --agent "<NAME>"
    If the claim fails, pick another. If no task fits you, tell me and stop.
-3. Read that task's brief and do exactly what it says, only in the worktree the claim created, touching only the files it lists.
+3. Read that task's brief and do exactly what it says, only in the worktree the claim created, touching only the files it lists. If your tool cannot edit files in that worktree folder, stop and ask me to open that folder for you.
 4. Finish as the README says: tests and typecheck pass, report written, work committed (no AI attribution lines), then:
    node scripts/task.ts done <ID>
    Then stop and tell me the task is ready for review.

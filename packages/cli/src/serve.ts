@@ -19,10 +19,14 @@ import {
   listPacks, loadPack, savePack, emptyPack, learnFromTexts, mergePacks, readDocument, trainingData, readFeedback, appendFeedback, packPath, KnowledgePack, type BenchResult, type Revision,
 } from "@urt/core";
 import { runStep, quickWrite, quickRevise, newProjectDir, type Step } from "./run.ts";
-import { toolRoutes } from "./toolroutes.ts";
+import { toolRoutes } from "./routes/index.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const INDEX = join(here, "..", "web", "index.html");
+const WEB = join(here, "..", "web");
+const INDEX = join(WEB, "index.html");
+/** The screens of the tools: web/tools/<id>.js, one file per tool (see docs/tools/README.md). */
+const TOOL_SCREEN = /^[a-z][a-z0-9-]*\.js$/;
+const toolScreens = () => (existsSync(join(WEB, "tools")) ? readdirSync(join(WEB, "tools")).filter((f) => TOOL_SCREEN.test(f)).sort() : []);
 const REPO_LEADERBOARD = join(here, "..", "..", "..", "benchmarks", "leaderboard.json");
 const SETTINGS = join(homedir(), ".urt", "settings.json");
 
@@ -243,7 +247,18 @@ export function serve(target: string, port: number, options: ServeOptions = {}) 
       const url = new URL(req.url ?? "/", "http://localhost");
       const json = async <T>() => JSON.parse((await readBody(req)) || "{}") as T;
 
-      if (req.method === "GET" && url.pathname === "/") return send(res, 200, readFileSync(INDEX, "utf8").replace("/*PAPER_CSS*/", PAPER_CSS.replace(/\bbody\{/g, ".paper{")), "text/html; charset=utf-8");
+      if (req.method === "GET" && url.pathname === "/") {
+        const page = readFileSync(INDEX, "utf8")
+          .replace("/*PAPER_CSS*/", PAPER_CSS.replace(/\bbody\{/g, ".paper{"))
+          .replace("<!--TOOL_SCRIPTS-->", toolScreens().map((f) => `<script src="/tools/${f}"></script>`).join("\n"));
+        return send(res, 200, page, "text/html; charset=utf-8");
+      }
+      // A tool's screen. The name is checked against the list of files, so nothing else can be read.
+      if (req.method === "GET" && url.pathname.startsWith("/tools/")) {
+        const name = url.pathname.slice("/tools/".length);
+        if (!toolScreens().includes(name)) return send(res, 404, { error: "not found" });
+        return send(res, 200, readFileSync(join(WEB, "tools", name)), "text/javascript; charset=utf-8");
+      }
       if (req.method === "GET" && url.pathname === "/api/home") return send(res, 200, home());
       if (req.method === "GET" && url.pathname === "/api/state") return send(res, 200, current ? { ...projectState(current), home: false } : home());
       if (req.method === "GET" && url.pathname === "/api/job") return send(res, 200, job);
