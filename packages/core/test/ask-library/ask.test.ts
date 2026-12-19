@@ -42,7 +42,7 @@ test("a correct answer is kept, with the paper, page, section and quote of each 
   assert.deepEqual({ n: cite.n, workId: cite.workId, title: cite.title, passage: cite.passage, section: cite.section, basis: cite.basis, license: cite.license, source: cite.source }, { n: 1, workId: c.spaced, title: "Spacing study notes", passage: "P3", section: "Results", basis: "full text", license: "CC-BY-4.0", source: "test" });
   assert.equal(cite.quote, SPACED_QUOTE);
   assert.ok(cite.text.startsWith("Recall after one week"), "the whole paragraph is given, so the page can show the quote in it");
-  assert.equal(a.coverage.basis, "full text and abstract");
+  assert.equal(a.coverage.basis, "full text");
   assert.equal(a.model, "fake:fixed");
   c.lib.close();
 });
@@ -117,50 +117,49 @@ test("a question about words that are nowhere in the library does not call the m
   c.lib.close();
 });
 
-test("licence rule: full text is quoted only with a recorded licence or from the user's own file; otherwise the abstract is used", async () => {
+test("licence rule: a fetched file is quoted only with a recorded licence; the user's own files and abstracts always are", async () => {
   const c = await corpus();
-  // The retrieval paper's file has no recorded licence. A user's own file has none either, but is the user's.
+  // A file fetched from the network with no recorded licence, and a file the user attached themselves (also no licence).
+  const fetched = c.lib.addWork({ title: "Quizzes in class", abstract: "Teachers asked pupils to answer short questions at the start of each lesson." }).id;
+  const fetchedFile = await c.lib.attachFile(fetched, writeText(c.dir, "fetched.md", "# Quizzes\n\n## Abstract\n\nTeachers asked pupils to answer short questions at the start of each lesson.\n\n## Results\n\n" + RETRIEVAL_QUOTE + "\n"), { source: "europepmc" });
   const own = c.lib.addWork({ title: "My lab notes on pupils", abstract: "Notes on pupils and their weekly quizzes." }).id;
-  await c.lib.attachFile(own, writeText(c.dir, "mine.md", "# Lab notes\n\n## Results\n\nEvery pupil who took the weekly quiz improved their spelling score within a month.\n"), { source: "user" });
+  await c.lib.attachFile(own, writeText(c.dir, "mine.md", "# Lab notes\n\n## Results\n\nEvery pupil who took the weekly quiz improved their spelling score within a month.\n"), { source: "file" });
   const question = "Did answering questions at the start of lessons raise scores for pupils?";
 
   const model = fake({
     answered: true,
     sentences: [
-      { sentence: "Pupils who answered questions at the start of lessons scored 12 points higher.", workId: c.retrieval, passage: "P3", quote: RETRIEVAL_QUOTE },
-      { sentence: "Teachers asked pupils short questions at the start of each lesson.", workId: c.retrieval, passage: "P2", quote: "Teachers asked pupils to answer short questions at the start of each lesson." },
+      { sentence: "Pupils who answered questions at the start of lessons scored 12 points higher.", workId: fetched, passage: "P3", quote: RETRIEVAL_QUOTE },
+      { sentence: "Teachers asked pupils short questions at the start of each lesson.", workId: fetched, passage: "P2", quote: "Teachers asked pupils to answer short questions at the start of each lesson." },
       { sentence: "Pupils who took the weekly quiz improved their spelling.", workId: own, passage: "P2", quote: "Every pupil who took the weekly quiz improved their spelling score within a month." },
     ],
   });
-  const a = await askLibrary(c.lib, question, { model });
+  const a = await askLibrary(c.lib, question, { model, scope: { works: [fetched, own] } });
   const shown = model.requests[0]!.user;
-  assert.ok(!shown.includes("scored 12 points higher at the end of term"), "unlicensed full text never reaches the model");
+  assert.ok(!shown.includes("scored 12 points higher at the end of term"), "unlicensed fetched full text never reaches the model");
   assert.ok(shown.includes("Teachers asked pupils to answer short questions"), "its abstract does");
   assert.ok(shown.includes("weekly quiz improved"), "the user's own file does");
 
-  // The quote from the unlicensed file is not used, even though the file holds it.
   const lic = a.dropped.find((d) => d.reason === "not-licensed");
   assert.ok(lic, "dropped as not licensed");
-  assert.equal(lic.workId, c.retrieval);
-  // The abstract of the same work, and the user's own file, are used.
-  const abstract = a.citations.find((x) => x.workId === c.retrieval)!;
+  assert.equal(lic.workId, fetched);
+  const abstract = a.citations.find((x) => x.workId === fetched)!;
   assert.equal(abstract.basis, "abstract");
   const mine = a.citations.find((x) => x.workId === own)!;
   assert.equal(mine.basis, "full text");
   assert.ok(a.coverage.chunksLeftOut > 0);
   assert.ok(a.coverage.worksAbstractOnly >= 1);
   assert.ok(a.notes.some((n) => /no recorded licence/.test(n)));
-  // The run log shows the dropped sentence too, and the full prompt.
   const run = readRuns(c.lib).find((r) => r.id === a.runId)!;
   assert.equal(run.dropped.length, 1);
-  assert.match(run.dropped[0]!.detail, /not licensed/);
+  assert.match(run.dropped[0]!.detail, /not licensed/i);
 
-  // Only open licences count in "open" mode: the user's own file still does.
-  c.lib.setFileLicense(c.files.retrieval, "© Example Publisher 2021");
-  const rights = fake({ answered: true, sentences: [{ sentence: "Pupils who answered questions scored 12 points higher.", workId: c.retrieval, passage: "P3", quote: RETRIEVAL_QUOTE }] });
-  const recorded = await askLibrary(c.lib, question, { model: rights });
-  assert.equal(recorded.found, true, "a recorded licence of any kind lets the text be quoted");
-  const strict = await askLibrary(c.lib, question, { model: rights, licensed: "open" });
+  // Once a licence is recorded, any kind lets the text be quoted; "open" mode needs a Creative Commons one.
+  c.lib.setFileLicense(fetchedFile.fileId, "© Example Publisher 2021");
+  const rights = fake({ answered: true, sentences: [{ sentence: "Pupils who answered questions scored 12 points higher.", workId: fetched, passage: "P3", quote: RETRIEVAL_QUOTE }] });
+  const recorded = await askLibrary(c.lib, question, { model: rights, scope: { works: [fetched] } });
+  assert.equal(recorded.found, true);
+  const strict = await askLibrary(c.lib, question, { model: rights, scope: { works: [fetched] }, licensed: "open" });
   assert.equal(strict.found, false);
   assert.equal(strict.dropped[0]!.reason, "not-licensed");
   c.lib.close();

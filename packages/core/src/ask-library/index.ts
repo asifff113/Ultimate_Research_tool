@@ -4,7 +4,7 @@
 // is attribution drift: a true sentence cited to the wrong paper. Nothing that fails is shown as part of the
 // answer; it is listed apart, with the reason.
 //
-// What may be quoted: full text only from files with a recorded licence, or the user's own files (source "user").
+// What may be quoted: full text only from files with a recorded licence, or files the user supplied (any source but the fetched ones).
 // Everything else is answered from the title and abstract, and the result says which it was.
 
 import { z } from "zod";
@@ -169,15 +169,18 @@ Copy numbers exactly. A sentence about one paper must not use words from another
 
 // ---------- which text may be used ----------
 
-const isUser = (source: string) => source === "user";
+/** Where files fetched from the network come from: only these need a recorded licence. A file the user attached or imported is their own copy. */
+export const FETCHED_SOURCES = ["europepmc", "unpaywall", "arxiv"];
+const isFetched = (source: string) => FETCHED_SOURCES.includes(source);
 /** Whether a file's text may be quoted in full. */
 export function quotable(file: { license: string; source: string }, licensed: "recorded" | "open" = "recorded"): boolean {
-  if (isUser(file.source)) return true;
+  if (!isFetched(file.source)) return true;
   return licensed === "open" ? isOpenLicense(file.license) : !!file.license;
 }
 
+const FETCHED_SQL = FETCHED_SOURCES.map((x) => `'${x}'`).join(",");
 const allowedSql = (licensed: "recorded" | "open") =>
-  licensed === "open" ? "(f.source = 'user' OR f.license GLOB 'CC0*' OR f.license GLOB 'CC-BY*' OR f.license = 'public-domain')" : "(f.source = 'user' OR (f.license IS NOT NULL AND f.license != ''))";
+  licensed === "open" ? `(f.source IS NULL OR f.source NOT IN (${FETCHED_SQL}) OR f.license GLOB 'CC0*' OR f.license GLOB 'CC-BY*' OR f.license = 'public-domain')` : `(f.source IS NULL OR f.source NOT IN (${FETCHED_SQL}) OR (f.license IS NOT NULL AND f.license != ''))`;
 
 function scopedWorks(lib: Library, scope: AskScope) {
   const any = scope.collection !== undefined || scope.tag || scope.works;
