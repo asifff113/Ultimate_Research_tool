@@ -9,6 +9,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { findQuote, type Passage, type ReadableDocument } from "../reader.ts";
 import { all, get, libraryPaths, logEvent, openDb, run, transaction } from "./db.ts";
 import { type FileKind, kindOf, parseFile } from "./fulltext.ts";
+import { type EmbedOptions, type ChunkHit, type ChunkSearchOptions, embedChunks, getChunk, indexFile, queryVector, rebuildSearchIndex, searchChunks } from "./search.ts";
+import type { Embedder } from "../grounding/embed.ts";
 import { IDENTIFIERS, type LibraryWork, type Provenance, cleanLicense, isOpenLicense, type WorkFields, type WorkInput, fold, makeCitekey, mergeFields, normalizeWork, sameByTitle, searchText, toWork } from "./model.ts";
 
 export * from "./model.ts";
@@ -18,6 +20,8 @@ export * from "./parse.ts";
 export * from "./export.ts";
 export * from "./import.ts";
 export * from "./zotero.ts";
+export type { EmbedOptions, ChunkHit, ChunkSearchOptions } from "./search.ts";
+export { ftsQuery } from "./search.ts";
 
 export type DecisionValue = "include" | "exclude" | "maybe";
 export const DECISIONS: DecisionValue[] = ["include", "exclude", "maybe"];
@@ -665,7 +669,10 @@ export class Library {
       if (existing) return { fileId: existing.id, workId, status: "already attached" as const, paragraphs: get<{ n: number }>(this.db, "SELECT COUNT(*) AS n FROM texts WHERE file_id = ?", existing.id)!.n, parseError: "" };
       const pages = p.doc ? Math.max(0, ...p.doc.passages.map((x) => x.page)) : 0;
       const fileId = Number(run(this.db, "INSERT INTO files (work_id, path, name, kind, sha256, bytes, pages, parsed, parse_error, added, source, fetched_at, license, license_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", workId, p.relative, p.name, p.kind, p.sha256, p.bytes, pages, p.doc ? 1 : 0, p.error, now(), orNull(p.prov.source), orNull(p.prov.fetchedAt), orNull(p.prov.license), orNull(p.prov.licenseUrl)).lastInsertRowid);
-      if (p.doc) this.writeTexts(workId, fileId, p.doc.passages, p.prov);
+      if (p.doc) {
+        this.writeTexts(workId, fileId, p.doc.passages, p.prov);
+        indexFile(this.db, fileId);
+      }
       logEvent(this.db, "attach file", { name: p.name, kind: p.kind, source: p.prov.source, license: p.prov.license, paragraphs: p.doc?.passages.length ?? 0, parseError: p.error }, workId);
       return { fileId, workId, status: "attached" as const, paragraphs: p.doc?.passages.length ?? 0, parseError: p.error };
     });
@@ -708,6 +715,7 @@ export class Library {
       run(this.db, "DELETE FROM texts WHERE file_id = ?", fileId);
       run(this.db, "UPDATE files SET parsed = ?, parse_error = ?, pages = ? WHERE id = ?", doc ? 1 : 0, error, doc ? Math.max(0, ...doc.passages.map((x) => x.page)) : 0, fileId);
       if (doc) this.writeTexts(f.workId, fileId, doc.passages, f);
+      indexFile(this.db, fileId);
       logEvent(this.db, "reparse file", { name: f.name, paragraphs: doc?.passages.length ?? 0, parseError: error }, f.workId);
       return { fileId, workId: f.workId, status: "attached" as const, paragraphs: doc?.passages.length ?? 0, parseError: error };
     });
@@ -756,6 +764,37 @@ export class Library {
       opts.limit ?? 50,
     );
     return rows.map((r) => ({ workId: r.work_id, fileId: r.file_id, passage: `P${r.para}`, section: r.section, page: r.page, text: r.text, license: r.license ?? "", licenseUrl: r.license_url ?? "", source: r.source ?? "" }));
+  }
+
+  // ---------- search over chunks (see library/search.ts) ----------
+
+  /**
+   * Ranks chunks of text across the whole library (BM25), best first. Every hit names its paragraphs, so it can
+   * be quoted, and carries the source and licence of its file. Removed works are left out. Pass `vector` (see
+   * `searchHybrid`) to fuse the ranking with stored embeddings.
+   */
+  search(query: string, opts: ChunkSearchOptions = {}): ChunkHit[] {
+    return searchChunks(this.db, query, opts);
+  }
+
+  /** Like `search`, with the query embedded by `embedder` and fused with the stored vectors of that embedder. */
+  async searchHybrid(query: string, embedder: Embedder, opts: Omit<ChunkSearchOptions, "vector"> = {}): Promise<ChunkHit[]> {
+    return searchChunks(this.db, query, { ...opts, vector: await queryVector(embedder, query) });
+  }
+
+  /** Makes vectors for the chunks that have none from this embedder. Only runs when called. */
+  embedChunks(embedder: Embedder, opts: EmbedOptions = {}): Promise<{ embedded: number; remaining: number }> {
+    return embedChunks(this.db, embedder, opts);
+  }
+
+  /** One chunk by id (for example one named in the run log). */
+  getChunk(chunkId: number, query = ""): ChunkHit | undefined {
+    return getChunk(this.db, chunkId, query);
+  }
+
+  /** Builds the search index again from the stored text, for a library made before the index existed or after a fault. Drops stored vectors. */
+  rebuildSearchIndex(): { files: number; chunks: number } {
+    return rebuildSearchIndex(this.db);
   }
 
   /** Records a licence found later (for example by an open-access lookup) on a stored file and its text. */

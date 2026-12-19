@@ -33,10 +33,11 @@ test("migrations are applied once, in order, and keep the data", () => {
   const db = openDb(file);
   db.prepare("INSERT INTO works (title, added, updated) VALUES ('Kept', 'now', 'now')").run();
   db.close();
-  const later = [...MIGRATIONS, { version: 3, about: "a column", sql: "ALTER TABLE works ADD COLUMN rating INTEGER;" }, { version: 4, about: "an index", sql: "CREATE INDEX works_rating ON works(rating);" }];
+  const next = MIGRATIONS.length + 1;
+  const later = [...MIGRATIONS, { version: next, about: "a column", sql: "ALTER TABLE works ADD COLUMN rating INTEGER;" }, { version: next + 1, about: "an index", sql: "CREATE INDEX works_rating ON works(rating);" }];
   const db2 = new DatabaseSync(file);
-  assert.deepEqual(migrate(db2, later), [3, 4]);
-  assert.equal(schemaVersion(db2), 4);
+  assert.deepEqual(migrate(db2, later), [next, next + 1]);
+  assert.equal(schemaVersion(db2), next + 1);
   assert.equal(db2.prepare("SELECT title FROM works").get()!.title, "Kept");
   assert.deepEqual(migrate(db2, later), []);
   db2.close();
@@ -44,7 +45,7 @@ test("migrations are applied once, in order, and keep the data", () => {
 
 test("a failing migration leaves no half-applied step", () => {
   const db = openDb(":memory:");
-  assert.throws(() => migrate(db, [...MIGRATIONS, { version: 3, about: "broken", sql: "CREATE TABLE ok (a); CREATE TABLE bad (" }]));
+  assert.throws(() => migrate(db, [...MIGRATIONS, { version: MIGRATIONS.length + 1, about: "broken", sql: "CREATE TABLE ok (a); CREATE TABLE bad (" }]));
   assert.equal(schemaVersion(db), MIGRATIONS.length);
   assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name = 'ok'").get(), undefined);
 });
@@ -329,7 +330,7 @@ test("a library made before removal was soft gets the new columns and keeps its 
   old.prepare("INSERT INTO works (title, title_key, added, updated) VALUES ('Made earlier', 'made earlier', 'n', 'n')").run();
   old.close();
   const db = new DatabaseSync(file);
-  assert.deepEqual(migrate(db), [2]);
+  assert.deepEqual(migrate(db), MIGRATIONS.slice(1).map((m) => m.version));
   const row = db.prepare("SELECT title, removed_at, removed_reason FROM works").get()!;
   assert.deepEqual({ ...row }, { title: "Made earlier", removed_at: null, removed_reason: "" });
   db.close();

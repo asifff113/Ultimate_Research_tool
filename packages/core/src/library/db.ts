@@ -188,6 +188,49 @@ ALTER TABLE texts ADD COLUMN license_url TEXT;
 CREATE INDEX texts_license ON texts(license) WHERE license IS NOT NULL;
 `,
   },
+  {
+    version: 3,
+    about: "search index: chunks of consecutive paragraphs with a full-text index (FTS5, BM25) and optional vectors",
+    sql: `
+-- A chunk is a run of consecutive paragraphs (texts.para from para_from to para_to) of one file and one section,
+-- about 150 to 400 words. Chunks are rebuilt from texts whenever a file's text is written, so they hold no
+-- information that texts does not have. Licence and source are not copied: a hit reads them from its file.
+CREATE TABLE chunks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  work_id INTEGER NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+  file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  section TEXT NOT NULL,
+  page INTEGER NOT NULL DEFAULT 0,
+  page_to INTEGER NOT NULL DEFAULT 0,
+  para_from INTEGER NOT NULL,
+  para_to INTEGER NOT NULL,
+  words INTEGER NOT NULL,
+  text TEXT NOT NULL
+);
+CREATE INDEX chunks_file ON chunks(file_id, para_from);
+CREATE INDEX chunks_work ON chunks(work_id);
+
+-- The full-text index reads its content from chunks (nothing is stored twice); the triggers keep it in step,
+-- also when a chunk disappears with its file or work.
+CREATE VIRTUAL TABLE chunks_fts USING fts5(text, section, content='chunks', content_rowid='id', tokenize='porter unicode61 remove_diacritics 2');
+CREATE TRIGGER chunks_ai AFTER INSERT ON chunks BEGIN
+  INSERT INTO chunks_fts(rowid, text, section) VALUES (new.id, new.text, new.section);
+END;
+CREATE TRIGGER chunks_ad AFTER DELETE ON chunks BEGIN
+  INSERT INTO chunks_fts(chunks_fts, rowid, text, section) VALUES ('delete', old.id, old.text, old.section);
+END;
+
+-- Optional embeddings, made only when the user turns them on. vector holds little-endian float32 numbers,
+-- scaled to length 1. model names the embedder: vectors of different models are never compared.
+CREATE TABLE chunk_vectors (
+  chunk_id INTEGER NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
+  model TEXT NOT NULL,
+  dims INTEGER NOT NULL,
+  vector BLOB NOT NULL,
+  PRIMARY KEY (chunk_id, model)
+);
+`,
+  },
 ];
 
 const depth = new WeakMap<DatabaseSync, number>();
