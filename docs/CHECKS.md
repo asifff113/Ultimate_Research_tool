@@ -89,3 +89,28 @@ Switched on by each genre file.
 | URT403 | A paragraph that lists four or more values a figure already shows |
 | URT404 | A problem the figure validator found before drawing (FIG001–FIG017, see [FIGURES.md](FIGURES.md)) |
 | URT405 | A problem the diagram checker found before drawing (DGM101–DGM118, see [DIAGRAMS.md](DIAGRAMS.md)); URT401 also covers diagrams the text never cites |
+
+
+## Claim strength and statistical reporting
+
+| Rule | Finds |
+|---|---|
+| URT501 | Causal wording in a sentence that matches an observation or interpretation in the ledger, under a design checked for associative wording |
+| URT502 | Near-significance wording such as "approached significance" or "marginally significant". A directional "trend toward" needs statistical context. |
+| URT503 | A reported inferential test with neither an effect size nor a 95% confidence interval, or a p-value inequality when the matching row gives one compatible exact p-value |
+| URT504 | A missing limitations paragraph in a genre that expects limitations in its Discussion, or a ledger limitation missing from the Discussion |
+
+Set `design:` in `urt.yaml`. The table is an editorial choice for the checker. Assessing causal identification requires the actual study methods.
+
+| Design | How URT501 treats causal wording |
+|---|---|
+| `cohort`, `case-control`, `cross-sectional`, `qualitative` | Suggests associative wording for a matched finding |
+| `rct`, `experiment` | Leaves causal wording for the author to assess |
+| `quasi-experiment`, `simulation`, `review` | Defers to the author because the design label alone cannot resolve the claim |
+| Omitted | Stays quiet |
+
+URT503 checks the sentence and the table row it links to. If the sentence names one unambiguous row with an interval, the warning can suggest the interval as a `{{table.row.column}}` reference. The exact p-value suggestion also requires one unambiguous row and an exact value consistent with the reported inequality. Authors can copy these references into the sentence.
+
+URT501 and URT504 match ledger claims using shared wording and evidence links. Restatements that use different wording can require manual review.
+
+[Wood et al. on near-significance language](https://www.bmj.com/content/348/bmj.g2215), [APA JARS–Quant](https://apastyle.apa.org/jars/quantitative), and [CONSORT 2010, item 17a](https://www.bmj.com/content/340/bmj.c869) informed these rules.

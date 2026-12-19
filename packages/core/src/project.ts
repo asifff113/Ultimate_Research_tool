@@ -44,6 +44,8 @@ export const ProjectConfig = z.object({
   paperType: z.string().default("research-article"),
   venue: z.string().optional(),
   spelling: z.enum(["US", "UK"]).default("US"),
+  /** The study design. It tells the checker which claims the data can support (see URT501). */
+  design: z.enum(["rct", "experiment", "quasi-experiment", "cohort", "case-control", "cross-sectional", "qualitative", "simulation", "review"]).optional(),
   model: ModelConfig.default(ModelConfig.parse({})),
   tables: z.record(z.string(), z.object({ caption: z.string().optional() })).default({}),
 });

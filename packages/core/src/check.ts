@@ -1,8 +1,8 @@
 // Deterministic checks on a draft. No model needed; every flag explains itself.
 // Rules are precision-first: they fire on patterns plus missing specifics, not on single words.
 
-import type { Project } from "./project.ts";
-import type { Draft, Ledger } from "./writer.ts";
+import { paths, readState, type Project } from "./project.ts";
+import { Ledger, type Draft } from "./writer.ts";
 import { suggestFor, unquantifiedComparison, attachToSentence, type Suggestion } from "./coach.ts";
 import { consistencyFindings } from "./consistency.ts";
 import { renderRefs, findStrayNumbers, citationKeys, percentMismatches, sampleSizeMismatches, statisticMismatches, significanceConflicts, mixedMeasureMath, unnamedGroupSizes, typedCitations, CITATION_NEEDED, REF_RE } from "./refs.ts";
@@ -10,6 +10,7 @@ import { fieldRate } from "./learn.ts";
 import { readRefReport } from "./refcheck.ts";
 import { FILLERS, HOLLOW, OPENERS, CLOSERS, VAGUE, STACKED, PRIORITY, APPEAL, OVERUSED, HAS_CITE, sentencesOf, wordSet, overlap } from "./style.ts";
 import { FIGURE_CHECK_RULES, figureFlags } from "./figure-checks.ts";
+import { CLAIMS_LINT_RULES, claimsLintFlags } from "./claims-lint.ts";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -71,12 +72,21 @@ export const RULES: Record<string, { title: string; severity: Severity; explain?
   URT311: { title: "Mixed US and UK spelling", severity: "info", explain: "The paper's spelling setting decides which form is expected." },
   URT312: { title: "Different words for the same people", severity: "info", explain: "Switching between 'participants', 'subjects' and 'respondents' suggests different groups." },
 };
-Object.assign(RULES, FIGURE_CHECK_RULES);
+Object.assign(RULES, FIGURE_CHECK_RULES, CLAIMS_LINT_RULES);
 
 const sentences = sentencesOf;
 const clip = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const HAS_REF = /\{\{[^{}]+\}\}/;
 const hasSpecifics = (s: string) => HAS_REF.test(s) ||/\d/.test(s.replace(REF_RE, "")) || /\bp\s*[<=>]/.test(s);
+
+function readCheckLedger(p: Project): Ledger | null {
+  try {
+    return readState(paths(p.dir).ledger, Ledger);
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+}
 
 export function checkDraft(p: Project, draft: Draft): Flag[] {
   const flags: Flag[] = [];
@@ -144,6 +154,7 @@ export function checkDraft(p: Project, draft: Draft): Flag[] {
   for (const f of consistencyFindings(p, parts, draft.title)) flags.push({ ...f, severity: RULES[f.rule]!.severity, excerpt: clip(f.excerpt) });
   flags.push(...genreFlags(p, parts));
   flags.push(...figureFlags(p, draft));
+  flags.push(...claimsLintFlags(p, draft, readCheckLedger(p)));
   return flags;
 }
 
