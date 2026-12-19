@@ -102,7 +102,7 @@ test("the commands of the tools come from their own files and show in the help i
   for (const c of commands) assert.ok(c.help.startsWith(`  ${c.names[0]} `), c.names[0]);
 });
 
-test("no tool adds MCP tools yet", async () => {
-  assert.deepEqual(await loadMcpTools(), []);
+test("the MCP tools of the tools come from their own files", async () => {
+  assert.deepEqual((await loadMcpTools()).map((t) => t.name), ["urt_reader_explain", "urt_reader_compare"]);
   assert.ok(existsSync(join(here, "..", "src", "mcp-tools", "index.ts")));
 });

@@ -50,6 +50,8 @@ export interface CompareCell {
   passage: string;
   section: string;
   page: number;
+  /** The whole passage the quote is in, so a screen can show it in place. */
+  text: string;
   /** Why a cell is "not found" when the model gave something that was refused. */
   reason?: CellDrop;
   detail?: string;
@@ -89,11 +91,11 @@ interface Entry {
   doc: ReadableDocument;
 }
 
-/** The library work as a document: its stored text that has a licence, else its title and abstract. */
+/** The library work as a document: its stored text (a file the user attached, or one with a recorded licence), else its title and abstract. */
 function workEntry(library: Library, workId: number, index: number): Entry {
   const work = library.getWork(workId);
   if (!work || work.removed) throw new Error(`There is no work ${workId} in the library.`);
-  const best = library.documentsOf(workId, { licensed: true }).map((d) => d.doc).sort((a, b) => b.passages.length - a.passages.length)[0];
+  const best = library.documentsOf(workId).filter((d) => d.file.license || d.file.source === "file").map((d) => d.doc).sort((a, b) => b.passages.length - a.passages.length)[0];
   const front = [work.title, work.abstract].filter(Boolean);
   const doc = best ?? { name: work.title, title: work.title, passages: front.map((text, i): Passage => ({ id: `P${i + 1}`, section: i ? "Abstract" : "Title", page: 0, text })) };
   if (!doc.passages.length) throw new Error(`Work ${workId} has no text and no abstract to compare.`);
@@ -113,7 +115,7 @@ function cleanAspects(aspects: string[] | undefined): string[] {
   return out;
 }
 
-const NOT_FOUND = (paper: number, aspect: number, reason?: CellDrop, detail?: string): CompareCell => ({ aspect, paper, status: "not-found", sentence: "", quote: "", passage: "", section: "", page: 0, ...(reason ? { reason, detail } : {}) });
+const NOT_FOUND = (paper: number, aspect: number, reason?: CellDrop, detail?: string): CompareCell => ({ aspect, paper, status: "not-found", sentence: "", quote: "", passage: "", section: "", page: 0, text: "", ...(reason ? { reason, detail } : {}) });
 
 /** The passages a model is shown for one paper: the beginning, and the best matches for every aspect. */
 function passagesFor(doc: ReadableDocument, aspects: string[], max = 12_000): Passage[] {
@@ -152,7 +154,7 @@ export async function comparePapers(inputs: CompareInput[], opts: CompareOptions
     return workEntry(library, input.workId, i);
   });
   const notes: string[] = [];
-  for (const e of entries) if (e.paper.abstractOnly) notes.push(`"${e.paper.title}" has no full text with a recorded licence, so what is said about it rests on its title and abstract.`);
+  for (const e of entries) if (e.paper.abstractOnly) notes.push(`"${e.paper.title}" has no stored full text that may be quoted (the user's own file or one with a recorded licence), so what is said about it rests on its title and abstract.`);
 
   const rows = aspects.map((aspect) => ({ aspect, cells: [] as CompareCell[] }));
   const claims: GroundedClaim[] = [];
@@ -162,14 +164,14 @@ export async function comparePapers(inputs: CompareInput[], opts: CompareOptions
   const check = (paper: number, aspect: number, c: { sentence: string; passage: string; quote: string }): Checked => {
     const e = entries[paper]!;
     if (e.paper.workId !== undefined && library) {
-      const claim = groundClaims(library, [{ sentence: c.sentence, workId: e.paper.workId, quote: c.quote, passage: c.passage }], { licensed: true })[0]!;
+      const claim = groundClaims(library, [{ sentence: c.sentence, workId: e.paper.workId, quote: c.quote, passage: c.passage }])[0]!;
       claims.push(claim);
-      if (claim.status === "kept" && claim.passage) return { claim, cell: { aspect, paper, status: "found", sentence: claim.sentence, quote: claim.quote, passage: claim.passage.passage, section: claim.passage.section, page: claim.passage.page } };
+      if (claim.status === "kept" && claim.passage) return { claim, cell: { aspect, paper, status: "found", sentence: claim.sentence, quote: claim.quote, passage: claim.passage.passage, section: claim.passage.section, page: claim.passage.page, text: claim.passage.text } };
       const reason = (claim.reason === "unknown-work" || claim.reason === "quote-too-short" ? "quote-not-found" : claim.reason) as CellDrop;
       return { claim, cell: NOT_FOUND(paper, aspect, reason, claim.detail) };
     }
     const r = groundInDocument(e.doc, c);
-    if (r.ok) return { cell: { aspect, paper, status: "found", ...r.grounded } };
+    if (r.ok) return { cell: { aspect, paper, status: "found", ...r.grounded, text: e.doc.passages.find((p) => p.id === r.grounded.passage)?.text ?? "" } };
     if (r.reason === "quote-not-found") {
       const other = entries.findIndex((x, i) => i !== paper && findQuote(x.doc, c.quote, c.passage));
       if (other >= 0) return { cell: NOT_FOUND(paper, aspect, "wrong-work", `The quote is not in paper ${e.paper.letter}. It is in paper ${entries[other]!.paper.letter}, "${entries[other]!.paper.title}": cited to the wrong paper.`) };
