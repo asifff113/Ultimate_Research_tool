@@ -276,6 +276,75 @@ test("the counts-file templates parse, add up, and draw", async () => {
   assert.throws(() => flowFromText("prisma", "databases: -3"), /not valid/);
 });
 
+test("CONSORT: the phase headings and box labels are the template's wording", () => {
+  const { spec } = consortSpec(consort);
+  assert.deepEqual(spec.stages.map((s) => s.title), ["Enrolment", "Allocation", "Follow-up", "Analysis"]);
+  const labels = spec.nodes.map((n) => n.label);
+  for (const l of ["Assessed for eligibility", "Excluded", "Randomised", "Allocated to intervention", "Allocated to control", "Discontinued intervention", "Analysed for primary outcome"]) assert.ok(labels.includes(l), l);
+  const node = (id: string) => spec.nodes.find((n) => n.id === id);
+  assert.equal(node("a1_alloc")?.body, "Received allocated intervention (*n* = 100)\nDid not receive allocated intervention (*n* = 5)");
+  assert.equal(node("a1_follow")?.body, "Lost to follow-up for primary outcome (*n* = 8)");
+  assert.equal(node("a1_follow")?.n, 4);
+});
+
+test("PRISMA: the first version's box labels are the template's wording, with the markers and the removal lines", () => {
+  const { spec } = prismaSpec({ ...prisma, automation: 30, otherRemoved: 5 });
+  const labels = spec.nodes.map((n) => n.label);
+  for (const l of ["Records identified from*:", "Records removed before screening:", "Records screened", "Records excluded**", "Reports sought for retrieval", "Reports not retrieved", "Reports assessed for eligibility", "Reports excluded:", "Studies included in review"]) assert.ok(labels.includes(l), l);
+  const removed = spec.nodes.find((n) => n.id === "removed")?.body ?? "";
+  assert.match(removed, /Duplicate records removed \(\*n\* = 210\)/);
+  assert.match(removed, /Records marked as ineligible by automation tools \(\*n\* = 30\)/);
+  assert.match(removed, /Records removed for other reasons \(\*n\* = 5\)/);
+  assert.deepEqual(spec.stages.map((s) => s.title), ["Identification", "Screening", "Included"]);
+});
+
+// ---------- PRISMA's second version: other methods (websites, organisations, citation searching) ----------
+
+const v2 = { ...prisma, otherSources: [{ source: "Websites", n: 12 }, { source: "Organisations", n: 3 }, { source: "Citation searching", n: 25 }], otherSought: 40, otherNotRetrieved: 2, otherExcluded: [{ reason: "Wrong outcome", n: 5 }], includedReports: 77, includedStudies: 70 };
+
+test("PRISMA other methods: each source is one line of its own identification box, and the path ends in the included box", async () => {
+  const { spec, issues } = prismaSpec(v2);
+  assert.equal(issues.filter((i) => i.rule === "DGM120").length, 0);
+  const node = spec.nodes.find((n) => n.id === "otheridentified");
+  assert.equal(node?.label, "Records identified from:");
+  assert.equal(node?.body, "Websites (*n* = 12)\nOrganisations (*n* = 3)\nCitation searching (*n* = 25)");
+  assert.ok(spec.edges.some((e) => e.from === "otherassessed" && e.to === "included"));
+  const item = await build(spec);
+  assert.deepEqual(item.issues.filter((i) => i.severity === "error"), []);
+  for (const t of ["Websites", "Citation searching", "Wrong outcome"]) assert.ok(item.svg.includes(t), t);
+});
+
+test("PRISMA otherSources: the sources must add up to the reports sought from them, and without a source the path is not drawn", () => {
+  assert.match(checkPrisma({ ...v2, otherSources: [{ source: "Websites", n: 12 }, { source: "Organisations", n: 3 }] }).map((i) => i.message).join(" "), /Records identified from other methods add up to 15, but reports sought for retrieval is 40/);
+  assert.equal(prismaSpec(prisma).spec.nodes.some((n) => n.id.startsWith("other")), false);
+});
+
+test("PRISMA otherSought: the reports sought from other methods are a box of their own with their count", () => {
+  assert.equal(prismaSpec(v2).spec.nodes.find((n) => n.id === "othersought")?.n, 40);
+  assert.match(checkPrisma({ ...v2, otherSought: 50 }).map((i) => i.message).join(" "), /reports sought for retrieval is 50/);
+});
+
+test("PRISMA otherNotRetrieved: the reports not retrieved come off the reports assessed, and the included count follows", () => {
+  assert.equal(prismaSpec({ ...v2, otherNotRetrieved: 5 }).spec.nodes.find((n) => n.id === "othernotretrieved")?.label, "Reports not retrieved");
+  // 40 sought less 5 not retrieved leaves 35 assessed; 158 + 35 assessed less 119 excluded is 74, not the 77 included
+  assert.match(checkPrisma({ ...v2, otherNotRetrieved: 5 }).map((i) => i.message).join(" "), /Reports assessed \(193\) minus reports excluded \(119\) is 74, but reports of included studies is 77/);
+});
+
+test("PRISMA otherAssessed: when given, it is checked against the reports sought and not retrieved", () => {
+  assert.match(checkPrisma({ ...v2, otherAssessed: 30 }).map((i) => i.message).join(" "), /Reports sought from other methods \(40\) minus reports not retrieved \(2\) is 38, but reports assessed for eligibility is 30/);
+  assert.equal(prismaSpec({ ...v2, otherAssessed: 30 }).spec.nodes.find((n) => n.id === "otherassessed")?.n, 30);
+});
+
+test("PRISMA otherExcluded: the reasons are a box, and they count against the reports included", () => {
+  assert.equal(prismaSpec(v2).spec.nodes.find((n) => n.id === "otherexcluded")?.body, "Wrong outcome (*n* = 5)");
+  assert.match(checkPrisma({ ...v2, otherExcluded: [] }).map((i) => i.message).join(" "), /Reports assessed \(196\) minus reports excluded \(114\) is 82, but reports of included studies is 77/);
+  assert.equal(prismaSpec({ ...v2, otherExcluded: [] }).spec.nodes.some((n) => n.id === "otherexcluded"), false);
+});
+
+test("PRISMA other methods given without any source are reported, not ignored", () => {
+  assert.match(checkPrisma({ ...prisma, otherSought: 10 }).map((i) => i.message).join(" "), /Counts for other methods are given, but no source/);
+});
+
 test("the figures demo folder loads and each diagram draws in every theme", async () => {
   const { loadDiagramSpecs } = await import("../src/diagram.ts");
   const demo = loadDiagramSpecs(fileURLToPath(new URL("../../../examples/diagram-figures", import.meta.url)));

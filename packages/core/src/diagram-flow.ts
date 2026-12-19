@@ -3,9 +3,9 @@
 //
 // The researcher supplies the numbers; the preset supplies the boxes, the phase bands, the side boxes for exclusions
 // and the arrows. A number that does not add up is reported (DGM120) with the sum it should have been; the diagram is
-// still built so the discrepancy can be seen. The box labels follow the published templates as I know them; they are
-// listed in a note (DGM121) to check against the published figure before submission, because the templates are
-// revised and this tool has not compared them with the primary figures.
+// still built so the discrepancy can be seen. The box labels follow the wording of the published templates (PRISMA 2020
+// for new reviews, both versions; CONSORT 2025 Figure 1); a note (DGM121) asks for a check against the published
+// figure before submission, because the templates are revised from time to time.
 
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
@@ -13,8 +13,12 @@ import { type DiagramIssue, DiagramSpec, type DiagramSpecInput, diagramIssue } f
 
 const N = z.number().int().min(0);
 const Reason = z.strictObject({ reason: z.string().trim().min(1).max(60), n: N });
+const Source = z.strictObject({ source: z.string().trim().min(1).max(60), n: N });
 
-/** PRISMA 2020, new reviews, databases and registers only. */
+/**
+ * PRISMA 2020, new reviews. The databases-and-registers path is always drawn; the other-methods path (PRISMA's second
+ * version) is drawn only when it has sources. Its fields are optional so that counts written for the first version still parse.
+ */
 export const PrismaCounts = z.strictObject({
   databases: N,
   registers: N.optional(),
@@ -29,6 +33,16 @@ export const PrismaCounts = z.strictObject({
   excludedFullText: z.array(Reason).default([]),
   includedStudies: N,
   includedReports: N.optional(),
+  /** Other methods: websites, organisations, citation searching and so on, one line each. */
+  otherSources: z.array(Source).optional(),
+  /** Other methods: reports sought for retrieval. Left out: the records from the sources are sought in full. */
+  otherSought: N.optional(),
+  /** Other methods: reports not retrieved. */
+  otherNotRetrieved: N.optional(),
+  /** Other methods: reports assessed for eligibility. Left out: reports sought minus reports not retrieved. */
+  otherAssessed: N.optional(),
+  /** Other methods: reports excluded, with reasons. */
+  otherExcluded: z.array(Reason).optional(),
 });
 export type PrismaCounts = z.infer<typeof PrismaCounts>;
 
@@ -65,6 +79,13 @@ export interface Built {
   issues: DiagramIssue[];
 }
 
+/** The other-methods path with its missing counts filled in from the ones given. */
+function otherPath(c: PrismaCounts) {
+  const identified = sum((c.otherSources ?? []).map((s) => s.n));
+  const sought = c.otherSought ?? identified;
+  return { identified, sought, assessed: c.otherAssessed ?? sought - (c.otherNotRetrieved ?? 0), excluded: sum((c.otherExcluded ?? []).map((r) => r.n)) };
+}
+
 /** The counts that do not add up, in plain language. Pure. */
 export function checkPrisma(c: PrismaCounts, id = "prisma-flow"): DiagramIssue[] {
   const out: DiagramIssue[] = [];
@@ -77,10 +98,16 @@ export function checkPrisma(c: PrismaCounts, id = "prisma-flow"): DiagramIssue[]
     if (afterScreening !== c.sought) bad(`Records screened (${fmt(c.screened)}) minus records excluded (${fmt(c.excludedScreening)}) is ${fmt(afterScreening)}, but reports sought for retrieval is ${fmt(c.sought)}.`, "Check the counts of screened and excluded records.");
     if (c.sought - (c.notRetrieved ?? 0) !== c.assessed) bad(`Reports sought (${fmt(c.sought)}) minus reports not retrieved (${fmt(c.notRetrieved ?? 0)}) is ${fmt(c.sought - (c.notRetrieved ?? 0))}, but reports assessed for eligibility is ${fmt(c.assessed)}.`, "Check the counts of reports sought and not retrieved.");
   } else if (afterScreening - (c.notRetrieved ?? 0) !== c.assessed) bad(`Records screened (${fmt(c.screened)}) minus records excluded (${fmt(c.excludedScreening)}) minus reports not retrieved (${fmt(c.notRetrieved ?? 0)}) is ${fmt(afterScreening - (c.notRetrieved ?? 0))}, but reports assessed for eligibility is ${fmt(c.assessed)}.`, "Check the counts of screened, excluded and assessed records.");
-  if (c.excludedFullText.length) {
-    const ex = sum(c.excludedFullText.map((r) => r.n));
+  const other = (c.otherSources ?? []).length ? otherPath(c) : undefined;
+  if (!other && (c.otherSought !== undefined || c.otherNotRetrieved !== undefined || c.otherAssessed !== undefined || (c.otherExcluded ?? []).length)) bad("Counts for other methods are given, but no source (websites, organisations, citation searching) is.", "Add the sources identified by other methods, or remove these counts.");
+  if (other && c.otherSought !== undefined && other.identified !== c.otherSought) bad(`Records identified from other methods add up to ${fmt(other.identified)}, but reports sought for retrieval is ${fmt(c.otherSought)}.`, "Check the counts of the other sources and of reports sought from them.");
+  if (other && c.otherAssessed !== undefined && other.sought - (c.otherNotRetrieved ?? 0) !== c.otherAssessed) bad(`Reports sought from other methods (${fmt(other.sought)}) minus reports not retrieved (${fmt(c.otherNotRetrieved ?? 0)}) is ${fmt(other.sought - (c.otherNotRetrieved ?? 0))}, but reports assessed for eligibility is ${fmt(c.otherAssessed)}.`, "Check the counts of reports sought and not retrieved from other methods.");
+  // with the other methods, the reports of both paths feed the one inclusion box
+  if (c.excludedFullText.length || other) {
+    const ex = sum(c.excludedFullText.map((r) => r.n)) + (other?.excluded ?? 0);
+    const assessed = c.assessed + (other?.assessed ?? 0);
     const included = c.includedReports ?? c.includedStudies;
-    if (c.assessed - ex !== included) bad(`Reports assessed (${fmt(c.assessed)}) minus reports excluded (${fmt(ex)}) is ${fmt(c.assessed - ex)}, but ${c.includedReports !== undefined ? "reports of included studies" : "studies included"} is ${fmt(included)}.`, "Check the full-text exclusions, or add every reason.");
+    if (assessed - ex !== included) bad(`Reports assessed (${fmt(assessed)}) minus reports excluded (${fmt(ex)}) is ${fmt(assessed - ex)}, but ${c.includedReports !== undefined ? "reports of included studies" : "studies included"} is ${fmt(included)}.`, "Check the full-text exclusions, or add every reason.");
   }
   if (c.includedReports !== undefined && c.includedStudies > c.includedReports) bad(`${fmt(c.includedStudies)} studies cannot have only ${fmt(c.includedReports)} reports.`, "Each included study has at least one report.");
   return out;
@@ -105,8 +132,8 @@ export function checkConsort(c: ConsortCounts, id = "consort-flow"): DiagramIssu
 
 /** Labels to compare with the published figure; the templates are revised from time to time. */
 const LABEL_NOTES: Record<FlowKind, string> = {
-  prisma: "The box labels follow the PRISMA 2020 flow diagram for new reviews (databases and registers only) as the tool's author knows it; compare them with Figure 1 of the published PRISMA 2020 statement before submission.",
-  consort: "Check the box labels against the published Figure 1 of the CONSORT 2025 statement before submission: the labels here follow the long-standing CONSORT flow diagram and have not been compared with the 2025 revision.",
+  prisma: "The box labels follow the wording of the PRISMA 2020 flow diagram templates for new reviews, both versions (databases and registers only, and with other sources); compare them with the published figure before submission.",
+  consort: "Check the box labels against the published Figure 1 of the CONSORT 2025 statement before submission: the labels follow its wording, but the template is revised from time to time.",
 };
 
 const reasonLines = (rs: { reason: string; n: number }[]) => rs.map((r) => `${r.reason} (*n* = ${fmt(r.n)})`).join("\n");
@@ -116,16 +143,23 @@ export function prismaSpec(counts: PrismaCounts, o: { id?: string; title?: strin
   const id = o.id ?? "prisma-flow";
   const m = ["m1"];
   const identified = c.databases + (c.registers ?? 0);
-  const removedLines = [c.duplicates !== undefined ? `Duplicate records removed (*n* = ${fmt(c.duplicates)})` : "", c.automation !== undefined ? `Marked ineligible by automation tools (*n* = ${fmt(c.automation)})` : "", c.otherRemoved !== undefined ? `Removed for other reasons (*n* = ${fmt(c.otherRemoved)})` : ""].filter(Boolean);
+  const other = (c.otherSources ?? []).length ? otherPath(c) : undefined;
+  const removedLines = [c.duplicates !== undefined ? `Duplicate records removed (*n* = ${fmt(c.duplicates)})` : "", c.automation !== undefined ? `Records marked as ineligible by automation tools (*n* = ${fmt(c.automation)})` : "", c.otherRemoved !== undefined ? `Records removed for other reasons (*n* = ${fmt(c.otherRemoved)})` : ""].filter(Boolean);
   const nodes: DiagramSpecInput["nodes"] = [
-    { id: "identified", label: "Records identified from:", shape: "box", body: [`Databases (*n* = ${fmt(c.databases)})`, c.registers !== undefined ? `Registers (*n* = ${fmt(c.registers)})` : ""].filter(Boolean).join("\n"), stage: "identification", claimIds: m } ,
+    { id: "identified", label: "Records identified from*:", shape: "box", body: [`Databases (*n* = ${fmt(c.databases)})`, c.registers !== undefined ? `Registers (*n* = ${fmt(c.registers)})` : ""].filter(Boolean).join("\n"), stage: "identification", claimIds: m },
     ...(removedLines.length ? [{ id: "removed", label: "Records removed before screening:", shape: "box" as const, body: removedLines.join("\n"), stage: "identification", claimIds: m }] : []),
     { id: "screened", label: "Records screened", shape: "box", n: c.screened, stage: "screening", claimIds: m },
-    { id: "excluded", label: "Records excluded", shape: "box", n: c.excludedScreening, stage: "screening", claimIds: m },
+    { id: "excluded", label: "Records excluded**", shape: "box", n: c.excludedScreening, stage: "screening", claimIds: m },
     ...(c.sought !== undefined ? [{ id: "sought", label: "Reports sought for retrieval", shape: "box" as const, n: c.sought, stage: "screening", claimIds: m }] : []),
     ...(c.notRetrieved !== undefined ? [{ id: "notretrieved", label: "Reports not retrieved", shape: "box" as const, n: c.notRetrieved, stage: "screening", claimIds: m }] : []),
     { id: "assessed", label: "Reports assessed for eligibility", shape: "box", n: c.assessed, stage: "screening", claimIds: m },
     ...(c.excludedFullText.length ? [{ id: "excludedft", label: "Reports excluded:", shape: "box" as const, body: reasonLines(c.excludedFullText), stage: "screening", claimIds: m }] : []),
+    // the other-methods path (PRISMA's second version): retrieval starts straight after identification
+    ...(other ? [{ id: "otheridentified", label: "Records identified from:", shape: "box" as const, body: (c.otherSources ?? []).map((s) => `${s.source} (*n* = ${fmt(s.n)})`).join("\n"), stage: "identification", claimIds: m }] : []),
+    ...(other && c.otherSought !== undefined ? [{ id: "othersought", label: "Reports sought for retrieval", shape: "box" as const, n: c.otherSought, stage: "screening", claimIds: m }] : []),
+    ...(other && c.otherNotRetrieved !== undefined ? [{ id: "othernotretrieved", label: "Reports not retrieved", shape: "box" as const, n: c.otherNotRetrieved, stage: "screening", claimIds: m }] : []),
+    ...(other ? [{ id: "otherassessed", label: "Reports assessed for eligibility", shape: "box" as const, n: other.assessed, stage: "screening", claimIds: m }] : []),
+    ...(other && (c.otherExcluded ?? []).length ? [{ id: "otherexcluded", label: "Reports excluded:", shape: "box" as const, body: reasonLines(c.otherExcluded ?? []), stage: "screening", claimIds: m }] : []),
     { id: "included", label: "Studies included in review", shape: "box", body: c.includedReports !== undefined ? `Reports of included studies (*n* = ${fmt(c.includedReports)})` : undefined, n: c.includedStudies, stage: "included", claimIds: m },
   ];
   const has = (x: string) => nodes.some((n) => n.id === x);
@@ -155,9 +189,29 @@ export function prismaSpec(counts: PrismaCounts, o: { id?: string; title?: strin
     align.push(["assessed", "excludedft"]);
   }
   edges.push({ from: "assessed", to: "included", style: "solid", claimIds: m });
+  if (other) {
+    let from = "otheridentified";
+    if (has("othersought")) {
+      edges.push({ from, to: "othersought", style: "solid", claimIds: m });
+      from = "othersought";
+      if (has("othernotretrieved")) {
+        edges.push({ from: "othersought", to: "othernotretrieved", style: "solid", claimIds: m });
+        align.push(["othersought", "othernotretrieved"]);
+      }
+    } else if (has("othernotretrieved")) {
+      edges.push({ from, to: "othernotretrieved", style: "solid", claimIds: m });
+      align.push([from, "othernotretrieved"]);
+    }
+    edges.push({ from, to: "otherassessed", style: "solid", claimIds: m });
+    if (has("otherexcluded")) {
+      edges.push({ from: "otherassessed", to: "otherexcluded", style: "solid", claimIds: m });
+      align.push(["otherassessed", "otherexcluded"]);
+    }
+    edges.push({ from: "otherassessed", to: "included", style: "solid", claimIds: m });
+  }
   const spec = DiagramSpec.parse({
     id,
-    title: o.title ?? `PRISMA 2020 flow diagram: ${fmt(identified)} records identified, ${fmt(c.includedStudies)} studies included.`,
+    title: o.title ?? `PRISMA 2020 flow diagram: ${fmt(identified + (other?.identified ?? 0))} records identified, ${fmt(c.includedStudies)} studies included.`,
     note: LABEL_NOTES.prisma,
     theme: o.theme ?? "classic",
     direction: "TB",
@@ -191,11 +245,13 @@ export function consortSpec(counts: ConsortCounts, o: { id?: string; title?: str
   const align: string[][] = [["assessed", "excluded"]];
   c.arms.forEach((a, i) => {
     const k = `a${i + 1}`;
-    const alloc = [a.received !== undefined ? `Received allocated intervention (*n* = ${fmt(a.received)})` : "", a.notReceived !== undefined ? `Did not receive it (*n* = ${fmt(a.notReceived)})` : ""].filter(Boolean).join("\n");
+    const alloc = [a.received !== undefined ? `Received allocated intervention (*n* = ${fmt(a.received)})` : "", a.notReceived !== undefined ? `Did not receive allocated intervention (*n* = ${fmt(a.notReceived)})` : ""].filter(Boolean).join("\n");
     nodes.push({ id: `${k}_alloc`, label: `Allocated to ${a.name}`, shape: "box", n: a.allocated, body: alloc || undefined, stage: "allocation", claimIds: m });
-    const follow = [a.lost !== undefined ? `Lost to follow-up (*n* = ${fmt(a.lost)})` : "", a.discontinued !== undefined ? `Discontinued intervention (*n* = ${fmt(a.discontinued)})` : ""].filter(Boolean).join("\n");
-    nodes.push({ id: `${k}_follow`, label: "Follow-up", shape: "box", body: follow || "Followed up", stage: "followup", claimIds: m });
-    nodes.push({ id: `${k}_analysed`, label: "Analysed", shape: "box", n: a.analysed, body: a.excludedAnalysis !== undefined ? `Excluded from analysis (*n* = ${fmt(a.excludedAnalysis)})` : undefined, stage: "analysis", claimIds: m });
+    // the template's follow-up box has no heading: discontinuation first, then loss to follow-up. The template's
+    // "(give reasons)" prompts are left out: they ask the author for text, and do not belong in a finished figure.
+    const lost = a.lost !== undefined ? `Lost to follow-up for primary outcome (*n* = ${fmt(a.lost)})` : "";
+    nodes.push({ id: `${k}_follow`, label: a.discontinued !== undefined ? "Discontinued intervention" : "Follow-up", shape: "box", n: a.discontinued, body: lost || (a.discontinued === undefined ? "Followed up" : undefined), stage: "followup", claimIds: m });
+    nodes.push({ id: `${k}_analysed`, label: "Analysed for primary outcome", shape: "box", n: a.analysed, body: a.excludedAnalysis !== undefined ? `Excluded from analysis (*n* = ${fmt(a.excludedAnalysis)})` : undefined, stage: "analysis", claimIds: m });
     edges.push({ from: "randomised", to: `${k}_alloc`, style: "solid", claimIds: m }, { from: `${k}_alloc`, to: `${k}_follow`, style: "solid", claimIds: m }, { from: `${k}_follow`, to: `${k}_analysed`, style: "solid", claimIds: m });
   });
   const spec = DiagramSpec.parse({
@@ -254,7 +310,7 @@ includedReports: 44
   consort: `# CONSORT counts: replace every number with your own, then run: urt diagram flow consort counts.yaml
 assessed: 420
 excludedReasons:
-  - { reason: Did not meet inclusion criteria, n: 130 }
+  - { reason: Not meeting inclusion criteria, n: 130 }
   - { reason: Declined to participate, n: 60 }
   - { reason: Other reasons, n: 20 }
 randomised: 210
