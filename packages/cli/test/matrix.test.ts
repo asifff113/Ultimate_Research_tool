@@ -148,7 +148,7 @@ test("urt matrix new, show, export and score work on the library of a workspace;
     out.length = 0;
     await run("score", [w.id, join(w.root, "gold.csv")]);
     assert.match(out.join("\n"), /Design\s+0\s+0\s+0\s+0\s+0\s+0\s+0\s+1/);
-    const [tool] = await loadMcpTools();
+    const tool = (await loadMcpTools()).find((t) => t.name === "urt_matrix_get");
     assert.equal(tool!.name, "urt_matrix_get");
     assert.equal(tool!.readOnly, true);
     const list = await tool!.run({}, { workspace: w.ws, say: () => {} });
