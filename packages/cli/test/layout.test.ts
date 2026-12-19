@@ -99,11 +99,11 @@ test("the routes of each tool are reached by its id; other paths are not taken b
 
 test("the commands of the tools come from their own files and show in the help in a fixed order", async () => {
   const commands = await loadCommands();
-  assert.deepEqual(commands.flatMap((c) => c.names), ["review", "respond", "search", "read", "library"]);
+  assert.deepEqual(commands.flatMap((c) => c.names), ["review", "respond", "search", "read", "library", "ask"]);
   for (const c of commands) assert.ok(c.help.startsWith(`  ${c.names[0]} `), c.names[0]);
 });
 
 test("the MCP tools of the tools come from their own files", async () => {
-  assert.deepEqual((await loadMcpTools()).map((t) => t.name), ["urt_literature_search", "urt_literature_related", "urt_library_search", "urt_library_get", "urt_library_add"]);
+  assert.deepEqual((await loadMcpTools()).map((t) => t.name), ["urt_literature_search", "urt_literature_related", "urt_library_search", "urt_library_get", "urt_library_add", "urt_library_ask"]);
   assert.ok(existsSync(join(here, "..", "src", "mcp-tools", "index.ts")));
 });
