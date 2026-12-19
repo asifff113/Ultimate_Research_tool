@@ -9,6 +9,7 @@ import {
   initProject, loadProject, createModel, structured, summarize, RULES, type Flag, refCount, loadSkills, genreSpecialties,
   TOOLS, KnowledgePack, mergePacks, loadPack, emptyPack, savePack, trainingData, listPacks, readFeedback, learnFromTexts, readDocument,
   PROVIDERS, PROVIDER_GROUPS, cliInstalled, resolveKey, saveKey, ModelConfig, runBench, saveLocalBench, readLocalBench, leaderboard, type BenchResult,
+  gate, resolveGateVenue, type GateItem,
   renderRefs, claimSpecificity, readState, paths, Ledger, type Project,
   checkReferences, applyRefChanges, type RefReport,
   writeState,
@@ -44,6 +45,9 @@ Step by step:
   outline [dir]     Only plan sections and paragraphs (.urt/outline.json)
   draft [dir]       Write sections from the saved ledger and outline
                     --section <id>   rewrite one section only
+  gate [dir]        Before you submit: one verdict ("ready", or N items block submission) from the venue's limits, required parts,
+                    anonymity, urt check, the references and the figures. Exits with 1 when anything blocks, so it can run in CI.
+                    --venue <id>  check against this venue instead of venue: in urt.yaml (urt venues lists them)
   check [dir]       Check the draft: unlinked numbers, missing citations, vague claims, filler.
                     The specificity coach finds comparisons without a number and looks them up in your tables.
                     --attach   add the values it found to those sentences
@@ -235,6 +239,7 @@ async function main() {
   if (cmd === "refs") return refsCommand(dir, values);
   const tool = commands.find((x) => x.names.includes(cmd));
   if (tool) return tool.run({ name: cmd, args: positionals.slice(1), dirArg, values: values as Record<string, string | boolean | undefined> });
+  if (cmd === "gate") return gateCommand(dir, values.venue);
   if (cmd === "serve") return serve(dir, Number(values.port ?? 4477));
   if (cmd === "models") return probe(dir);
   if (cmd === "figure" || cmd === "figures") return figureCommand(dir, values);
@@ -264,6 +269,26 @@ async function main() {
     console.log(green("\nWritten:"));
     for (const f of result.written) console.log(`  ${f}`);
   }
+}
+
+function gateCommand(dir: string, venueId?: string) {
+  const p = loadProject(dir);
+  const report = gate(p, resolveGateVenue(p, venueId));
+  const { block, warn, pass } = report.counts;
+  const v = report.venue;
+  console.log(`\n${bold("Before you submit")}${v ? `: ${v.label}` : ""}`);
+  if (v?.guidelines) console.log(dim(`  limits from ${v.guidelines}, read ${v.guidelinesChecked}`));
+  console.log(report.verdict === "ready" ? green(`\nReady: nothing blocks submission${warn ? ` (${warn} warning${warn === 1 ? "" : "s"} to read)` : ""}.`) : red(`\n${block} item${block === 1 ? "" : "s"} block${block === 1 ? "s" : ""} submission.`));
+  const show = (items: GateItem[], tag: string, cap: number) => {
+    if (!items.length) return;
+    console.log(`\n${tag}`);
+    for (const i of items.slice(0, cap)) console.log(`  ${bold(i.group)} · ${i.where}: ${i.message}${i.fix ? `\n      ${dim("→ " + i.fix)}` : ""}${i.rule ? `\n      ${dim("rule: " + i.rule)}` : ""}`);
+    if (items.length > cap) console.log(dim(`  …and ${items.length - cap} more`));
+  };
+  show(report.items.filter((i) => i.severity === "block"), red("Blocks submission"), 40);
+  show(report.items.filter((i) => i.severity === "warn"), yellow("Worth a look"), 25);
+  if (pass) console.log(dim(`\n${pass} check${pass === 1 ? "" : "s"} passed: ${[...new Set(report.items.filter((i) => i.severity === "pass").map((i) => i.group))].join(", ")}.`));
+  if (report.verdict === "blocked") process.exitCode = 1;
 }
 
 function printFlags(flags: Flag[], coachShownSeparately = false) {

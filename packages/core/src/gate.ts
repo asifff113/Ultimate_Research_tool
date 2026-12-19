@@ -227,8 +227,16 @@ export function gate(p: Project, venue: VenuePolicy | undefined = p.venue, draft
   const headings = parts.map((x) => ({ part: x, norm: normalize(x.heading) }));
   for (const need of venue?.requiredSections ?? []) {
     const hit = headings.find((h) => h.norm === normalize(need) || h.norm.includes(normalize(need)));
+    // The export puts the AI-use statement under the venue's heading (Acknowledgments for some), so that section will exist.
+    const exportAdds = !hit && p.config.disclosure && venue && normalize(venue.heading).includes(normalize(need));
+    // The reference list is written from refs.bib at export, so it is never a section of the draft.
+    const listExport = !hit && /^(?:references?|bibliography)$/i.test(need.trim());
     add(hit
       ? { id: "section.present", severity: "pass", group: "Required parts", rule: `Section "${need}" is required`, where: hit.part.heading, section: hit.part.heading, message: `The section "${hit.part.heading}" is there.` }
+      : listExport
+      ? { id: "section.present", severity: "pass", group: "Required parts", rule: `Section "${need}" is required`, where: "refs.bib", message: "The export writes the reference list from refs.bib." }
+      : exportAdds
+      ? { id: "section.present", severity: "pass", group: "Required parts", rule: `Section "${need}" is required`, where: venue.heading, message: `The export adds the section "${venue.heading}" with the AI-use statement.` }
       : { id: "section.missing", severity: "block", group: "Required parts", rule: `Section "${need}" is required`, where: "Whole paper", message: `The paper has no section "${need}".`, fix: `Add a section headed "${need}".` });
   }
   for (const kind of venue?.requiredStatements ?? []) {

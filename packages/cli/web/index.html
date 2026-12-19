@@ -64,6 +64,8 @@ mark{background:#fff3c4;color:#1d1d1f}
 .coach{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:4px}
 .flag{margin:.5em 0;padding:.6em .8em;border-left:4px solid #bbb;background:var(--bg);border-radius:0 6px 6px 0;font-size:14px}
 .flag.error{border-color:var(--err)}.flag.warning{border-color:var(--warn)}
+.flag.pass{border-color:var(--ok)}.gate-verdict{font-size:16px;font-weight:600;margin:.3em 0}.gate-verdict.ok{color:var(--ok)}.gate-verdict.no{color:var(--err)}
+.flag .jump{font-size:12.5px;cursor:pointer;color:var(--accent);text-decoration:underline;margin-left:6px}.paper .jumped{background:#fff3b0;outline:2px solid var(--warn)}
 .flag code{font-size:12.5px;color:var(--muted)}
 .empty{text-align:center;padding:50px 20px;color:var(--muted)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -483,8 +485,42 @@ async function applyRefs() {
   try { await api("/api/refs/apply", { ids }); } catch (e) { return alert(e.message); }
   await load();
 }
+// Before you submit: the gate's verdict and items, fetched when the Check tab opens.
+let GATE = null;
+const gateItem = (i) => `<div class="flag ${i.severity === "block" ? "error" : i.severity === "warn" ? "warning" : "pass"}"><strong>${esc(i.group)}</strong> <span class="muted">${esc(i.where)}</span>${i.section ? ` <a class="jump" onclick="showInPaper(${esc(JSON.stringify(i.section))}, ${i.paragraph ?? 0})">show in the paper</a>` : ""}<br>${esc(i.message)}${i.fix ? `<br><em>${esc(i.fix)}</em>` : ""}<br><span class="muted">Rule: ${esc(i.rule)}</span></div>`;
+function gateHtml(g) {
+  if (g.error) return `<p class="muted">${esc(g.error)}</p>`;
+  const { block, warn, pass } = g.counts;
+  const verdict = g.verdict === "ready" ? `<div class="gate-verdict ok">Ready: nothing blocks submission${warn ? ` (${plural(warn, "warning")} to read)` : ""}.</div>` : `<div class="gate-verdict no">${plural(block, "item")} block${block === 1 ? "s" : ""} submission.</div>`;
+  const src = g.venue ? `<p class="muted"><strong>${esc(g.venue.label)}</strong>${g.venue.guidelines ? `: limits from <a href="${esc(g.venue.guidelines)}" target="_blank" rel="noreferrer">the venue's own guidelines</a>, read ${esc(g.venue.guidelinesChecked)}. Check the page again before you submit.` : ""}</p>` : "";
+  const list = (sev, title) => { const x = g.items.filter((i) => i.severity === sev); return x.length ? `<h3 class="rule">${title} <span class="muted">${x.length}</span></h3>${x.map(gateItem).join("")}` : ""; };
+  return `${verdict}${src}${list("block", "Blocks submission")}${list("warn", "Worth a look")}${pass ? `<details><summary class="muted">${plural(pass, "check")} passed</summary>${g.items.filter((i) => i.severity === "pass").map(gateItem).join("")}</details>` : ""}`;
+}
+async function loadGate() {
+  const box = $("#gate-box");
+  if (!box) return;
+  try { GATE = await api("/api/gate"); } catch (e) { GATE = { error: e.message }; }
+  const again = $("#gate-box");
+  if (again) again.innerHTML = gateHtml(GATE);
+}
+/** Opens the Paper tab and marks the paragraph an item points at. */
+function showInPaper(section, paragraph) {
+  tab = "paper"; render();
+  const root = $("#paper");
+  if (!root) return;
+  const heads = [...root.querySelectorAll("h1,h2,h3")];
+  const head = heads.find((h) => (h.childNodes[0]?.textContent ?? "").trim().toLowerCase() === String(section).toLowerCase());
+  let target = head;
+  if (head && paragraph) {
+    let n = 0, el = head.nextElementSibling;
+    while (el && !/^H[1-3]$/.test(el.tagName)) { if (el.tagName === "P" && ++n === paragraph) { target = el; break; } el = el.nextElementSibling; }
+  }
+  if (!target && section === "Abstract") target = root.querySelector("p");
+  if (target) { target.classList.add("jumped"); target.scrollIntoView({ block: "center" }); setTimeout(() => target.classList.remove("jumped"), 4000); }
+}
 tabs.check = () => {
   if (!S.draft) return `<div class="card empty">Nothing to check in the text yet.</div>${refsCard()}`;
+  setTimeout(loadGate, 0);
   const order = { error: 0, warning: 1, info: 2 };
   const flags = [...S.flags].sort((a, b) => order[a.severity] - order[b.severity]);
   const coached = S.flags.filter((f) => f.coach);
@@ -494,7 +530,8 @@ tabs.check = () => {
       ${f.coach.attach ? `<div class="row"><button data-busy class="small" onclick="attachValue(${i})">Add ${esc(f.coach.attachText.trim())}</button>${f.coach.refs.map((r) => `<span class="tag">${esc(r)}</span>`).join("")}</div>` : ""}</div>`).join("")}</div>` : "";
   const cross = flags.filter((f) => /^URT3/.test(f.rule)).sort((a, b) => a.rule.localeCompare(b.rule));
   const consistency = cross.length ? `<div class="card"><h2>Consistency across the paper</h2>${[...new Set(cross.map((f) => f.rule))].map((r) => `<h3 class="rule">${esc(S.rules[r]?.title ?? r)} <span class="muted">${r}</span></h3><p class="muted">${esc(S.rules[r]?.explain ?? "")}</p>${cross.filter((f) => f.rule === r).map(flagBox).join("")}`).join("")}</div>` : "";
-  return `${coach}${consistency}<div class="card"><h2>${S.flagSummary.errors} errors · ${S.flagSummary.warnings} warnings · ${S.flagSummary.info} notes</h2>
+  const gatePanel = `<div class="card"><h2>Before you submit</h2><div id="gate-box">${GATE ? gateHtml(GATE) : '<p class="muted">Checking against the venue…</p>'}</div></div>`;
+  return `${gatePanel}${coach}${consistency}<div class="card"><h2>${S.flagSummary.errors} errors · ${S.flagSummary.warnings} warnings · ${S.flagSummary.info} notes</h2>
     <p class="muted">Errors break the link to your data or references. Warnings are things reviewers notice. Notes are style suggestions.</p>
     ${flags.filter((f) => !f.coach && !/^URT3/.test(f.rule)).map(flagBox).join("") || `<p>No ${coached.length || cross.length ? "other " : ""}issues found.</p>`}</div>${refsCard()}`;
 };

@@ -15,7 +15,7 @@ import {
   Ledger, Outline, Draft, validateLedger, checkDraft, paperHtml, summarize, RULES, PAPER_CSS,
   dataCatalog, disclosureStatement, cellText, loadSkills, PROVIDERS, resolveKey, saveKey,
   ModelConfig, createModel, runBench, saveLocalBench, readLocalBench, leaderboard, missingSections, parsePaper,
-  cliInstalled, PROVIDER_GROUPS, genreSpecialties, TOOLS, disclosure,
+  cliInstalled, PROVIDER_GROUPS, genreSpecialties, TOOLS, disclosure, gate, resolveGateVenue,
   listPacks, loadPack, savePack, emptyPack, learnFromTexts, mergePacks, readDocument, trainingData, readFeedback, appendFeedback, packPath, KnowledgePack, type BenchResult, type Revision,
 } from "@urt/core";
 import { runStep, quickWrite, quickRevise, newProjectDir, type Step } from "./run.ts";
@@ -353,6 +353,15 @@ export function serve(target: string, port: number, options: ServeOptions = {}) 
         const b = await json<{ step: Step; fresh?: boolean; section?: string }>();
         startJob(b.step, (say) => runStep(dir, b.step, { fresh: b.fresh, section: b.section, say }));
         return send(res, 202, { ok: true });
+      }
+      // Before you submit: the gate's items for the open paper, against the venue in urt.yaml or the one named.
+      if (req.method === "GET" && url.pathname === "/api/gate") {
+        try {
+          const p = loadProject(dir);
+          return send(res, 200, gate(p, resolveGateVenue(p, url.searchParams.get("venue") || undefined)));
+        } catch (e) {
+          return send(res, 409, { error: (e as Error).message });
+        }
       }
       // Keep my original / use the rewrite, for one revised paragraph. Rejections are saved as feedback.
       if (req.method === "POST" && url.pathname === "/api/revisions/toggle") {
