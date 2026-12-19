@@ -11,7 +11,7 @@ export type FetchInit = {
   signal: AbortSignal;
 };
 
-export type Fetcher = (url: string, init: FetchInit) => Promise<{ ok: boolean; status: number; text(): Promise<string>; headers: { get(name: string): string | null } }>;
+export type Fetcher = (url: string, init: FetchInit) => Promise<{ ok: boolean; status: number; text(): Promise<string>; headers: { get(name: string): string | null }; /** Present on real responses; needed only for files (see `getBytes`). */ arrayBuffer?(): Promise<ArrayBuffer> }>;
 
 export interface RequestOptions {
   fetcher?: Fetcher;
@@ -37,7 +37,7 @@ export async function paceHost(host: string, minIntervalMs: number, opts: Reques
 }
 
 /** A polite HTTP request: retried when the service asks us to slow down. Returns null for "not found". */
-async function requestText(url: string, opts: RequestOptions & { method?: string; body?: string } = {}): Promise<string | null> {
+async function request(url: string, opts: RequestOptions & { method?: string; body?: string } = {}): Promise<Awaited<ReturnType<Fetcher>> | null> {
   const fetcher = opts.fetcher ?? (fetch as unknown as Fetcher);
   const host = new URL(url).host;
   const headers: Record<string, string> = { "user-agent": USER_AGENT, ...(opts.headers ?? {}) };
@@ -59,7 +59,7 @@ async function requestText(url: string, opts: RequestOptions & { method?: string
       const err = e as Error & { cause?: { code?: string } };
       throw new Error(`Could not reach ${host}: ${err.cause?.code ?? err.message}.`);
     }
-    if (res.ok) return res.text();
+    if (res.ok) return res;
     if (res.status === 404) return null;
     if ((res.status === 429 || res.status >= 500) && attempt < 3) {
       const after = Number(res.headers.get("retry-after"));
@@ -68,6 +68,23 @@ async function requestText(url: string, opts: RequestOptions & { method?: string
     }
     throw new Error(`${host} answered HTTP ${res.status}${res.status === 429 ? " (too many requests: try again in a minute)" : ""}.`);
   }
+}
+
+async function requestText(url: string, opts: RequestOptions & { method?: string; body?: string } = {}): Promise<string | null> {
+  const res = await request(url, opts);
+  return res ? res.text() : null;
+}
+
+/** A polite GET of a file (a PDF, say). Returns null for "not found", and refuses a file larger than `maxBytes` (default 50 MB). */
+export async function getBytes(url: string, opts: RequestOptions & { maxBytes?: number } = {}): Promise<Buffer | null> {
+  const res = await request(url, opts);
+  if (!res) return null;
+  const max = opts.maxBytes ?? 50_000_000;
+  const declared = Number(res.headers.get("content-length"));
+  if (declared > max) throw new Error(`${new URL(url).host}: the file is larger than ${Math.round(max / 1e6)} MB, so it was not downloaded.`);
+  const data = res.arrayBuffer ? Buffer.from(await res.arrayBuffer()) : Buffer.from(await res.text(), "latin1");
+  if (data.length > max) throw new Error(`${new URL(url).host}: the file is larger than ${Math.round(max / 1e6)} MB, so it was not kept.`);
+  return data;
 }
 
 /** A polite GET: one at a time, retried when the service asks us to slow down. Returns null for "not found". */
