@@ -1,6 +1,6 @@
 // The run log: one JSON line per model run in <workspace>/library/runs.jsonl, so an answer from "ask your
 // library" or the extraction matrix can be reproduced and checked later: what was asked, of which model, with
-// what prompt, which chunks were shown, and which claims were kept and which were dropped and why.
+// what prompt (kept in full, with its hash), which chunks were shown, and which claims were kept and which were dropped and why.
 // It stays on this computer, like the library. It holds your questions and the claims, never keys.
 
 import { createHash, randomBytes } from "node:crypto";
@@ -15,9 +15,9 @@ export interface RunInput {
   provider: string;
   model: string;
   temperature?: number;
-  /** The prompt as sent (it is hashed, not stored) … */
+  /** The prompt as sent. It is stored in full, so the run can be repeated exactly, and hashed. */
   prompt?: string;
-  /** … or its hash, when the caller already has it. */
+  /** Its hash, when the caller has only that. Ignored when `prompt` is given. */
   promptHash?: string;
   /** The question or task in the user's words. */
   query: string;
@@ -38,6 +38,8 @@ export interface RunRecord {
   model: string;
   temperature: number | null;
   promptHash: string;
+  /** The full prompt; absent when the caller gave only a hash. */
+  prompt?: string;
   query: string;
   chunks: number[];
   kept: { sentence: string; quote: string; workId: number; passage: string; fileId: number | null }[];
@@ -62,7 +64,8 @@ export function recordRun(where: RunLogPlace, input: RunInput, now: Date = new D
     provider: input.provider,
     model: input.model,
     temperature: input.temperature ?? null,
-    promptHash: input.promptHash ?? (input.prompt === undefined ? "" : hashPrompt(input.prompt)),
+    promptHash: input.prompt === undefined ? (input.promptHash ?? "") : hashPrompt(input.prompt),
+    ...(input.prompt === undefined ? {} : { prompt: input.prompt }),
     query: input.query,
     chunks: input.chunks,
     kept: input.claims.filter((c) => c.status === "kept" && c.passage).map((c) => ({ sentence: c.sentence, quote: c.quote, workId: c.passage!.workId, passage: c.passage!.passage, fileId: c.passage!.fileId })),

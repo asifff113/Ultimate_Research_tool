@@ -142,7 +142,7 @@ test("with a licence filter, text without a recorded licence is not used to back
   c.lib.close();
 });
 
-test("the run log appends one line per run, with an id, the hash of the prompt and what was kept and dropped", async () => {
+test("the run log appends one line per run, with an id, the full prompt and its hash, and what was kept and dropped", async () => {
   const c = await corpus();
   const claims = groundClaims(c.lib, [
     { sentence: "Recall was 72% in the spaced group.", workId: c.spaced, quote: FIRST },
@@ -167,7 +167,7 @@ test("the run log appends one line per run, with an id, the hash of the prompt a
   assert.equal(line.model, "test-model");
   assert.equal(line.temperature, 0);
   assert.equal(line.promptHash, hashPrompt("the whole prompt"));
-  assert.ok(!lines[0]!.includes("the whole prompt"), "the prompt itself is not stored");
+  assert.equal(line.prompt, "the whole prompt");
   assert.equal(line.query, "Does spacing help recall?");
   assert.deepEqual(line.chunks, hits.map((h) => h.chunkId));
   assert.equal(line.kept.length, 1);
@@ -177,6 +177,7 @@ test("the run log appends one line per run, with an id, the hash of the prompt a
 
   assert.deepEqual(readRuns(c.dir).map((r) => r.id), [first.id, second.id]);
   assert.equal(findRun(c.lib, second.id)!.promptHash, "abc");
+  assert.equal(findRun(c.lib, second.id)!.prompt, undefined, "a caller that gives only a hash stores no prompt");
   assert.deepEqual(second.extra, { version: 1 });
   assert.equal(findRun(c.dir, "run-none"), undefined);
   c.lib.close();

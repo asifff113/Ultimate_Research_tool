@@ -10,9 +10,12 @@ export interface Embedder {
   embed(texts: string[]): Promise<number[][]>;
 }
 
+/** The embedding model suggested when the user names none: small (about 300M parameters) and runs on an 8 GB GPU. */
+export const DEFAULT_EMBEDDING_MODEL = "embeddinggemma";
+
 export interface OllamaEmbedderOptions {
-  /** An embedding model pulled into Ollama, for example "nomic-embed-text". */
-  model: string;
+  /** An embedding model pulled into Ollama; DEFAULT_EMBEDDING_MODEL when left out. */
+  model?: string;
   /** Where Ollama listens; the same setting as model.baseUrl for the Ollama provider. Must be this computer. */
   baseUrl?: string;
   /** For tests: replaces the network call. */
@@ -23,13 +26,14 @@ export interface OllamaEmbedderOptions {
 const isLocal = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url);
 
 /** Embeds with Ollama's /api/embed. Refuses an address that is not on this computer. */
-export function ollamaEmbedder(opts: OllamaEmbedderOptions): Embedder {
+export function ollamaEmbedder(opts: OllamaEmbedderOptions = {}): Embedder {
+  const model = opts.model ?? DEFAULT_EMBEDDING_MODEL;
   const baseUrl = (opts.baseUrl ?? "http://localhost:11434").replace(/\/+$/, "").replace(/\/v1$/, "");
   if (!isLocal(baseUrl)) throw new Error("Embeddings are made with Ollama on this computer, so the address must be localhost.");
-  if (!opts.model.trim()) throw new Error("Name an embedding model (for example nomic-embed-text).");
+  if (!model.trim()) throw new Error(`Name an embedding model (for example ${DEFAULT_EMBEDDING_MODEL}).`);
   const fetcher = opts.fetcher ?? (fetch as unknown as Fetcher);
   return {
-    id: `ollama:${opts.model}`,
+    id: `ollama:${model}`,
     async embed(texts) {
       if (!texts.length) return [];
       let res: Awaited<ReturnType<Fetcher>>;
@@ -37,7 +41,7 @@ export function ollamaEmbedder(opts: OllamaEmbedderOptions): Embedder {
         res = await fetcher(`${baseUrl}/api/embed`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ model: opts.model, input: texts }),
+          body: JSON.stringify({ model, input: texts }),
           signal: AbortSignal.timeout((opts.timeoutSeconds ?? 120) * 1000),
         });
       } catch (e) {
@@ -45,7 +49,7 @@ export function ollamaEmbedder(opts: OllamaEmbedderOptions): Embedder {
         throw new Error(`Could not reach Ollama at ${baseUrl}: ${why}.${why === "ECONNREFUSED" ? " Is it running?" : ""}`);
       }
       const body = await res.text();
-      if (!res.ok) throw new Error(`Ollama returned HTTP ${res.status} for the embedding model ${opts.model}: ${body.slice(0, 200)}`);
+      if (!res.ok) throw new Error(`Ollama returned HTTP ${res.status} for the embedding model ${model} (pull it with: ollama pull ${model}): ${body.slice(0, 200)}`);
       let vectors: unknown;
       try {
         vectors = (JSON.parse(body) as { embeddings?: unknown }).embeddings;

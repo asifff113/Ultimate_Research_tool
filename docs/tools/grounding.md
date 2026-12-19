@@ -48,11 +48,11 @@ A search is a list of words, not a query language. Only letters and digits are u
 
 ## Optional embeddings (local, off by default)
 
-Words that mean the same but are spelled differently ("overnight rest" and "sleep") are missed by BM25. If you run Ollama on this computer, you can make vectors for the library with an embedding model (for example `nomic-embed-text`), once, on request. Searches then combine the BM25 ranking and the vector ranking (reciprocal rank fusion). Vectors are stored per model and are never mixed between models. Without them, search is BM25 only and nothing else changes.
+Words that mean the same but are spelled differently ("overnight rest" and "sleep") are missed by BM25. If you run Ollama on this computer, you can make vectors for the library with an embedding model, once, on request. The default is `embeddinggemma` (about 300M parameters, fits an 8 GB GPU; `ollama pull embeddinggemma`); any other Ollama embedding model can be named. Searches then combine the BM25 ranking and the vector ranking (reciprocal rank fusion). Vectors are stored per model and are never mixed between models. Without them, search is BM25 only and nothing else changes.
 
 ## The run log
 
-`library/runs.jsonl` gets one JSON line per model run: id (shown to the user with the answer), time, tool, provider and model, temperature, a hash of the prompt (the prompt itself is not kept), the query, the ids of the chunks shown to the model, and the claims kept and dropped with their reasons. It holds your questions, so it stays in the library folder with the rest of your data.
+`library/runs.jsonl` gets one JSON line per model run: id (shown to the user with the answer), time, tool, provider and model, temperature, the full prompt and its hash (so the run can be repeated exactly), the query, the ids of the chunks shown to the model, and the claims kept and dropped with their reasons. It holds your questions and the passages shown to the model, so it stays in the library folder with the rest of your data.
 
 ## For developers
 
@@ -66,7 +66,7 @@ const grounded = groundClaims(lib, claims);        // kept, or dropped with a re
 recordRun(lib, { tool: "ask-library", provider, model, temperature: 0, prompt, query, chunks: hits.map((h) => h.chunkId), claims: grounded });
 
 // optional, local:
-const embedder = ollamaEmbedder({ model: "nomic-embed-text" });
+const embedder = ollamaEmbedder(); // embeddinggemma; or ollamaEmbedder({ model: "nomic-embed-text" })
 await lib.embedChunks(embedder);
 const better = await lib.searchHybrid("overnight rest", embedder);
 ```

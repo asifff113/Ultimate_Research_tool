@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ollamaEmbedder } from "../../src/grounding/embed.ts";
+import { DEFAULT_EMBEDDING_MODEL, ollamaEmbedder } from "../../src/grounding/embed.ts";
 import type { Fetcher } from "../../src/scholar.ts";
 
 const reply = (status: number, body: unknown): ReturnType<Fetcher> => Promise.resolve({ ok: status < 300, status, text: async () => (typeof body === "string" ? body : JSON.stringify(body)), headers: { get: () => null } });
@@ -29,6 +29,7 @@ test("the base URL is the model settings' one, with a trailing /v1 or slash remo
 test("an address that is not on this computer is refused, so no text can leave it", () => {
   assert.throws(() => ollamaEmbedder({ model: "m", baseUrl: "https://example.com", fetcher: () => reply(200, {}) }), /localhost/);
   assert.throws(() => ollamaEmbedder({ model: " ", fetcher: () => reply(200, {}) }), /embedding model/);
+  assert.equal(ollamaEmbedder({ fetcher: () => reply(200, {}) }).id, `ollama:${DEFAULT_EMBEDDING_MODEL}`);
 });
 
 test("errors from Ollama are said plainly", async () => {
