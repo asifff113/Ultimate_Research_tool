@@ -51,7 +51,7 @@ test("the new protocol: discover, list, per-request version, and its errors", as
   assert.deepEqual(d.result!.supportedVersions, ["2026-07-28"]);
   assert.equal(d.result!._meta["io.modelcontextprotocol/serverInfo"].name, "ultimate-research-tool");
   const list = await c.call("tools/list");
-  assert.deepEqual(list.result!.tools.map((t: { name: string }) => t.name), ["urt_write", "urt_revise", "urt_check", "urt_export", "urt_papers"]);
+  assert.deepEqual(list.result!.tools.map((t: { name: string }) => t.name), ["urt_write", "urt_revise", "urt_check", "urt_export", "urt_papers", "urt_literature_search", "urt_literature_related"]);
   assert.equal(list.result!.cacheScope, "public");
   assert.equal(list.result!.tools[0].inputSchema.required[0], "text");
   const old = await c.call("tools/list", {}, { "io.modelcontextprotocol/protocolVersion": "1900-01-01" });

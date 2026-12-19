@@ -551,7 +551,7 @@ export async function findRelated(seeds: Work[], opts: RelatedOptions = {}): Pro
       say(`${kind === "references" ? "Reading the references of" : kind === "citations" ? "Finding the papers that cite" : "Finding papers related to"} “${shortTitle(seed.title)}”`);
       const fetchOa = kind === "references" ? getOpenAlexReferences : kind === "citations" ? getOpenAlexCitedBy : getOpenAlexRelated;
       try {
-        const works = await fetchOa(seed, { ...opts, limit, onCut: (shown, total) => notes.push(`Showing ${shown} of ${total} ${kind === "citations" ? "citing papers" : kind === "references" ? "references" : "related works"} of “${shortTitle(seed.title)}”, the most cited first where OpenAlex can sort.`) });
+        const works = await fetchOa(seed, { ...opts, limit, onCut: (shown, total) => notes.push(`Showing ${shown} of ${total} ${kind === "citations" ? "citing papers" : kind === "references" ? "references" : "related works"} of “${shortTitle(seed.title)}”${kind === "citations" ? ", the most cited first" : ", in the order OpenAlex lists them"}.`) });
         found.push(...tag(works, kind, seed));
         runs.push({ source: "openalex", label: kind, query: which(kind), count: works.length });
       } catch (e) {
@@ -679,4 +679,14 @@ export function addWorksToLibrary(workspace: string, works: Work[], opts: { fetc
 export function libraryAddSummary(r: LibraryAdd): string {
   const there = r.alreadyThere ? `${r.alreadyThere} ${r.alreadyThere === 1 ? "was" : "were"} already in the library${r.merged ? ` and ${r.merged === r.alreadyThere ? "gained details" : `${r.merged} gained details`}` : ""}` : "";
   return [`${r.added} added`, there].filter(Boolean).join("; ") + ".";
+}
+
+/** A paper named only by an identifier (DOI, arXiv id, PMID, PMCID, OpenAlex id), as a starting point for `findRelated`. */
+export function seedFromId(raw: string): Work {
+  const ref = openAlexRef(raw);
+  if (!ref) throw new Error("Give a DOI, arXiv id, PMID, PMCID or OpenAlex id, for example doi:10.1000/xyz.");
+  const doi = ref.startsWith("doi:") ? ref.slice(4) : "";
+  const arxiv = /^10\.48550\/arxiv\.(.+)$/i.exec(doi)?.[1] ?? "";
+  const id = /^W\d+$/.test(ref) ? `openalex:${ref}` : ref;
+  return { id, title: raw.trim(), authors: [], year: "", venue: "", doi: arxiv ? "" : doi, arxiv, url: "", abstract: "", citations: -1, type: "", topic: "", retracted: false, openAccess: "", sources: [], foundBy: [], ...(ref.startsWith("pmid:") ? { pmid: ref.slice(5) } : {}), ...(ref.startsWith("pmcid:") ? { pmcid: ref.slice(6) } : {}) };
 }
