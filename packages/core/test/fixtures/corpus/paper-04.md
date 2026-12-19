@@ -23,11 +23,13 @@ We ran a prospective cohort study across four sixth-form colleges. Students were
 
 Our main outcome was the final exam grade average, converted to a 100-point scale. We compared students in the most irregular quarter with students in the most regular quarter, and we adjusted for prior attainment, gender and household income band. Models were fitted with random effects for college.
 
+We checked the models for students who moved colleges during the study. Eleven such students were kept in their original college for the analysis, and removing them did not change the main estimate. Missing weekly records were handled by keeping any week with at least four entries, and weeks below that threshold were treated as missing rather than filled in.
+
 ## Results
 
 Students in the most irregular quarter had lower grades than students in the most regular quarter. The most irregular quarter scored 2.6 grade points lower (95% CI -3.9 to -1.3; p < 0.001) after adjustment. The association was similar across the four colleges, and it was stronger for mathematics than for English.
 
-Attendance was not measured in the same way across colleges, so we did not include it in the main model. Students who recorded their bedtimes for the full year were more likely to be in the most regular quarter, which we discuss below.
+Attendance was not measured in the same way across colleges, so we did not include it in the main model. Students who recorded their bedtimes for the full year were more likely to be in the most regular quarter, which we discuss below. The unadjusted gap was larger than the adjusted gap, which is what we would expect if prior attainment explains part of the association.
 
 ## Discussion
 
@@ -35,8 +37,10 @@ Irregular bedtimes went with lower grades in this cohort. We cannot say from obs
 
 Colleges that want to help students may find it easier to encourage a regular bedtime than to change how long students sleep. Whether that advice works should be tested directly in a trial.
 
+The cohort also suggests that the most regular students had a steadier term, with fewer late nights before each assessment. We did not measure assessment timetables in full, so this is a hint rather than a finding. Future cohorts should record timetables alongside sleep.
+
 ## Limitations
 
-Bedtime was recorded by the students themselves, and some may have forgotten to log it. The cohort came from four colleges in one region. The study was observational, so the associations should not be read as effects.
+Bedtime was recorded by the students themselves, and some may have forgotten to log it. The cohort came from four colleges in one region. The study was observational, so the associations should not be read as effects. Colleges differed in how they recorded attendance, so attendance could not be used as a control.
 
 The study was supported by a grant from the Penhallow Trust.

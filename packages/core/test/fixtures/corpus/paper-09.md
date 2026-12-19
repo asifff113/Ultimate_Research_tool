@@ -15,13 +15,15 @@ This cross-sectional study asked pupils aged 14 to 16 in the Vale district about
 
 ## Introduction
 
-Screen use before bed is a common concern for parents and teachers. Many studies rely on short questionnaires, and few separate the amount of screen use after 9 pm from total daily use. We wanted a clear estimate for the evening period alone, in a population of secondary pupils, and we used a questionnaire that asked about each hour separately.
+Screen use before bed is a common concern for parents and teachers. Many studies rely on short questionnaires, and few separate the amount of screen use after 9 pm from total daily use. We wanted a clear estimate for the evening period alone, in a population of secondary pupils, and we used a questionnaire that asked about each hour separately. Earlier reviews have mostly looked at total daily screen time, which blurs the evening effect into the rest of the day.
 
 ## Methods
 
 We distributed a questionnaire through six secondary schools in the Vale district. Pupils answered on paper during form time, and teachers collected the forms. The questionnaire asked about screen use after 9 pm on a typical school night and about the time pupils went to sleep and woke up.
 
 The outcome was sleep shorter than eight hours on school nights. The exposure was screen use after 9 pm, grouped into three bands. We used logistic regression and adjusted for age, gender and school. We surveyed each pupil once, so there is no repeated measure.
+
+Schools agreed to take part after a short briefing for head teachers. Parents were sent a letter, and pupils could opt out at any point. The questionnaire was tested in one school before the main survey, and small changes were made to the wording of the screen-time question.
 
 ## Results
 
@@ -41,12 +43,9 @@ Pupils in the middle band showed a smaller increase, and the pattern rose with e
 
 The association between evening screen use and short sleep is clear in this sample. The strongest group is pupils who reported two or more hours after 9 pm, and the odds for that group are almost twice as high as for the reference group. The result is consistent with the idea that bright screens and stimulating content delay sleep, although the design cannot test that mechanism.
 
-Schools could share the finding with parents and pupils, and they could also ask whether phones are kept out of bedrooms overnight. Any change would need to be evaluated before it is recommended widely.
+Schools could share the finding with parents and pupils, and they could also ask whether phones are kept out of bedrooms overnight. Any change would need to be evaluated before it is recommended widely. The finding also raises the question of whether the time of day matters more than total screen use, which the survey was not designed to separate.
 
 ## Limitations
 
 The questionnaire was answered by pupils on paper, and some may have estimated screen time roughly. The sample came from one district, and the survey cannot show which came first, short sleep or evening screen use.
 
-## Funding
-
-Not stated in this paper.

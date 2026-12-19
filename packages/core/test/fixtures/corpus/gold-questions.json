@@ -1,0 +1,267 @@
+[
+  {
+    "id": "q01",
+    "type": "answerable",
+    "question": "How many students were randomised in the sleep-extension trial?",
+    "answer": "240 first-year undergraduates at Brackenmoor Polytechnic.",
+    "papers": ["paper-01"],
+    "quotes": [{ "paper": "paper-01", "quote": "We randomised 240 first-year undergraduates" }]
+  },
+  {
+    "id": "q02",
+    "type": "answerable",
+    "question": "What was the adjusted exam-score difference between the programme arm and the usual-schedule arm?",
+    "answer": "4.2 points out of 100 in favour of the programme (95% CI 1.9 to 6.5; p = 0.001).",
+    "papers": ["paper-01"],
+    "quotes": [{ "paper": "paper-01", "quote": "4.2 points out of 100 in favour of the programme (95% CI 1.9 to 6.5; p = 0.001)" }]
+  },
+  {
+    "id": "q03",
+    "type": "answerable",
+    "question": "What did the comparison group in the sleep-extension trial do?",
+    "answer": "They kept their usual sleep schedule and received no advice about sleep during the trial.",
+    "papers": ["paper-01"],
+    "quotes": [
+      { "paper": "paper-01", "quote": "to their usual sleep schedule" },
+      { "paper": "paper-01", "quote": "Students in the usual-schedule arm received no advice about sleep during the trial." }
+    ]
+  },
+  {
+    "id": "q04",
+    "type": "answerable",
+    "question": "How long did the sleep-extension programme last?",
+    "answer": "Six weeks.",
+    "papers": ["paper-01"],
+    "quotes": [{ "paper": "paper-01", "quote": "The programme asked students to add 45 minutes to their nightly time in bed for six weeks" }]
+  },
+  {
+    "id": "q05",
+    "type": "answerable",
+    "question": "What was the exam-score effect of starting school later in the trial?",
+    "answer": "0.3 points, with a 95% CI of -1.8 to 2.4 that includes zero (p = 0.78).",
+    "papers": ["paper-02"],
+    "quotes": [{ "paper": "paper-02", "quote": "The adjusted difference was 0.3 points (95% CI -1.8 to 2.4; p = 0.78)" }]
+  },
+  {
+    "id": "q06",
+    "type": "answerable",
+    "question": "What did students in the nap arm of the medical-student trial do before the test?",
+    "answer": "They lay down for a 20-minute nap in a quiet room.",
+    "papers": ["paper-03"],
+    "quotes": [{ "paper": "paper-03", "quote": "Students in the nap arm lay down for a 20-minute nap in a quiet room before the test." }]
+  },
+  {
+    "id": "q07",
+    "type": "answerable",
+    "question": "What was the p value for the nap's difference in recall accuracy?",
+    "answer": "p = 0.27.",
+    "papers": ["paper-03"],
+    "quotes": [{ "paper": "paper-03", "quote": "(95% CI -0.9 to 3.1; p = 0.27)" }]
+  },
+  {
+    "id": "q08",
+    "type": "answerable",
+    "question": "What kind of study followed sixth-form students' bedtime regularity and their final grades?",
+    "answer": "A prospective cohort study across four sixth-form colleges.",
+    "papers": ["paper-04"],
+    "quotes": [{ "paper": "paper-04", "quote": "We ran a prospective cohort study across four sixth-form colleges." }]
+  },
+  {
+    "id": "q09",
+    "type": "answerable",
+    "question": "What adjusted difference does the results table give for bedtime after midnight?",
+    "answer": "-3.6 points (95% CI -5.1 to -2.1; p < 0.001), against the bedtime-before-11-pm reference group.",
+    "papers": ["paper-05"],
+    "quotes": [{ "paper": "paper-05", "quote": "Bedtime after midnight | 412 | -3.6 | -5.1 to -2.1 | <0.001 |" }]
+  },
+  {
+    "id": "q10",
+    "type": "answerable",
+    "question": "What odds ratio does the table give for two or more hours of screen use after 9 pm?",
+    "answer": "1.8 (95% CI 1.3 to 2.5; p = 0.001).",
+    "papers": ["paper-09"],
+    "quotes": [{ "paper": "paper-09", "quote": "2 or more hours after 9 pm | 1.8 | 1.3 to 2.5 | 0.001 |" }]
+  },
+  {
+    "id": "q11",
+    "type": "answerable",
+    "question": "What limitation about the bedtime data does the Discussion of the undergraduate survey raise?",
+    "answer": "Bedtimes were self-reported and no device data checked them, so the timing of sleep may be wrong.",
+    "papers": ["paper-08"],
+    "quotes": [{ "paper": "paper-08", "quote": "Bedtimes were self-reported, and we had no device data to check them, so the timing of sleep may be wrong." }]
+  },
+  {
+    "id": "q12",
+    "type": "answerable",
+    "question": "How many students were interviewed, and from how many sixth forms?",
+    "answer": "18 students from two sixth forms.",
+    "papers": ["paper-10"],
+    "quotes": [{ "paper": "paper-10", "quote": "We interviewed 18 students across the two sixth forms." }]
+  },
+  {
+    "id": "q13",
+    "type": "answerable",
+    "question": "What pooled effect did the systematic review of sleep interventions find?",
+    "answer": "A standardised mean difference of 0.31 in favour of sleep interventions (95% CI 0.12 to 0.50; p = 0.002).",
+    "papers": ["paper-11"],
+    "quotes": [{ "paper": "paper-11", "quote": "The pooled standardised mean difference of 0.31 was in favour of the sleep interventions (95% CI 0.12 to 0.50; p = 0.002)" }]
+  },
+  {
+    "id": "q14",
+    "type": "answerable",
+    "question": "How many studies did the systematic review include?",
+    "answer": "14 studies, with 3,286 participants.",
+    "papers": ["paper-11"],
+    "quotes": [{ "paper": "paper-11", "quote": "The review includes 14 studies with 3,286 participants." }]
+  },
+  {
+    "id": "q15",
+    "type": "answerable",
+    "question": "What slope did the simulation's fitted line give?",
+    "answer": "0.42 points per hour (95% CI 0.39 to 0.45).",
+    "papers": ["paper-12"],
+    "quotes": [{ "paper": "paper-12", "quote": "The average slope across runs was b = 0.42 points per hour (95% CI 0.39 to 0.45)." }]
+  },
+  {
+    "id": "q16",
+    "type": "answerable",
+    "question": "How many synthetic students did the simulation generate?",
+    "answer": "10,000 across the 1,000 replications.",
+    "papers": ["paper-12"],
+    "quotes": [{ "paper": "paper-12", "quote": "We generated 10,000 synthetic students across the 1,000 replications." }]
+  },
+  {
+    "id": "q17",
+    "type": "answerable",
+    "question": "How large was the first-year grade gap between the most irregular and the most regular quarters?",
+    "answer": "1.4 grade points in favour of the most regular quarter (95% CI 0.2 to 2.6; p = 0.02).",
+    "papers": ["paper-06"],
+    "quotes": [{ "paper": "paper-06", "quote": "The adjusted gap was 1.4 grade points (95% CI 0.2 to 2.6; p = 0.02) in favour of the most regular quarter." }]
+  },
+  {
+    "id": "q18",
+    "type": "answerable",
+    "question": "Who funded the study of stress and sleep in the first-year intake?",
+    "answer": "The Ashdown Research Fellowship.",
+    "papers": ["paper-07"],
+    "quotes": [{ "paper": "paper-07", "quote": "The project was funded by the Ashdown Research Fellowship." }]
+  },
+  {
+    "id": "q19",
+    "type": "answerable",
+    "question": "What was the relative risk of failing for students with short sleep?",
+    "answer": "1.6 (95% CI 1.2 to 2.1; p = 0.003).",
+    "papers": ["paper-07"],
+    "quotes": [{ "paper": "paper-07", "quote": "The relative risk of failing was 1.6 (95% CI 1.2 to 2.1; p = 0.003)." }]
+  },
+  {
+    "id": "q20",
+    "type": "answerable",
+    "question": "How many pupils gave complete answers to the screen-use survey?",
+    "answer": "3,142 pupils.",
+    "papers": ["paper-09"],
+    "quotes": [{ "paper": "paper-09", "quote": "We received complete answers from 3,142 pupils." }]
+  },
+  {
+    "id": "q21",
+    "type": "combined",
+    "question": "Do the sleep-extension trial and the later-start trial agree on the exam-score effect?",
+    "answer": "No. The sleep-extension trial found 4.2 points out of 100 in favour of the programme, while the later-start trial found 0.3 points, with a CI that includes zero.",
+    "papers": ["paper-01", "paper-02"],
+    "quotes": [
+      { "paper": "paper-01", "quote": "The adjusted difference was 4.2 points out of 100 in favour of the programme" },
+      { "paper": "paper-02", "quote": "The adjusted difference was 0.3 points" }
+    ]
+  },
+  {
+    "id": "q22",
+    "type": "combined",
+    "question": "How many students were randomised across the sleep-extension trial and the later-start trial together?",
+    "answer": "552 (240 in the sleep-extension trial and 312 in the later-start trial).",
+    "papers": ["paper-01", "paper-02"],
+    "quotes": [
+      { "paper": "paper-01", "quote": "We randomised 240 first-year undergraduates" },
+      { "paper": "paper-02", "quote": "We randomised 312 students at Tamsin Valley College" }
+    ]
+  },
+  {
+    "id": "q23",
+    "type": "combined",
+    "question": "Do the two bedtime-regularity cohort studies share a first author, and how do their titles differ?",
+    "answer": "Yes. Ilse Varga is first author of both. The titles differ only in the phrase 'A Cohort Study' against 'A Follow-Up Cohort'.",
+    "papers": ["paper-04", "paper-06"],
+    "quotes": [
+      { "paper": "paper-04", "quote": "Ilse Varga" },
+      { "paper": "paper-04", "quote": "Bedtime Regularity and Exam Results: A Cohort Study" },
+      { "paper": "paper-06", "quote": "Ilse Varga" },
+      { "paper": "paper-06", "quote": "Bedtime Regularity and Exam Results: A Follow-Up Cohort" }
+    ]
+  },
+  {
+    "id": "q24",
+    "type": "combined",
+    "question": "Which two papers were funded by the Halvorn Fund for Test Research?",
+    "answer": "Paper 01 (the sleep-extension trial) and paper 06 (the bedtime follow-up cohort).",
+    "papers": ["paper-01", "paper-06"],
+    "quotes": [
+      { "paper": "paper-01", "quote": "Funded by the Halvorn Fund for Test Research." },
+      { "paper": "paper-06", "quote": "Funded by the Halvorn Fund for Test Research." }
+    ]
+  },
+  {
+    "id": "q25",
+    "type": "combined",
+    "question": "Do the late-bedtime cohort table in paper 05 and the bedtime survey in paper 08 point the same way?",
+    "answer": "Yes. Both show lower scores with later bedtimes: -3.6 points in the cohort table and r = -0.22 in the survey.",
+    "papers": ["paper-05", "paper-08"],
+    "quotes": [
+      { "paper": "paper-05", "quote": "Bedtime after midnight | 412 | -3.6" },
+      { "paper": "paper-08", "quote": "The correlation between later bedtime and lower score was r = -0.22" }
+    ]
+  },
+  {
+    "id": "q26",
+    "type": "unanswerable",
+    "question": "What effect did caffeine have on exam scores in these papers?",
+    "answer": "not in your library",
+    "papers": [],
+    "quotes": [],
+    "note": "No paper in the corpus mentions caffeine."
+  },
+  {
+    "id": "q27",
+    "type": "unanswerable",
+    "question": "What does the symbol k stand for in the simulation's equation?",
+    "answer": "not in your library",
+    "papers": [],
+    "quotes": [],
+    "note": "paper-12 uses k in score_i = a + b * hours_i + k * e_i but never defines it."
+  },
+  {
+    "id": "q28",
+    "type": "unanswerable",
+    "question": "Who funded the later school start time trial?",
+    "answer": "not in your library",
+    "papers": [],
+    "quotes": [],
+    "note": "paper-02 has no funding statement; its only declaration is about competing interests."
+  },
+  {
+    "id": "q29",
+    "type": "unanswerable",
+    "question": "How many students took part in the cohort study of stress and sleep in the first-year intake?",
+    "answer": "not in your library",
+    "papers": [],
+    "quotes": [],
+    "note": "paper-07 never states its sample size."
+  },
+  {
+    "id": "q30",
+    "type": "unanswerable",
+    "question": "What were exam scores for students in Japan in 2025?",
+    "answer": "not in your library",
+    "papers": [],
+    "quotes": [],
+    "note": "The corpus has no study set in Japan."
+  }
+]

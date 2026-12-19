@@ -15,13 +15,15 @@ This qualitative study explored how final-year students talk about sleep in the 
 
 ## Introduction
 
-Students are often told to sleep well before exams, but advice is rarely matched to how students actually live during revision periods. Survey studies tell us how many students report poor sleep, but they do not explain the reasons behind the choices students make. Interviews let students describe their routines in their own words, and they reveal how sleep fits with work, family, and social life.
+Students are often told to sleep well before exams, but advice is rarely matched to how students actually live during revision periods. Survey studies tell us how many students report poor sleep, but they do not explain the reasons behind the choices students make. Interviews let students describe their routines in their own words, and they reveal how sleep fits with work, family, and social life. We wanted to hear from students who were close to their exams, rather than asking them to recall a year later.
 
 ## Methods
 
 We recruited final-year students at two sixth forms in the same town. Recruitment was by poster and by an invitation from a tutor, and students who agreed took part in two interviews. Each interview lasted about 45 minutes and was recorded with consent. The first interview asked about routines before a typical school week; the second asked about the exam period itself.
 
 We coded the transcripts in stages, first for descriptive content and then for patterns across students. The analysis was done by two researchers who met to resolve disagreements. Names and school details were removed before coding.
+
+Each student was given a summary of their own transcript after the first interview, and they could correct anything they wished before the second interview. Some students asked for passages to be removed, and we did so.
 
 ## Results
 
@@ -31,7 +33,7 @@ The first theme was giving up sleep first. Students said that the last hour of t
 
 ## Discussion
 
-The interviews suggest that sleep advice would work better if it fitted the way students plan their time. Students who protected sleep had a routine that they could explain, and that routine seemed to help them feel in control. Advice that asks students to simply sleep more may not address the guilt that many described.
+The interviews suggest that sleep advice would work better if it fitted the way students plan their time. Students who protected sleep had a routine that they could explain, and that routine seemed to help them feel in charge. Advice that asks students to simply sleep more may not address the guilt that many described. Students also described sleep as something they could negotiate with family members, who sometimes set the timing of evening chores.
 
 Teachers and parents might ask students how they plan their evenings, rather than assuming a single message will fit everyone. Interview findings like these can guide the design of later surveys and trials.
 

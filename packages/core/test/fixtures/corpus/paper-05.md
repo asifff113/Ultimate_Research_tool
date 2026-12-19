@@ -15,13 +15,15 @@ This study is a retrospective cohort study of pupils in a regional sample. Of th
 
 ## Introduction
 
-Late bedtimes are common among older children, and parents often worry that they affect school performance. Several cohort studies have found an association, but the size of the effect varies between regions and age groups. We used school records from a regional sample to look at bedtime after midnight and end-of-year scores, with the aim of giving a simple estimate that schools could use.
+Late bedtimes are common among older children, and parents often worry that they affect school performance. Several cohort studies have found an association, but the size of the effect varies between regions and age groups. We used school records from a regional sample to look at bedtime after midnight and end-of-year scores, with the aim of giving a simple estimate that schools could use. Earlier reports from other regions used different age bands, so a local estimate was useful for planning.
 
 ## Methods
 
 Year 10 pupils in the regional sample were followed through one academic year. Students were grouped by whether they went to bed after midnight or before 11 pm, using a parent questionnaire completed at the start of the year. Students were grouped by whether they went to bed after midnight, and the reference group went to bed before 11 pm.
 
 The outcome was the combined end-of-year maths and English score, standardised to a 100-point scale. We adjusted for age in months, gender, free school meal status and the school's attainment band. Standard errors were clustered by school.
+
+We checked whether the results changed when we dropped students with incomplete questionnaires. The estimate moved slightly but kept the same sign and similar size. We also ran the model with the outcome split into maths and English, and both subjects pointed in the same direction, with maths showing the larger gap.
 
 ## Results
 
@@ -41,6 +43,8 @@ The pattern was similar in each of the four schools, although the smallest schoo
 The result suggests that a late bedtime goes with a lower score at the end of the year. The difference is modest, but it is clear in a sample of this size. Schools could use this as a reason to talk with families about bedtime routines, particularly for pupils in the lower attainment bands.
 
 We cannot say that late bedtimes cause lower scores. Families who allow late bedtimes may also differ in homework support, screen rules or stress at home, and we had no measure of those things.
+
+Schools that want to act on this finding could start by asking families about routines at enrolment, and by offering simple guidance rather than strict rules. Whether such guidance changes bedtime is a separate question that this sample cannot answer.
 
 ## Limitations
 

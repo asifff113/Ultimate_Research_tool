@@ -25,6 +25,8 @@ We ran a two-arm randomised trial between September and December. Eligible stude
 
 Our primary outcome was the score on the end-of-term exam, out of 100. Sleep was also recorded each morning in a diary, so we could check whether the programme changed sleep time. Exam markers did not know which arm a script came from. Analysis followed the intention-to-treat principle, and we adjusted for prior grade and for the course of study. Missing exam scores were not imputed.
 
+Sample size was set before the trial began. We aimed for about 200 students to detect a difference of 4 points with reasonable power, and we enrolled 240 to allow for students who would not sit the exam. Students could not be blind to the programme, but the people who scored the exams were kept unaware of group membership. The college research committee approved the protocol, and every student signed a consent form before randomisation.
+
 ## Results
 
 Of the 240 students randomised, 226 sat the end-of-term exam. Mean exam scores were 61.3 in the programme arm and 57.1 in the usual-schedule arm. The two arms had similar prior grades at the start of term.
