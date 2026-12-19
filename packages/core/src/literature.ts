@@ -11,6 +11,8 @@ import { normalizeDoi, squashTitle, type RequestOptions } from "./scholar.ts";
 import { parseBib, lastName } from "./bib.ts";
 import { appendLog, loadProject, paths, readState, writeState, type Project } from "./project.ts";
 import { Ledger } from "./writer.ts";
+import { getOpenAlexCitedBy, getOpenAlexReferences, getOpenAlexRelated, openAlexRef } from "./sources/openalex.ts";
+import { openLibrary } from "./library/index.ts";
 import { slug } from "./tables.ts";
 import {
   Work,
@@ -122,6 +124,8 @@ export {
   type UnpaywallLookup,
 };
 
+export { getOpenAlexCitedBy, getOpenAlexReferences, getOpenAlexRelated, openAlexRef };
+
 export const SOURCES = ["openalex", "arxiv", "semanticscholar", "pubmed", "europepmc"] as const;
 export type Source = (typeof SOURCES)[number];
 // Semantic Scholar's keyless pool is shared by everyone and refuses most searches with HTTP 429, so it joins
@@ -138,6 +142,8 @@ export const Search = z.object({
   /** "words in the results" or "provider:model". */
   groupedBy: z.string(),
   notes: z.array(z.string()),
+  /** What each source returned for each query, and why a source failed. Searches saved before this was kept have none. */
+  runs: z.array(SearchRun).default([]),
 });
 export type Search = z.infer<typeof Search>;
 
@@ -350,7 +356,7 @@ export async function searchLiterature(opts: SearchOptions): Promise<Search> {
       notes.push(`The model could not group the results (${(e as Error).message.slice(0, 160)}); they are grouped by their words.`);
     }
   }
-  return { createdAt: new Date().toISOString(), queries, sources, works, themes, groupedBy, notes };
+  return { createdAt: new Date().toISOString(), queries, sources, works, themes, groupedBy, notes, runs };
 }
 
 // ---------- reading list and refs.bib ----------
@@ -441,4 +447,236 @@ export function addToBib(dir: string, works: Work[]): { added: { key: string; ti
   }
   if (added.length) writeFileSync(file, text, "utf8");
   return { added, skipped };
+}
+
+// ---------- coverage of a search ----------
+
+export interface Coverage {
+  /** The day the databases were searched (UTC, YYYY-MM-DD). */
+  date: string;
+  sources: { id: string; name: string; count: number | null; error?: string }[];
+  /** One plain sentence for the screen and the command: what was searched, when, and what it cannot say. */
+  line: string;
+}
+
+/** Which databases a search covered, when, how many results each gave and which failed. */
+export function searchCoverage(search: Pick<Search, "createdAt" | "sources" | "runs">): Coverage {
+  const date = search.createdAt.slice(0, 10);
+  const sources = search.sources.map((id) => {
+    const runs = search.runs.filter((r) => r.source === id);
+    const error = runs.find((r) => r.error)?.error;
+    return { id, name: getSourceInfo(id)?.name ?? id, count: runs.length ? runs.reduce((n, r) => n + r.count, 0) : null, ...(error ? { error } : {}) };
+  });
+  const part = (s: Coverage["sources"][number]) => (s.error ? `${s.name} failed (${s.error.replace(/\.$/, "")})` : s.count === null ? s.name : `${s.name} ${s.count}`);
+  return {
+    date,
+    sources,
+    line: `Searched on ${date}: ${sources.map(part).join(", ")}. Titles and abstracts only, not full text. A paper that is not here is not in the databases searched on ${date}, which is not the same as not in the literature.`,
+  };
+}
+
+// ---------- related papers and snowballing ----------
+
+export const RELATED_KINDS = ["references", "citations", "related"] as const;
+export type RelatedKind = (typeof RELATED_KINDS)[number];
+const WhyKind = z.enum(["references", "citations", "related", "recommended"]);
+
+const RelatedItem = z.object({
+  work: Work,
+  /** Why it appeared: one entry per paper it is linked to. `text` is the plain sentence ("cited by …"). */
+  why: z.array(z.object({ kind: WhyKind, seed: z.string(), seedTitle: z.string(), text: z.string() })),
+  /** The papers it is linked to by references or citations: the snowball rank. */
+  seedCount: z.number(),
+  /** Sentences of the citing paper around the citation (Semantic Scholar, with the user's key). */
+  contexts: z.array(z.string()),
+  intents: z.array(z.string()),
+  influential: z.boolean(),
+});
+export const RelatedResult = z.object({
+  createdAt: z.string(),
+  seeds: z.array(z.object({ id: z.string(), title: z.string() })),
+  kinds: z.array(WhyKind),
+  items: z.array(RelatedItem),
+  sources: z.array(z.string()),
+  notes: z.array(z.string()),
+  runs: z.array(SearchRun),
+});
+export type RelatedResult = z.infer<typeof RelatedResult>;
+export type RelatedItem = z.infer<typeof RelatedItem>;
+
+const shortTitle = (t: string) => (t.length > 90 ? `${t.slice(0, 87).trimEnd()}…` : t);
+const whyText = (kind: z.infer<typeof WhyKind>, title: string) => {
+  const t = `“${shortTitle(title)}”`;
+  return kind === "references" ? `cited by ${t}` : kind === "citations" ? `cites ${t}` : kind === "related" ? `related to ${t}` : `recommended by Semantic Scholar for ${t}`;
+};
+
+/** The id Semantic Scholar knows a paper by, or "" when it has no DOI, arXiv id, PMID or PMCID of its own. */
+const s2IdOf = (w: Work) => (w.s2 ? `s2:${w.s2}` : w.doi ? `doi:${w.doi}` : w.arxiv ? `arxiv:${w.arxiv}` : w.pmid ? `pmid:${w.pmid}` : w.pmcid ? `pmcid:${w.pmcid}` : "");
+const TOKEN = "|";
+const sameWork = (a: Work, b: Work) => a.id === b.id || (!!a.s2 && a.s2 === b.s2) || (!!a.doi && a.doi === b.doi) || (!!squashTitle(a.title) && squashTitle(a.title) === squashTitle(b.title));
+
+export interface RelatedOptions extends RequestOptions {
+  /** Default: references, citations and related works. */
+  kinds?: RelatedKind[];
+  /** Per paper and kind (default 40, at most 200). */
+  limit?: number;
+  /** Add Semantic Scholar's recommendations, citations and references with their contexts. Only with the user's own key unless asked for. */
+  semanticScholar?: boolean;
+  /** Folder of search-log.jsonl: the lookup is written there for the methods section. */
+  folder?: string;
+  say?: (s: string) => void;
+}
+
+/**
+ * The works linked to each of the given papers, merged into one list. OpenAlex supplies references, cited-by and
+ * related works; with `semanticScholar` it adds its recommendations and its citations with their contexts, labelled
+ * as its own. Each result says why it appeared and how many of the papers point to it.
+ */
+export async function findRelated(seeds: Work[], opts: RelatedOptions = {}): Promise<RelatedResult> {
+  if (!seeds.length) throw new Error("Choose a paper first.");
+  const say = opts.say ?? (() => {});
+  const kinds = opts.kinds?.length ? opts.kinds : [...RELATED_KINDS];
+  const limit = Math.min(200, Math.max(1, opts.limit ?? 40));
+  const found: Work[] = [];
+  const edges: { work: Work; contexts: string[]; intents: string[]; influential: boolean }[] = [];
+  const notes: string[] = [];
+  const runs: SearchRun[] = [];
+  const sources = new Set<string>(["openalex"]);
+  const tag = (works: Work[], kind: z.infer<typeof WhyKind>, seed: Work) => works.map((w) => ({ ...w, foundBy: [`${kind}${TOKEN}${seed.id}`] }));
+  const names = new Map(seeds.map((s) => [s.id, s.title]));
+
+  for (const seed of seeds) {
+    const which = (kind: string) => `${kind} of ${seed.id}`;
+    for (const kind of kinds) {
+      say(`${kind === "references" ? "Reading the references of" : kind === "citations" ? "Finding the papers that cite" : "Finding papers related to"} “${shortTitle(seed.title)}”`);
+      const fetchOa = kind === "references" ? getOpenAlexReferences : kind === "citations" ? getOpenAlexCitedBy : getOpenAlexRelated;
+      try {
+        const works = await fetchOa(seed, { ...opts, limit, onCut: (shown, total) => notes.push(`Showing ${shown} of ${total} ${kind === "citations" ? "citing papers" : kind === "references" ? "references" : "related works"} of “${shortTitle(seed.title)}”, the most cited first where OpenAlex can sort.`) });
+        found.push(...tag(works, kind, seed));
+        runs.push({ source: "openalex", label: kind, query: which(kind), count: works.length });
+      } catch (e) {
+        const message = (e as Error).message;
+        notes.push(`OpenAlex, ${kind} of “${shortTitle(seed.title)}”: ${message}`);
+        runs.push({ source: "openalex", label: kind, query: which(kind), count: 0, error: message });
+      }
+    }
+    if (!opts.semanticScholar) continue;
+    const s2 = s2IdOf(seed);
+    if (!s2) {
+      notes.push(`Semantic Scholar was skipped for “${shortTitle(seed.title)}”: it has no DOI, arXiv id or PubMed id to look up.`);
+      continue;
+    }
+    sources.add("semanticscholar");
+    const s2Calls: { kind: z.infer<typeof WhyKind>; call: () => Promise<{ work: Work; contexts?: string[]; intents?: string[]; isInfluential?: boolean }[]> }[] = [];
+    if (kinds.includes("citations")) s2Calls.push({ kind: "citations", call: () => getSemanticScholarCitations(s2, { ...opts, limit }) });
+    if (kinds.includes("references")) s2Calls.push({ kind: "references", call: () => getSemanticScholarReferences(s2, { ...opts, limit }) });
+    if (kinds.includes("related")) s2Calls.push({ kind: "recommended", call: async () => (await recommendSemanticScholar([s2], { ...opts, limit })).map((work) => ({ work })) });
+    for (const { kind, call } of s2Calls) {
+      say(`Asking Semantic Scholar (${kind === "recommended" ? "recommendations" : kind}) for “${shortTitle(seed.title)}”`);
+      try {
+        const hits = await call();
+        found.push(...tag(hits.map((h) => h.work), kind, seed));
+        for (const h of hits) if (h.contexts?.length || h.isInfluential) edges.push({ work: h.work, contexts: h.contexts ?? [], intents: h.intents ?? [], influential: !!h.isInfluential });
+        runs.push({ source: "semanticscholar", label: kind, query: which(kind), count: hits.length });
+      } catch (e) {
+        const message = (e as Error).message;
+        notes.push(`Semantic Scholar, ${kind} of “${shortTitle(seed.title)}”: ${message}`);
+        runs.push({ source: "semanticscholar", label: kind, query: which(kind), count: 0, error: message });
+      }
+    }
+  }
+
+  // The papers you started from are not results; a paper that points to another seed still counts for that one.
+  const marked = seeds.map((s) => ({ ...s, foundBy: ["__seed"] }));
+  const merged = mergeWorks([...marked, ...found]).filter((w) => !w.foundBy.includes("__seed"));
+  const items: RelatedItem[] = merged.map((w) => {
+    const why = w.foundBy.flatMap((token) => {
+      const at = token.indexOf(TOKEN);
+      const kind = WhyKind.safeParse(token.slice(0, at));
+      if (at < 0 || !kind.success) return [];
+      const seed = token.slice(at + 1);
+      const seedTitle = names.get(seed) ?? seed;
+      return [{ kind: kind.data, seed, seedTitle, text: whyText(kind.data, seedTitle) }];
+    });
+    const mine = edges.filter((e) => sameWork(e.work, w));
+    return {
+      work: { ...w, foundBy: [] },
+      why,
+      seedCount: new Set(why.filter((x) => x.kind === "references" || x.kind === "citations").map((x) => x.seed)).size,
+      contexts: [...new Set(mine.flatMap((e) => e.contexts))].slice(0, 5),
+      intents: [...new Set(mine.flatMap((e) => e.intents))],
+      influential: mine.some((e) => e.influential),
+    };
+  });
+  items.sort((a, b) => b.seedCount - a.seedCount || b.why.length - a.why.length || b.work.citations - a.work.citations);
+
+  if (opts.folder) {
+    appendSearchLog(opts.folder, {
+      time: new Date().toISOString(),
+      source: [...sources].join(", "),
+      query: seeds.map((s) => s.id).join("; "),
+      filters: { related: kinds.join(","), papers: seeds.length, limit, ...(opts.semanticScholar ? { semanticScholar: true } : {}) },
+      resultCount: found.length,
+      afterMerge: items.length,
+      runs,
+    });
+  }
+  if (!items.length && runs.length && runs.every((r) => r.error)) throw new Error(notes.join(" "));
+  return { createdAt: new Date().toISOString(), seeds: seeds.map((s) => ({ id: s.id, title: s.title })), kinds: [...kinds, ...(sources.has("semanticscholar") && kinds.includes("related") ? (["recommended"] as const) : [])], items, sources: [...sources], notes, runs };
+}
+
+/**
+ * Snowballing: the references and citations of several kept papers at once. The papers that most of them point to
+ * come first (ties: more cited first), so a paper that five of your papers cite is on top.
+ */
+export const snowball = (seeds: Work[], opts: Omit<RelatedOptions, "kinds"> = {}) => findRelated(seeds, { limit: 100, ...opts, kinds: ["references", "citations"] });
+
+// ---------- add to the library ----------
+
+export interface LibraryAdd {
+  added: number;
+  /** Matched a work already there and taught it something new. */
+  merged: number;
+  /** Matched a work already there and had nothing new. */
+  unchanged: number;
+  /** Matched a work that had been removed, which is back. */
+  restored: number;
+  /** merged + unchanged + restored: the works that were already in the library. */
+  alreadyThere: number;
+  items: { id: number; title: string; status: "added" | "merged" | "unchanged" | "restored" }[];
+}
+
+/** The database a work came from: its first source that is a search database (Unpaywall only adds a link). */
+const sourceOf = (w: Work) => w.sources.find((s) => s !== "unpaywall") ?? "search";
+
+/** Puts works from a search into the workspace's library. `source` is the database each came from; `fetchedAt` says when. */
+export function addWorksToLibrary(workspace: string, works: Work[], opts: { fetchedAt?: string } = {}): LibraryAdd {
+  const fetchedAt = opts.fetchedAt ?? new Date().toISOString();
+  const out: LibraryAdd = { added: 0, merged: 0, unchanged: 0, restored: 0, alreadyThere: 0, items: [] };
+  const library = openLibrary(workspace);
+  try {
+    for (const w of works) {
+      const source = sourceOf(w);
+      const r = library.addWork(
+        {
+          title: w.title, authors: w.authors, year: w.year, venue: w.venue, doi: w.doi, arxiv: w.arxiv, pmid: w.pmid, pmcid: w.pmcid, s2: w.s2,
+          url: w.url, abstract: w.abstract, type: w.type, citations: w.citations >= 0 ? w.citations : undefined, topic: w.topic, fieldsOfStudy: w.fieldsOfStudy,
+          oaUrl: w.oaUrl, oaLicence: w.oaLicence, retracted: w.retracted, openAccess: w.openAccess, sources: w.sources, foundBy: w.foundBy, source, fetchedAt,
+        },
+        { source },
+      );
+      out[r.status]++;
+      out.items.push({ id: r.id, title: w.title, status: r.status });
+    }
+  } finally {
+    library.close();
+  }
+  out.alreadyThere = out.merged + out.unchanged + out.restored;
+  return out;
+}
+
+/** "3 added, 2 were already in the library (1 with new details)." */
+export function libraryAddSummary(r: LibraryAdd): string {
+  const there = r.alreadyThere ? `${r.alreadyThere} ${r.alreadyThere === 1 ? "was" : "were"} already in the library${r.merged ? ` and ${r.merged === r.alreadyThere ? "gained details" : `${r.merged} gained details`}` : ""}` : "";
+  return [`${r.added} added`, there].filter(Boolean).join("; ") + ".";
 }
