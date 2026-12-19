@@ -35,6 +35,20 @@ T04, T05, T06 and T09 own different files and can run at the same time. New tool
 
 Wave 2 is merged (2026-12-19). None of the new tools has been tried with a real model yet: every check by hand used a stub model.
 
-## Wave 3 and later
+## Wave 3
 
-Screening, evidence answer, statistics and meta-analysis, citation map, citation check, gap finder, bibliometrics, then the systematic review workflow.
+| Task | What | Needs | Suggested tool | Fallback | Files it owns | Status |
+|---|---|---|---|---|---|---|
+| [T18](T18-screening.md) | Screening: active-learning order, statistical stopping test, model as second reviewer, kappa, PRISMA counts | library (merged) | Claude Sonnet | Codex | `core/src/screening/`, `screening` files in `cli/` | ready |
+| [T19](T19-statistics.md) | Statistics and meta-analysis, pinned to published values (BCG to 1e-4) | nothing | Claude Sonnet or Codex | Puku Opus 4.8 | `core/src/statistics/`, `statistics` files in `cli/` | ready |
+| [T20](T20-evidence-answer.md) | Evidence answer: per-paper verdicts with quotes, published rule, retractions | sources, grounding (merged) | Codex or Claude Sonnet | Puku AI 2.8 | `core/src/evidence/`, `evidence` files in `cli/` | ready |
+| [T21](T21-citation-map.md) | Citation map from OpenAlex, and the shared graph layout | sources (merged) | Claude Sonnet | Codex | `core/src/graph/`, `core/src/citation-map/`, `citation-map` files in `cli/` | ready |
+| [T22](T22-citation-check.md) | Citation check: does the cited source support the sentence? Citing statements with error rates | library, grounding (merged) | Codex or Claude Sonnet | Puku Opus 4.8 | `core/src/citation-check/`, `citation-check` files in `cli/` | ready |
+| [T23](T23-gap-finder.md) | Gap finder: coverage grid from a matrix, author-stated limits apart | matrix (merged) | Puku AI 2.8 or Codex | Claude Sonnet | `core/src/gaps/`, `gaps` files in `cli/` | ready |
+| [T24](T24-bibliometrics.md) | Bibliometrics: co-authorship, keywords, citations by year; VOSviewer and Gephi export | T21 | Puku AI 2.8 or Codex | Claude Sonnet | `core/src/bibliometrics/`, `bibliometrics` files in `cli/` | waiting |
+| [T25](T25-risk-of-bias.md) | Risk of bias: RoB 2 and ROBINS-I structure and algorithm, model pre-fills, human confirms | grounding (merged) | Claude Sonnet or Codex | Puku Opus 4.8 | `core/src/risk-of-bias/`, `skills/risk-of-bias/`, `risk-of-bias` files in `cli/` | ready |
+| [T26](T26-review-workflow.md) | Systematic review workflow to a draft with PRISMA, forest plot and checklist | T18, T19, T25 | Claude Sonnet | Codex | `core/src/review-workflow/`, `review-workflow` files in `cli/` | waiting |
+| [T27](T27-flow-labels.md) | PRISMA 2020 and CONSORT 2025 box labels from figure study 2 | T03 (approved) | Puku AI 2.7 or Claude Haiku | Codex | `diagram-flow.ts` and its tests | ready |
+| [T28](T28-real-model-trial.md) | Try the wave-2 tools with a real local model (gemma4, embeddinggemma) | Ollama on the owner's machine | Claude Haiku or Puku AI 2.7 | Codex | `benchmarks/research/trial-wave2/` | ready |
+
+All wave-3 tools add their own names to the shared test lists in `packages/cli/test/layout.test.ts` and `mcp.test.ts`; the coordinator resolves the conflicts at merge. The graph view is decided: no dependency, layout in core (`core/src/graph/`, T21), plain SVG on screen.

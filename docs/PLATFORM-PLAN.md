@@ -180,4 +180,4 @@ From the T08 research report (2026-12-18, kept locally in `reports/`) and the ML
 
 - What Puku AI can do: open a local folder and run commands, or only chat? Until known, its briefs also name a fallback.
 - Unpaywall asks for an email with each request: the user enters their own in settings, like the OpenAlex key.
-- Citation map and bibliometrics need a graph view: Cytoscape.js (a dependency) or our own SVG layout. Decide in phase D.
+- Graph view (decided 2026-12-20): no dependency. Layout is computed in `packages/core/src/graph/` (T21) and drawn as plain SVG; bibliometrics reuses it.
