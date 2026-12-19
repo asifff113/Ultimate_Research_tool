@@ -202,6 +202,14 @@ test("URT504 flags a ledger limitation elsewhere in the paper or omitted entirel
   assert.equal(flagsFor(p, `One limitation is that ${text.toLowerCase()}`, "URT504", "discussion").length, 0);
 });
 
+test("URT504 accepts a two-part ledger limitation that the Discussion states in its own words", () => {
+  const text = "There was potential for self-selection into hybrid roles and the study only included participants from one country.";
+  const p = projectWith({ ledger: { claims: [claim("C1", "limitation", text)] } });
+  const worded = "There was potential for self-selection bias into hybrid roles. Teachers may differ in motivation.";
+  assert.equal(flagsFor(p, worded, "URT504", "discussion").length, 0);
+  assert.equal(flagsFor(p, "We cannot rule out residual confounding.", "URT504", "discussion").length, 1);
+});
+
 test("urt check reports all four rules and the two grounded statistical fixes", () => {
   const text = "Long working hours cause teacher burnout.";
   const limitation = "Participating schools recorded no weekend shifts.";

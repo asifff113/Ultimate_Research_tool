@@ -83,6 +83,13 @@ function matchesClaim(text: string, claim: Claim, refs = refsIn(text)): boolean 
   });
 }
 
+/** A ledger limitation often joins two limits in one sentence; the draft may state them apart. Either clause counts as reached. */
+function reachesLimitation(text: string, claim: Claim): boolean {
+  if (matchesClaim(text, claim)) return true;
+  return claim.text.split(/\s*;\s*|,?\s+and\s+|,\s+/).some((part) =>
+    wordsIn(part).length >= 3 && matchesClaim(text, { ...claim, text: part, source: undefined }));
+}
+
 function causalFinding(sentence: string, location: Location, design: NonNullable<Project["config"]["design"]>, claims: Claim[]): Flag | undefined {
   if (STUDY_QUESTION.test(sentence) || CAUSAL_CAVEAT.test(sentence) || APPEAL.test(sentence)) return;
   // A citation can be context for our result, or it can mark someone else's result.
@@ -190,7 +197,7 @@ function limitationFindings(p: Project, draft: Draft, limitations: Claim[]): Fla
     const body = para.replace(/^\s*#{1,6}\s+[^\n]*(?:\n|$)/, "").trim();
     if (!body) return false;
     return sentencesOf(body).some((sentence) =>
-      limitations.some((claim) => matchesClaim(sentence, claim)) ||
+      limitations.some((claim) => reachesLimitation(sentence, claim)) ||
       (!GENERIC_LIMITATION.test(sentence) && (
         LIMITATION_PROSE.test(sentence) ||
         ((LIMITATION_HEADING.test(part.heading) || /^\s*#{1,6}\s+limitations?\b/i.test(para)) && wordsIn(sentence).length >= 3)
@@ -202,7 +209,7 @@ function limitationFindings(p: Project, draft: Draft, limitations: Claim[]): Fla
       "Explain a concrete limit of the study or evidence and how it affects interpretation."));
   const discussionSentences = discussion.flatMap((part) => paragraphsOf(part.text).flatMap(sentencesOf));
   for (const claim of limitations) {
-    if (discussionSentences.some((sentence) => matchesClaim(sentence, claim))) continue;
+    if (discussionSentences.some((sentence) => reachesLimitation(sentence, claim))) continue;
     flags.push(flag("URT504", location, claim.text, `Ledger limitation ${claim.id} is missing from the Discussion.`,
       "Explain this limitation in the Discussion next to the finding it qualifies."));
   }
