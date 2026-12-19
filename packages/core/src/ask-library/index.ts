@@ -83,7 +83,7 @@ export interface AnswerSentence {
 
 export type AskDropReason = DropReason | "not-licensed";
 
-export interface DroppedSentence {
+export interface AskDroppedSentence {
   sentence: string;
   quote: string;
   workId: number;
@@ -136,7 +136,7 @@ export interface LibraryAnswer {
   answer: string;
   sentences: AnswerSentence[];
   citations: AnswerCitation[];
-  dropped: DroppedSentence[];
+  dropped: AskDroppedSentence[];
   /** When nothing survived: the nearest passages, so the reader can look themselves. */
   closest: ClosestPassage[];
   coverage: AskCoverage;
@@ -284,7 +284,7 @@ export async function askLibrary(lib: Library, question: string, opts: AskOption
   });
 
   const kept: { text: string; g: GroundedClaim }[] = [];
-  const dropped: DroppedSentence[] = [];
+  const dropped: AskDroppedSentence[] = [];
   for (const { g, drop } of grounded) {
     if (drop) {
       dropped.push(drop);
@@ -330,7 +330,7 @@ function citationOf(lib: Library, n: number, p: ResolvedPassage, quote: string):
  * Grounds one sentence, then applies the licence rule: a quote that is only in a file with no recorded licence
  * (and that is not the user's own) does not count. `logged` is what goes to the run log.
  */
-function checkOne(lib: Library, claim: ClaimInput, licensed: "recorded" | "open", sentence: { sentence: string; quote: string }): { g: GroundedClaim; logged: GroundedClaim; drop?: DroppedSentence } {
+function checkOne(lib: Library, claim: ClaimInput, licensed: "recorded" | "open", sentence: { sentence: string; quote: string }): { g: GroundedClaim; logged: GroundedClaim; drop?: AskDroppedSentence } {
   let g = groundClaims(lib, [claim])[0]!;
   if (g.status === "kept" && !g.passage!.fromAbstract && !quotable(g.passage!, licensed)) {
     // The same words may also stand in a licensed file of the work: look there.
