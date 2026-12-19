@@ -33,7 +33,7 @@ T04, T05, T06 and T09 own different files and can run at the same time. New tool
 | [T16](T16-reader-explain-compare.md) | Reader: explain a passage, compare papers | T10 | Claude Sonnet or Codex | Puku Opus 4.8 | `reader-explain.ts`, `reader-compare.ts`, `reader` files in `cli/` | merged (Claude Sonnet) |
 | [T17](T17-test-corpus.md) | Hand-written fictional test corpus with gold matrix and questions | nothing | Puku DeepSeek Flash (light) | Gemini, Antigravity | `core/test/fixtures/corpus/` | merged (Claude Haiku; 12 papers, gold matrix, 30 questions) |
 
-T10, T11, T12 and T17 own different files and can run at the same time. T06 and T10 are merged. T11-T17 were started on 2026-12-19 and paused at a usage limit; each has work committed on its branch. Continue in the existing worktree, as [TAKEOVER.md](TAKEOVER.md) says. T13, T14 and T16 each own their own files.
+Wave 2 is merged (2026-12-19). None of the new tools has been tried with a real model yet: every check by hand used a stub model.
 
 ## Wave 3 and later
 
