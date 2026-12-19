@@ -114,3 +114,19 @@ URT503 checks the sentence and the table row it links to. If the sentence names 
 URT501 and URT504 match ledger claims using shared wording and evidence links. Restatements that use different wording can require manual review.
 
 [Wood et al. on near-significance language](https://www.bmj.com/content/348/bmj.g2215), [APA JARS–Quant](https://apastyle.apa.org/jars/quantitative), and [CONSORT 2010, item 17a](https://www.bmj.com/content/340/bmj.c869) informed these rules.
+
+## Before you submit (`urt gate`)
+
+`urt gate <folder> [--venue id]` gathers the checks above with the venue's own limits into one verdict: "Ready", or "N items block submission" (exit code 1). It is also the **Before you submit** panel of the Check tab. Items are **block**, **warn** or **pass**.
+
+| Group | Blocks | Warns |
+|---|---|---|
+| Length | words over a firm limit (main text, abstract) | words over a limit the venue words as "ideally" |
+| Required parts | a required section or statement is missing | |
+| Anonymity (double-blind venues) | an author's full name or an email in the text | a surname, an affiliation, first-person self-reference, a code-host link, a grant number, an acknowledgements section |
+| Draft checks | every error of `urt check` | every warning of `urt check`, including URT501–URT504 |
+| References | a citation key missing from `refs.bib` | incomplete or duplicate entries, no DOI, not checked online |
+| Figures and tables | over `figureLimit` or `tableLimit` | URT401–URT405 warnings |
+| AI-use declaration | the venue wants one and exports leave it out | |
+
+Venue limits are written in the venue files with the page they come from and the day they were read; see [tools/gate.md](tools/gate.md) for each venue and its source.

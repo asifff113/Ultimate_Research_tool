@@ -34,7 +34,7 @@ const project = (venue?: string, extra = "") => {
 test("every built-in venue policy names its source and the date it was checked", () => {
   const s = loadSkills();
   assert.deepEqual(s.errors, []);
-  assert.deepEqual(s.venues.map((v) => v.id).sort(), ["acl", "elsevier", "icmje", "ieee", "plos", "springer-nature", "taylor-francis", "wiley"]);
+  assert.deepEqual(s.venues.map((v) => v.id).sort(), ["acl", "elsevier", "icmje", "icml", "ieee", "nature", "neurips", "plos", "springer-nature", "taylor-francis", "wiley"]);
   for (const v of s.venues) {
     assert.match(v.source, /^https:\/\//, v.id);
     assert.match(v.checked, /^\d{4}-\d{2}-\d{2}$/, v.id);

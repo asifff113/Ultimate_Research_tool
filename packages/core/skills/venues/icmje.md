@@ -13,3 +13,4 @@ coverLetter: "In preparing this submission we used {tools} to {purpose}. We revi
 - Say whether AI-assisted technology was used, which tool, and how, both in the cover letter and in the submitted work, in the appropriate section (the page does not name one).
 - AI cannot be listed or cited as an author, and AI output is not an acceptable primary source.
 - Each journal decides the placement: read its instructions for authors.
+- Word limits, review type, reference style and required sections are set by each journal, so none are recorded for this publisher; the gate checks those only for a venue file that has them. Add your journal as a venue file in your project’s skills/venues folder (see docs/tools/gate.md).
