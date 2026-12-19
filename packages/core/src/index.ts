@@ -15,6 +15,8 @@ export * from "./review.ts";
 export * from "./respond.ts";
 export * from "./literature.ts";
 export * from "./reader.ts";
+export * from "./reader-explain.ts";
+export * from "./reader-compare.ts";
 export * from "./export.ts";
 export * from "./scaffold.ts";
 export * from "./importer.ts";
