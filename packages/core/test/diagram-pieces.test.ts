@@ -280,10 +280,10 @@ test("CONSORT: the phase headings and box labels are the template's wording", ()
   const { spec } = consortSpec(consort);
   assert.deepEqual(spec.stages.map((s) => s.title), ["Enrolment", "Allocation", "Follow-up", "Analysis"]);
   const labels = spec.nodes.map((n) => n.label);
-  for (const l of ["Assessed for eligibility", "Excluded", "Randomised", "Allocated to intervention", "Allocated to control", "Discontinued intervention (give reasons)", "Analysed for primary outcome"]) assert.ok(labels.includes(l), l);
+  for (const l of ["Assessed for eligibility", "Excluded", "Randomised", "Allocated to intervention", "Allocated to control", "Discontinued intervention", "Analysed for primary outcome"]) assert.ok(labels.includes(l), l);
   const node = (id: string) => spec.nodes.find((n) => n.id === id);
-  assert.equal(node("a1_alloc")?.body, "Received allocated intervention (*n* = 100)\nDid not receive allocated intervention (give reasons) (*n* = 5)");
-  assert.equal(node("a1_follow")?.body, "Lost to follow-up for primary outcome (give reasons) (*n* = 8)");
+  assert.equal(node("a1_alloc")?.body, "Received allocated intervention (*n* = 100)\nDid not receive allocated intervention (*n* = 5)");
+  assert.equal(node("a1_follow")?.body, "Lost to follow-up for primary outcome (*n* = 8)");
   assert.equal(node("a1_follow")?.n, 4);
 });
 

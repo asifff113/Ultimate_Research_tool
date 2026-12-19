@@ -245,12 +245,13 @@ export function consortSpec(counts: ConsortCounts, o: { id?: string; title?: str
   const align: string[][] = [["assessed", "excluded"]];
   c.arms.forEach((a, i) => {
     const k = `a${i + 1}`;
-    const alloc = [a.received !== undefined ? `Received allocated intervention (*n* = ${fmt(a.received)})` : "", a.notReceived !== undefined ? `Did not receive allocated intervention (give reasons) (*n* = ${fmt(a.notReceived)})` : ""].filter(Boolean).join("\n");
+    const alloc = [a.received !== undefined ? `Received allocated intervention (*n* = ${fmt(a.received)})` : "", a.notReceived !== undefined ? `Did not receive allocated intervention (*n* = ${fmt(a.notReceived)})` : ""].filter(Boolean).join("\n");
     nodes.push({ id: `${k}_alloc`, label: `Allocated to ${a.name}`, shape: "box", n: a.allocated, body: alloc || undefined, stage: "allocation", claimIds: m });
-    // the template's follow-up box has no heading: discontinuation first, then loss to follow-up
-    const lost = a.lost !== undefined ? `Lost to follow-up for primary outcome (give reasons) (*n* = ${fmt(a.lost)})` : "";
-    nodes.push({ id: `${k}_follow`, label: "Discontinued intervention (give reasons)", shape: "box", n: a.discontinued, body: lost || undefined, stage: "followup", claimIds: m });
-    nodes.push({ id: `${k}_analysed`, label: "Analysed for primary outcome", shape: "box", n: a.analysed, body: a.excludedAnalysis !== undefined ? `Excluded from analysis (give reasons) (*n* = ${fmt(a.excludedAnalysis)})` : undefined, stage: "analysis", claimIds: m });
+    // the template's follow-up box has no heading: discontinuation first, then loss to follow-up. The template's
+    // "(give reasons)" prompts are left out: they ask the author for text, and do not belong in a finished figure.
+    const lost = a.lost !== undefined ? `Lost to follow-up for primary outcome (*n* = ${fmt(a.lost)})` : "";
+    nodes.push({ id: `${k}_follow`, label: a.discontinued !== undefined ? "Discontinued intervention" : "Follow-up", shape: "box", n: a.discontinued, body: lost || (a.discontinued === undefined ? "Followed up" : undefined), stage: "followup", claimIds: m });
+    nodes.push({ id: `${k}_analysed`, label: "Analysed for primary outcome", shape: "box", n: a.analysed, body: a.excludedAnalysis !== undefined ? `Excluded from analysis (*n* = ${fmt(a.excludedAnalysis)})` : undefined, stage: "analysis", claimIds: m });
     edges.push({ from: "randomised", to: `${k}_alloc`, style: "solid", claimIds: m }, { from: `${k}_alloc`, to: `${k}_follow`, style: "solid", claimIds: m }, { from: `${k}_follow`, to: `${k}_analysed`, style: "solid", claimIds: m });
   });
   const spec = DiagramSpec.parse({
