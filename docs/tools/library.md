@@ -2,7 +2,7 @@
 
 One library per workspace: your papers, their files and full text, your tags, notes and decisions. The tools that work on "my papers" (ask your library, the extraction matrix, screening, the citation check) all read the same library, so nothing is entered twice.
 
-**Nothing leaves your computer.** The library makes no network requests at all, except one read-only request to Zotero running on this same computer (below). Files you attach are copied into the library folder; the originals are not touched.
+**Nothing leaves your computer unless you ask for it.** Storing, searching, tagging, importing and exporting make no network requests at all, except one read-only request to Zotero running on this same computer (below). The only things that go out are the lookups listed under "What leaves the computer" at the end, and each one starts only when you press its button or type its command. Files you attach are copied into the library folder; the originals are not touched.
 
 ## What is stored where
 
@@ -81,6 +81,48 @@ Any filter above limits what is exported (for example, only the works tagged "in
 
 A decision about a work can carry a quote. The library checks the quote against the work's abstract and full text and records whether it was found. A caller can require that: "no quote in the paper, no decision". The screening tool uses that to keep a model's reasons honest.
 
+## The screen, the command and the MCP tools
+
+**Screen** (Library card on the home page; `urt serve papers`). A list of works with a search box (words in the title, authors, venue and abstract) and a second mode that searches the full text paragraph by paragraph. Filters: tag, collection, year, has full text, licence (any, recorded, open), sort order, and show removed. Click a work to see its metadata, where it came from and when, its licence, its files (each with its own source and licence), tags, collections, notes and decision history. From there you can add or remove a tag or collection, add a note, attach a file, look for free full text, and remove or restore the work. At the top you can import a `.bib`, `.ris` or `.json` file, import from Zotero, import the reading list of the literature search, and export BibTeX, RIS or CSV of whatever the filters show. Every import ends with its counts: added, merged, skipped and files attached.
+
+**Command.** `urt library <list|show|import|export|tag|collect|note|remove|restore|fetch|stats>`; the library is the one in `papers/library` unless you give `--workspace <folder>`.
+
+```
+urt library list --tag sleep --year 2021
+urt library import my-export.bib --tag "from zotero"       (or: zotero, reading-list)
+urt library export bib -o library.bib --collection Reviews
+urt library tag 12 "to read"      urt library note 12 "check the sample"
+urt library remove 12 --reason duplicate      urt library restore 12
+urt library fetch 12      urt library fetch --all
+```
+
+**MCP tools** (`urt mcp`): `urt_library_search` (works and full text; full text without a recorded licence is withheld unless `includeUnlicensed` is true), `urt_library_get` (one work with its notes and decisions), and `urt_library_add` (by DOI, arXiv id or a BibTeX string). Removing works is left to the screen and the command.
+
+## Free full text
+
+"Look for free full text" tries, in this order, and stops at the first that has a file:
+
+1. **Europe PMC**, when the work has a PMC id: the article's XML. The licence is the one the article states about itself.
+2. **Unpaywall**, when the work has a DOI **and** you have saved your email (as `UNPAYWALL_EMAIL`; the screen asks for it): the best open PDF it knows. The licence is the one Unpaywall reports for that copy. Unpaywall's "implied-oa" is its own guess, so it is not recorded. Without an email this step is skipped and the result says so.
+3. **arXiv**, when the work has an arXiv id: the PDF. arXiv's listing states no licence, so none is recorded.
+
+The file is stored with its source, the date and the licence **only when the source states one**; a missing licence stays empty and is never guessed. Anything that is not a real PDF (a login page, say) is not stored. The result says, for each work, what was fetched and from where, or "not found" with where it looked. "Not found" means not found in those three services today, not that no free copy exists. Works that already have readable text are left alone unless you force it.
+
+## What leaves the computer
+
+Only when you press a fetch or add button (or run `fetch` or `urt_library_add`):
+
+| Action | Sent to | What is sent |
+|---|---|---|
+| Fetch, work has a PMC id | Europe PMC (`ebi.ac.uk`) | the PMC id |
+| Fetch, work has a DOI | Unpaywall (`api.unpaywall.org`), then the host of the open PDF it names | the DOI and **your email address** (to Unpaywall); the PDF host sees an ordinary download request |
+| Fetch, work has an arXiv id | arXiv (`arxiv.org`) | the arXiv id |
+| Add by DOI (MCP) | OpenAlex (`api.openalex.org`) | the DOI (and your OpenAlex key if you saved one) |
+| Add by arXiv id (MCP) | arXiv (`export.arxiv.org`) | the arXiv id |
+| Import from Zotero | Zotero on this computer (`localhost`) | nothing leaves the computer |
+
+Every request names the program as `UltimateResearchTool/0.1`. Titles, abstracts, notes, tags and your files are never sent. The MCP search tool hands the text of your stored papers to the AI assistant that called it, so it withholds paragraphs whose file has no recorded licence unless the assistant is told to include them.
+
 ## For developers
 
 ```ts
@@ -94,4 +136,4 @@ const hits = lib.searchText("massed practice");
 lib.close();
 ```
 
-The schema is versioned in the `schema_version` table and changed only by migrations (`MIGRATIONS` in `db.ts`); a library made by a newer version is refused rather than guessed at. Tests are in `packages/core/test/library/` and use temporary folders and no network.
+The schema is versioned in the `schema_version` table and changed only by migrations (`MIGRATIONS` in `db.ts`); a library made by a newer version is refused rather than guessed at. Tests are in `packages/core/test/library/` (fetching is tested with a stand-in for the network) and `packages/cli/test/library.test.ts`, and use temporary folders and no network.
