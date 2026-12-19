@@ -103,7 +103,7 @@ test("the commands of the tools come from their own files and show in the help i
   for (const c of commands) assert.ok(c.help.startsWith(`  ${c.names[0]} `), c.names[0]);
 });
 
-test("MCP tools come from the files of mcp-tools/", async () => {
-  assert.deepEqual((await loadMcpTools()).map((t) => t.name), ["urt_library_search", "urt_library_get", "urt_library_add"]);
+test("the MCP tools of the tools come from their own files", async () => {
+  assert.deepEqual((await loadMcpTools()).map((t) => t.name), ["urt_literature_search", "urt_literature_related", "urt_library_search", "urt_library_get", "urt_library_add"]);
   assert.ok(existsSync(join(here, "..", "src", "mcp-tools", "index.ts")));
 });
