@@ -12,3 +12,4 @@ revise: "The authors used {tools} ({date}) to {purpose}. Extent of the AI contri
 - Declare the tool versions, the dates of use, the prompts and the extent of the AI contribution; keep your prompts (the log in the paper's folder records every request).
 - AI used as a research method is described in the Methods, and the AI Use Declaration at the end of the paper points there.
 - The guidance says AI-assisted copy editing should be declared too.
+- Word limits, review type, reference style and required sections are set by each journal, so none are recorded for this publisher; the gate checks those only for a venue file that has them. Add your journal as a venue file in your project’s skills/venues folder (see docs/tools/gate.md).

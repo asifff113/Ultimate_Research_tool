@@ -14,3 +14,4 @@ revise: "During the preparation of this work the author(s) used {tools} in order
 - Basic grammar, spelling and punctuation checks need no declaration. Substantive changes to sentence structure or organisation do, and so does AI translation.
 - AI used in the research itself (design, code, data analysis) is described in the Methods, with the tool's name, version and developer.
 - Some Elsevier journals add their own rules: read the journal's guide for authors.
+- Word limits, review type, reference style and required sections are set by each journal, so none are recorded for this publisher; the gate checks those only for a venue file that has them. Add your journal as a venue file in your project’s skills/venues folder (see docs/tools/gate.md).

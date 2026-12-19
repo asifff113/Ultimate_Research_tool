@@ -81,23 +81,65 @@ const FieldSchema = z.object({
 });
 export type FieldPack = z.infer<typeof FieldSchema> & { conventions: string[]; source: string };
 
-/** A publisher's or venue's rules on declaring AI use, read from its own pages on the date given. */
-const VenueSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  /** Other names that select this policy when they appear in the venue field. */
-  aliases: z.array(z.string()).default([]),
-  source: z.string().url(),
-  checked: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  /** The date the policy page itself gives, if it gives one. */
-  policyDate: z.string().optional(),
-  placement: z.enum(["before-references", "acknowledgments", "end"]),
-  heading: z.string(),
-  /** Statement wording for the two modes, with {tools} {purpose} {sections} {extent} {date} {evaluation}. */
-  write: z.string(),
-  revise: z.string(),
-  coverLetter: z.string().optional(),
+/** What a venue counts when it limits words. */
+export const WORD_COUNTS = ["main-text", "main-text-with-abstract"] as const;
+/** Statements a venue can require; the gate looks for a heading or a statement paragraph of each kind. */
+export const STATEMENT_KINDS = ["data-availability", "code-availability", "conflicts-of-interest", "funding", "ethics-approval", "author-contributions", "ai-use"] as const;
+export type StatementKind = (typeof STATEMENT_KINDS)[number];
+
+/** A word limit. `strict: false` is for a limit the venue words as "ideally" or "usually": over it is a warning, not a block. */
+const WordLimit = z.object({
+  words: z.number().int().positive(),
+  counts: z.enum(WORD_COUNTS).default("main-text"),
+  strict: z.boolean().default(true),
 });
+export type WordLimit = z.infer<typeof WordLimit>;
+
+/** The limits and rules a venue's own author guidelines state. Every field is optional: leave one out when the venue does not state it plainly. */
+const VenueLimits = {
+  wordLimit: WordLimit.optional(),
+  abstractWordLimit: WordLimit.optional(),
+  /** Pages cannot be counted from the draft; the gate only reminds the author to check the compiled file. */
+  pageLimit: z.number().int().positive().optional(),
+  /** Section headings the venue requires (matched without regard to case). */
+  requiredSections: z.array(z.string()).default([]),
+  requiredStatements: z.array(z.enum(STATEMENT_KINDS)).default([]),
+  review: z.enum(["single-blind", "double-blind", "open"]).optional(),
+  referenceStyle: z.string().optional(),
+  figureLimit: z.number().int().nonnegative().optional(),
+  tableLimit: z.number().int().nonnegative().optional(),
+  /** "required": the venue wants a declaration of AI use. "not-required": only some uses (see the notes). */
+  aiDeclaration: z.enum(["required", "not-required"]).optional(),
+  /** The venue's own author guidelines, and the day they were read. */
+  guidelines: z.string().url().optional(),
+  guidelinesChecked: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+};
+
+/** A publisher's or venue's rules on declaring AI use and on submission limits, read from its own pages on the date given. */
+const VenueSchema = z
+  .object({
+    id: z.string(),
+    label: z.string(),
+    /** Other names that select this policy when they appear in the venue field. */
+    aliases: z.array(z.string()).default([]),
+    source: z.string().url(),
+    checked: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** The date the policy page itself gives, if it gives one. */
+    policyDate: z.string().optional(),
+    placement: z.enum(["before-references", "acknowledgments", "end"]),
+    heading: z.string(),
+    /** Statement wording for the two modes, with {tools} {purpose} {sections} {extent} {date} {evaluation}. */
+    write: z.string(),
+    revise: z.string(),
+    coverLetter: z.string().optional(),
+    ...VenueLimits,
+  })
+  .superRefine((v, ctx) => {
+    // "Nothing invented": a limit without its source page and the day it was read is not accepted.
+    const SOURCE_FIELDS = ["guidelines", "guidelinesChecked", "aiDeclaration"];
+    const stated = Object.entries(v).filter(([k, x]) => k in VenueLimits && !SOURCE_FIELDS.includes(k) && (Array.isArray(x) ? x.length > 0 : x !== undefined)).map(([k]) => k);
+    if (stated.length && !(v.guidelines && v.guidelinesChecked)) ctx.addIssue({ code: "custom", message: `${stated.join(", ")} need "guidelines" (the venue's own page) and "guidelinesChecked" (the day you read it)`, path: ["guidelines"] });
+  });
 export type VenuePolicy = z.infer<typeof VenueSchema> & { notes: string[]; source: string; file: string };
 
 export interface Skills {

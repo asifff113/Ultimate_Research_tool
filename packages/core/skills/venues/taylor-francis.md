@@ -12,3 +12,4 @@ revise: "{tools} was used in preparing this article. How it was used: to {purpos
 - The statement gives the full name of the tool with its version number, how it was used, and why. Check the version of the model against what you ran.
 - The policy page does not name a section for journal articles (for books: the preface or introduction, after approval from your editor).
 - Some journals allow generative AI for language improvement only: read the journal's instructions for authors.
+- Word limits, review type, reference style and required sections are set by each journal, so none are recorded for this publisher; the gate checks those only for a venue file that has them. Add your journal as a venue file in your project’s skills/venues folder (see docs/tools/gate.md).

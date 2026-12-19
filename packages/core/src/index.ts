@@ -34,6 +34,7 @@ export * from "./figure-model.ts";
 export * from "./figure-export.ts";
 export * from "./figure-png.ts";
 export * from "./figure-checks.ts";
+export * from "./gate.ts";
 export * from "./diagram.ts";
 export * from "./diagram-icons.ts";
 export * from "./diagram-themes.ts";
