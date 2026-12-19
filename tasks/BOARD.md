@@ -13,7 +13,7 @@ Updated by the coordinator. Status: **ready** (can start now), **waiting** (need
 | [T03](T03-figure-study-sci.md) | Finish figure study 2, science part + CONSORT/PRISMA labels | browser that shows figures, runs commands | Antigravity, second account | Claude Sonnet + browser | `research_notes/diagram-study-2/sci/` (untracked, main folder) | approved: Codex, 90 figures, 81 specs, CONSORT and PRISMA label files |
 | [T04](T04-sources.md) | Sources service: Semantic Scholar, PubMed, Europe PMC, Unpaywall, search log | runs commands, strong model | Puku AI 2.8 (can run commands, confirmed) | Codex | `packages/core/src/sources/`, `literature.ts`, `scholar.ts`, their tests | merged: Puku Opus 4.8, reviewed live |
 | [T05](T05-library.md) | Library service on `node:sqlite` + Zotero/BibTeX/RIS/CSL import | runs commands, strong model | Claude Sonnet | Puku Opus 4.8 | `packages/core/src/library/`, its tests | merged: Claude Sonnet, with soft delete and licence records |
-| [T06](T06-claim-strength-lint.md) | Claim-strength and statistics lint | runs commands, strong model | Codex | Puku AI 2.8 | `check.ts`, `style.ts`, new `claims-lint.ts`, `docs/CHECKS.md`, tests | ready |
+| [T06](T06-claim-strength-lint.md) | Claim-strength and statistics lint | runs commands, strong model | Codex | Puku AI 2.8 | `check.ts`, `style.ts`, new `claims-lint.ts`, `docs/CHECKS.md`, tests | merged (Codex, finished by Claude Sonnet; URT501-URT504) |
 | [T07](T07-competitor-teardown.md) | Competitor side-by-side on free tiers | browser; the owner signs in | Antigravity or ChatGPT agent | Gemini | `docs/competitors/` | ready |
 | [T08](T08-research-report.md) | Research report: eval datasets, screening, meta-analysis, risk of bias, API terms | deep research (no commands) | ChatGPT Pro deep research | Gemini deep research | `reports/` (untracked) | approved: Claude Sonnet; findings in PLATFORM-PLAN section 9 |
 | [T09](T09-tool-layout.md) | Tool plug-in layout: one folder per tool in the CLI and web page | runs commands, strong model | Codex | Claude Sonnet | `packages/cli/**`, `tools.ts`, `docs/tools/` | merged (Claude Sonnet; also copies the whole web folder into the desktop app) |
@@ -24,16 +24,16 @@ T04, T05, T06 and T09 own different files and can run at the same time. New tool
 
 | Task | What | Needs | Suggested tool | Fallback | Files it owns | Status |
 |---|---|---|---|---|---|---|
-| [T10](T10-grounding-and-search.md) | Grounding service; chunks, FTS5/BM25 search over the library; optional local embeddings; run log | T05 (merged) | Claude Sonnet or Codex | Puku Opus 4.8 | `core/src/grounding/`, `library/search.ts`, one migration, moves out of `reader.ts` | ready |
+| [T10](T10-grounding-and-search.md) | Grounding service; chunks, FTS5/BM25 search over the library; optional local embeddings; run log | T05 (merged) | Claude Sonnet or Codex | Puku Opus 4.8 | `core/src/grounding/`, `library/search.ts`, one migration, moves out of `reader.ts` | merged (Claude Sonnet; FTS5 search, groundClaims, run log, local Ollama embeddings) |
 | [T11](T11-library-tool.md) | Library tool: screen, command, MCP; fetch open full text | T05, T09 (merged) | Codex or Claude Sonnet | Puku AI 2.8 | `library` files in `cli/`, `library/fetch.ts`, `docs/tools/library.md` | ready |
 | [T12](T12-literature-screen.md) | Literature: new sources on screen, related papers and snowball, add to library | T04, T09 (merged) | Puku AI 2.8 or Codex | Claude Sonnet | `literature` files in `cli/`, `literature.ts`, `sources/openalex.ts` (add only) | ready |
-| [T13](T13-ask-library.md) | Ask your library: every sentence grounded, drift dropped | T10 | Claude Sonnet | Codex | `core/src/ask-library/`, `ask-library` files in `cli/` | waiting (T10) |
-| [T14](T14-extraction-matrix.md) | Extraction matrix: quoted cells, table/figure flags, scoring by error type | T10 (T17 helps) | Codex or Claude Sonnet | Puku Opus 4.8 | `core/src/matrix/`, `matrix` files in `cli/` | waiting (T10) |
-| [T15](T15-venue-gate.md) | Venue profiles and the pre-submission gate | T06 | Codex or Puku AI 2.8 | Claude Sonnet | `gate.ts`, venue schema fields, `skills/venues/`, `urt gate` | waiting (T06) |
-| [T16](T16-reader-explain-compare.md) | Reader: explain a passage, compare papers | T10 | Claude Sonnet or Codex | Puku Opus 4.8 | `reader-explain.ts`, `reader-compare.ts`, `reader` files in `cli/` | waiting (T10) |
+| [T13](T13-ask-library.md) | Ask your library: every sentence grounded, drift dropped | T10 | Claude Sonnet | Codex | `core/src/ask-library/`, `ask-library` files in `cli/` | ready |
+| [T14](T14-extraction-matrix.md) | Extraction matrix: quoted cells, table/figure flags, scoring by error type | T10 (T17 helps) | Codex or Claude Sonnet | Puku Opus 4.8 | `core/src/matrix/`, `matrix` files in `cli/` | ready |
+| [T15](T15-venue-gate.md) | Venue profiles and the pre-submission gate | T06 | Codex or Puku AI 2.8 | Claude Sonnet | `gate.ts`, venue schema fields, `skills/venues/`, `urt gate` | ready |
+| [T16](T16-reader-explain-compare.md) | Reader: explain a passage, compare papers | T10 | Claude Sonnet or Codex | Puku Opus 4.8 | `reader-explain.ts`, `reader-compare.ts`, `reader` files in `cli/` | ready |
 | [T17](T17-test-corpus.md) | Hand-written fictional test corpus with gold matrix and questions | nothing | Puku DeepSeek Flash (light) | Gemini, Antigravity | `core/test/fixtures/corpus/` | ready |
 
-T10, T11, T12 and T17 own different files and can run at the same time. T13, T14 and T16 start once T10 is merged; T15 once T06 is merged.
+T10, T11, T12 and T17 own different files and can run at the same time. T06 and T10 are merged, so T13, T14, T15 and T16 are ready. T13, T14 and T16 each own their own files.
 
 ## Wave 3 and later
 

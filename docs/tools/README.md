@@ -155,7 +155,7 @@ pnpm urt serve papers          # then open the card on the home screen
 
 ## Not a tool, but shared
 
-Services used by several tools (sources, library, index, grounding, models, learning) live in `packages/core/src/` and are listed in section 4 of the plan. Do not copy them into a tool: import them.
+Services used by several tools (sources, library, index, grounding, models, learning) live in `packages/core/src/` and are listed in section 4 of the plan. Do not copy them into a tool: import them. Search across the library and the quote and number checks are in [grounding.md](grounding.md); the library itself is in [library.md](library.md).
 
 ## The desktop app
 
