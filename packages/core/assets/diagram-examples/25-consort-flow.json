@@ -47,7 +47,7 @@
           "claimIds": [
             "m1"
           ],
-          "body": "Did not meet inclusion criteria (*n* = 130)\nDeclined to participate (*n* = 60)\nOther reasons (*n* = 20)",
+          "body": "Not meeting inclusion criteria (*n* = 130)\nDeclined to participate (*n* = 60)\nOther reasons (*n* = 20)",
           "n": 210
         },
         {
@@ -70,23 +70,24 @@
           "claimIds": [
             "m1"
           ],
-          "body": "Received allocated intervention (*n* = 100)\nDid not receive it (*n* = 5)",
+          "body": "Received allocated intervention (*n* = 100)\nDid not receive allocated intervention (*n* = 5)",
           "n": 105
         },
         {
           "id": "a1_follow",
-          "label": "Follow-up",
+          "label": "Discontinued intervention",
           "shape": "box",
           "stage": "followup",
           "badges": [],
           "claimIds": [
             "m1"
           ],
-          "body": "Lost to follow-up (*n* = 8)\nDiscontinued intervention (*n* = 4)"
+          "body": "Lost to follow-up for primary outcome (*n* = 8)",
+          "n": 4
         },
         {
           "id": "a1_analysed",
-          "label": "Analysed",
+          "label": "Analysed for primary outcome",
           "shape": "box",
           "stage": "analysis",
           "badges": [],
@@ -104,23 +105,24 @@
           "claimIds": [
             "m1"
           ],
-          "body": "Received allocated intervention (*n* = 103)\nDid not receive it (*n* = 2)",
+          "body": "Received allocated intervention (*n* = 103)\nDid not receive allocated intervention (*n* = 2)",
           "n": 105
         },
         {
           "id": "a2_follow",
-          "label": "Follow-up",
+          "label": "Discontinued intervention",
           "shape": "box",
           "stage": "followup",
           "badges": [],
           "claimIds": [
             "m1"
           ],
-          "body": "Lost to follow-up (*n* = 6)\nDiscontinued intervention (*n* = 2)"
+          "body": "Lost to follow-up for primary outcome (*n* = 6)",
+          "n": 2
         },
         {
           "id": "a2_analysed",
-          "label": "Analysed",
+          "label": "Analysed for primary outcome",
           "shape": "box",
           "stage": "analysis",
           "badges": [],
