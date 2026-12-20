@@ -1,0 +1,18 @@
+How many pupils gave complete answers to the screen-use survey?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+A total of 3,142 pupils provided complete answers. [1]
+
+  [1] Screen Use After 9 pm and Sleep Duration in Secondary Schools (2026)
+      "We received complete answers from 3,142 pupils."
+      — Results [P8]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219223820-15e4fa. Conversation t-20261219223811-087fe2 (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q20.md
+
+--- stderr ---

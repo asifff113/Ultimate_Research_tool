@@ -1,0 +1,26 @@
+What pooled effect did the systematic review of sleep interventions find?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+The pooled standardized mean difference of 0.31 favors sleep interventions. [1] A standardized mean difference of 0.31 is a moderate effect by common rules of thumb. [2] The pooled standardized mean difference of 0.31 was in favor of the sleep interventions (95% CI 0.12 to 0.50; p = 0.002). [3]
+
+  [1] Sleep Interventions and Exam Performance: A Systematic Review (2025)
+      "The pooled standardised mean difference of 0.31 favours sleep interventions, although the studies differed widely in design and outcome."
+      — Abstract [P1]
+
+  [2] Sleep Interventions and Exam Performance: A Systematic Review (2025)
+      "A standardised mean difference of 0.31 is a moderate effect by common rules of thumb, but the studies differ too much for a single number to guide practice."
+      — Discussion [P11]
+
+  [3] Sleep Interventions and Exam Performance: A Systematic Review (2025)
+      "The pooled standardised mean difference of 0.31 was in favour of the sleep interventions (95% CI 0.12 to 0.50; p = 0.002)."
+      — Results [P9]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219223656-86aa0d. Conversation t-20261219223624-9f7082 (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q13.md
+
+--- stderr ---

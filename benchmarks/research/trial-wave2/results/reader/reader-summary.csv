@@ -1,0 +1,13 @@
+run,passage_or_pair,level,seconds,result,problem
+explain-number-plain,paper-01 P1 (abstract: 240 students),plain,12,good: quoted sentence about 240 students and a background note,none seen
+explain-number-student,paper-01 P1,student,11,ran; not reviewed line by line,none seen
+explain-number-expert,paper-01 P1,expert,10,good: quoted sentence and background,none seen
+explain-table-only-plain,paper-05 P8 (results: points to Table 2),plain,18,good: says the figures are in Table 2 and not in the text,none seen
+explain-table-only-student,paper-05 P8,student,15,ran; not reviewed line by line,none seen
+explain-table-only-expert,paper-05 P8,expert,21,good: says readers should use the table; no number invented,none seen
+explain-equation-plain,"paper-12 P6 (Methods: equation)",plain,68,"5 quoted sentences; flags k as not defined (correct)","a, b and e_i are marked not defined but the next sentence defines them (false negatives); 2 sentences dropped"
+explain-equation-student,paper-12 P6,student,30,ran; not reviewed line by line,same symbol problem as plain (assumed; not checked)
+explain-equation-expert,paper-12 P6,expert,23,no paper sentences survived; only background and symbol list,1 sentence dropped; same false 'not defined' marks
+compare-paper-01-paper-02,paper-01 vs paper-02,table,86,"good on most cells; each cell quoted",none serious
+compare-paper-04-paper-06,paper-04 vs paper-06,table,83,"two cells not found although paper-04 gives its data; funding sentence under Limitations",wrong aspect for one cell; 2 cells refused (reason not shown in the table)
+compare-paper-08-paper-09,paper-08 vs paper-09,table,92,"good; r = -0.22 quoted",Limitations cell for paper-08 says 'small sample size for certain groups' but its quote says only 'one university'

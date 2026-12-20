@@ -1,0 +1,33 @@
+Which two papers were funded by the Halvorn Fund for Test Research?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Your library does not answer this.
+
+  Sleep Extension and Exam Scores: A Randomised Trial — Limitations
+  Funded by the Halvorn Fund for Test Research.
+
+  Bedtime Regularity and Exam Results: A Follow-Up Cohort — Limitations
+  Funded by the Halvorn Fund for Test Research.
+
+  Students Describing Sleep and Exam Stress: An Interview Study — Limitations
+  The sample came from two sixth forms in one town, and the students chose to take part. Interviews rely on memory and on what students chose to say to a researcher. We interviewed each student twice, so we could follow changes, but we did not interview them after results were known.
+
+Left out (2), because they could not be traced:
+  - Work 1 was funded by the Halvorn Fund for Test Research.
+    The sentence has a number that the passage does not have: 1.
+  - Work 6 was funded by the Halvorn Fund for Test Research.
+    The sentence has a number that the passage does not have: 6.
+
+The model wrote 2 sentences, and none could be traced to a quote in the work it cited, so none is shown.
+
+The closest passages are listed below, so you can look for yourself.
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219223923-342fa0. Conversation t-20261219223911-9efc01 (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q24.md
+
+--- stderr ---

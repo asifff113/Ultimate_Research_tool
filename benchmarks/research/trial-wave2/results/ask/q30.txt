@@ -1,0 +1,27 @@
+What were exam scores for students in Japan in 2025?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Your library does not answer this.
+
+  Sleep Interventions and Exam Performance: A Systematic Review — Abstract
+  We reviewed trials and cohort studies of sleep interventions and exam performance published up to March 2025. The review includes 14 studies with 3,286 participants. The pooled standardised mean difference of 0.31 favours sleep interventions, although the studies differed widely in design and outcome.
+
+  Later School Start Times and Exam Scores: A Randomised Trial — Introduction
+  --- title: "Later School Start Times and Exam Scores: A Randomised Trial" authors: ["Tomas Okafor", "Lena Brandt"] year: 2025 venue: "Fictional Journal of Test Studies" doi: 10.0000/fictional.02 design: "randomised trial" ---
+
+  Later Bedtimes and Exam Scores: A Cross-Sectional Survey — Introduction
+  --- title: "Later Bedtimes and Exam Scores: A Cross-Sectional Survey" authors: ["Dana Whitcombe", "Felix Ong"] year: 2025 venue: "Fictional Journal of Test Studies" doi: 10.0000/fictional.08 design: "cross-sectional study" ---
+
+The passages found do not answer the question.
+
+The closest passages are listed below, so you can look for yourself.
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219224001-4276ed. Conversation t-20261219223958-70d4f7 (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q30.md
+
+--- stderr ---

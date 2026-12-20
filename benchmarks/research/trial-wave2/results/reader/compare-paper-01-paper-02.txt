@@ -1,0 +1,49 @@
+› Model: ollama / gemma4:12b (local)
+› Reading paper A of 2
+› Reading paper B of 2
+
+A. paper-01.md
+
+B. paper-02.md
+
+Research question
+  A: The study asked if a structured program adding time in bed improves exam performance for students taking normal courses.
+     "This trial asked a simple question: does a structured programme that adds time in bed improve exam performance when students carry on with their normal courses?" — Introduction [P4]
+  B: The study investigated whether a later school start time would improve student grades.
+     "Some researchers have argued that a later start would improve attendance and grades." — Introduction [P4]
+
+Data
+  A: The study included 240 first-year undergraduates at Brackenmoor Polytechnic.
+     "We randomised 240 first-year undergraduates at Brackenmoor Polytechnic" — Abstract [P1]
+  B: The study used exam scores from 312 students across four subjects.
+     "Of the 312 students, 298 sat all four exams." — Results [P8]
+
+Method
+  A: The study used a randomized design and followed the intention-to-treat principle.
+     "Analysis followed the intention-to-treat principle" — Methods [P7]
+  B: The study was a randomized trial where start times were assigned by chance.
+     "We ran a trial so that start time could be assigned by chance rather than by the school." — Introduction [P4]
+
+Main result
+  A: The program resulted in a modest but clear increase of 4.2 points on the end-of-term exam.
+     "The adjusted difference was 4.2 points out of 100 at six weeks, in favour of the programme." — Abstract [P1]
+  B: There was no significant difference in exam scores between those who started later and those who did not.
+     "Exam scores did not differ between the two groups." — Abstract [P1]
+
+Limitations
+  A: Limitations include that all students were from one polytechnic and sleep was measured via self-reported diaries.
+     "All students came from one polytechnic... Sleep was measured by diary, which relies on the student's own report." — Limitations [P13]
+  B: A limitation was that teachers were aware of which group each class belonged to.
+     "Teachers knew which arm each class was in, which may have influenced marking." — Limitations [P13]
+
+Where they differ
+• Paper A focused on a structured program adding time in bed, while paper B investigated if a later school start time would improve grades. (A: Research question; B: Research question)
+• The sample size for study A was 240 first-year undergraduates, whereas study B used scores from 312 students across four subjects. (A: Data; B: Data)
+• Paper A followed the intention-to-treat principle while paper B assigned start times by chance in a randomized trial. (A: Method; B: Method)
+• The program in study A resulted in an increase of 4.2 points, but study B found no significant difference in exam scores. (A: Main result; B: Main result)
+• Limitations for paper A included a single location and self-reported diaries, while the limitation for paper B was that teachers were aware of group assignments. (A: Limitations; B: Limitations)
+
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\reader\compare-paper-01-paper-02.md
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\reader\compare-paper-01-paper-02.csv
+
+--- stderr ---

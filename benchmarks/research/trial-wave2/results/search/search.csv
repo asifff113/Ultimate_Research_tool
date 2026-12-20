@@ -1,0 +1,11 @@
+id,question,expected,first_work,first_hit_is_expected,top5_works
+q02,What was the adjusted exam-score difference between the programme arm and the usual-schedule arm?,paper-01,paper-01,true,paper-01 > paper-03 > paper-02
+q05,What was the exam-score effect of starting school later in the trial?,paper-02,paper-02,true,paper-02 > paper-11 > paper-05
+q06,What did students in the nap arm of the medical-student trial do before the test?,paper-03,paper-03,true,paper-03 > paper-01 > paper-02
+q08,What kind of study followed sixth-form students' bedtime regularity and their final grades?,paper-04,paper-04,true,paper-04 > paper-06 > paper-10
+q09,What adjusted difference does the results table give for bedtime after midnight?,paper-05,paper-05,true,paper-05 > paper-09 > paper-04 > paper-10
+q11,What limitation about the bedtime data does the Discussion of the undergraduate survey raise?,paper-08,paper-08,true,paper-08 > paper-09 > paper-07 > paper-06
+q12,"How many students were interviewed, and from how many sixth forms?",paper-10,paper-10,true,paper-10 > paper-04 > paper-06
+q15,What slope did the simulation's fitted line give?,paper-12,paper-12,true,paper-12 > paper-05 > paper-10
+q18,Who funded the study of stress and sleep in the first-year intake?,paper-07,paper-07,true,paper-07 > paper-01 > paper-06
+q21,Do the sleep-extension trial and the later-start trial agree on the exam-score effect?,paper-01+paper-02,paper-02,true,paper-02 > paper-11 > paper-01 > paper-12
