@@ -62,3 +62,4 @@ export * from "./matrix/index.ts";
 export * from "./screening/index.ts";
 export * from "./graph/index.ts";
 export * from "./citation-map/index.ts";
+export * from "./statistics/index.ts";
