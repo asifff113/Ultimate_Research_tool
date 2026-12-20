@@ -3,7 +3,7 @@
 import { evaluateCheck, suggestedSampleSize, type CheckResult } from "./check.ts";
 import { agreement, conflictsOf, finalStandings, isDecided, latestByReviewer, latestVotes, modelExclusionSample, openCheck, relevant, type Agreement, type Conflict } from "./decisions.ts";
 import { prismaCounts, type PrismaResult } from "./prisma.ts";
-import { scopeOf, type Calibration, type ScreeningProject, type ScreenRecord, type Stage } from "./model.ts";
+import { screeningScopeOf, type Calibration, type ScreeningProject, type ScreenRecord, type Stage } from "./model.ts";
 import { SEED_SIZE } from "./rank.ts";
 import { irrelevantInARow, quasiSampling, sampleStartThreshold, type StopTestResult } from "./stopping.ts";
 
@@ -56,7 +56,7 @@ const sentenceOf = (t: StopTestResult, target: number, confidence: number) =>
 export function stopStatus(p: ScreeningProject): StopStatus {
   const base = { target: p.target, confidence: p.confidence };
   const standing = finalStandings(p);
-  const scope = scopeOf(p);
+  const scope = screeningScopeOf(p);
   const checks = p.stopChecks.filter((c) => c.stage === p.stage).map((c) => evaluateCheck(p, c));
   const passed = [...checks].reverse().find((c) => c.test?.passed) ?? null;
   const latest: CheckResult | undefined = checks.at(-1);
@@ -91,7 +91,7 @@ export function stopStatus(p: ScreeningProject): StopStatus {
 
 export function screeningStatus(p: ScreeningProject, o: { viewer?: string } = {}): ScreeningStatus {
   const standing = finalStandings(p);
-  const scope = scopeOf(p);
+  const scope = screeningScopeOf(p);
   const latest = latestByReviewer(p);
   const count = (s: string) => scope.filter((r) => standing.get(r.id)?.standing === s).length;
   const finished = scope.length > 0 && scope.every((r) => p.reviewers.every((rv) => latest.get(r.id)?.has(rv)));

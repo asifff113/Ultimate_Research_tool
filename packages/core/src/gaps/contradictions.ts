@@ -4,7 +4,7 @@
 // groups, so every pair is something to read in both papers, never a verdict.
 
 import { cellOf, type Matrix } from "../matrix/model.ts";
-import { findColumn, isKnown, scopeOf, type WorkInfos } from "./model.ts";
+import { findColumn, isKnown, gapScopeOf, type WorkInfos } from "./model.ts";
 import { makeNormaliser, type SynonymGroup } from "./normalise.ts";
 
 export type Direction = "positive" | "negative" | "none" | "unknown";
@@ -106,7 +106,7 @@ export function findContradictions(m: Matrix, works: WorkInfos, o: Contradiction
   const pick = (given: string | undefined, re: RegExp) => (given ? (findColumn(m, given)?.id ?? "") : guess(m, re));
   const cols = { population: pick(o.population, /population|participants/i), outcome: pick(o.outcome, /outcome/i), effect: pick(o.effect, /effect/i), ci: o.ci ? (findColumn(m, o.ci)?.id ?? "") : guess(m, /^ci$|confidence/i) };
   const needs = (["population", "outcome", "effect"] as const).filter((k) => !cols[k]);
-  const scope = scopeOf(m);
+  const scope = gapScopeOf(m);
   const empty = { groups: [], skipped: [], columns: cols, needs, coverage: "" };
   if (needs.length) return { ...empty, coverage: `Choose a column for: ${needs.join(", ")}. The matrix has no column named like that.` };
 

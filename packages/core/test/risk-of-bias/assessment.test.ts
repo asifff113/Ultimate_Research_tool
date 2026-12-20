@@ -7,7 +7,7 @@ import { readRuns } from "../../src/grounding/index.ts";
 import type { ChatModel, ChatRequest } from "../../src/llm.ts";
 import { tempDir, writeText } from "../library/fixtures.ts";
 import {
-  cohenKappa, compareAssessments, compareMany, confirmAnswer, createAssessment, evaluateAssessment, listAssessments, loadQuestions, loadTool, methodsSentence, partnersOf, prefillAssessment, questionFilePath,
+  robCohenKappa, compareAssessments, compareMany, confirmAnswer, createAssessment, evaluateAssessment, listAssessments, loadQuestions, loadTool, methodsSentence, partnersOf, prefillAssessment, questionFilePath,
   readAssessment, robCsv, chartRows, summaryBarSvg, trafficLightSvg, unconfirmAnswer, updateAssessment, setOverride, type AnswerValue,
 } from "../../src/risk-of-bias/index.ts";
 
@@ -185,13 +185,13 @@ test("two reviewers: blind until both finish, disagreements listed, kappa per do
 });
 
 test("Cohen's kappa: perfect, none beyond chance, and undefined cases", () => {
-  assert.equal(cohenKappa([["Y", "Y"], ["N", "N"], ["Y", "Y"], ["N", "N"]]), 1);
+  assert.equal(robCohenKappa([["Y", "Y"], ["N", "N"], ["Y", "Y"], ["N", "N"]]), 1);
   // Textbook example: 20 of 50 and 15 of 50 yes, 10 both yes, 25 both no -> kappa 0.4.
   const pairs: [string, string][] = [...Array(20).fill(["Y", "Y"]), ...Array(5).fill(["Y", "N"]), ...Array(10).fill(["N", "Y"]), ...Array(15).fill(["N", "N"])];
-  assert.ok(Math.abs(cohenKappa(pairs)! - 0.4) < 1e-9);
-  assert.equal(cohenKappa([["Y", "Y"], ["Y", "Y"]]), null, "both used one answer only: kappa is not defined");
-  assert.equal(cohenKappa([]), null);
-  assert.ok(cohenKappa([["Y", "N"], ["N", "Y"]])! < 0);
+  assert.ok(Math.abs(robCohenKappa(pairs)! - 0.4) < 1e-9);
+  assert.equal(robCohenKappa([["Y", "Y"], ["Y", "Y"]]), null, "both used one answer only: kappa is not defined");
+  assert.equal(robCohenKappa([]), null);
+  assert.ok(robCohenKappa([["Y", "N"], ["N", "Y"]])! < 0);
 });
 
 test("outputs: traffic-light SVG, summary bar SVG, CSV and a methods sentence that names the tool and its version", async () => {

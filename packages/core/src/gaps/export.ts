@@ -5,7 +5,7 @@ import type { Library } from "../library/index.ts";
 import type { Matrix } from "../matrix/model.ts";
 import type { ContradictionResult } from "./contradictions.ts";
 import type { Grid } from "./grid.ts";
-import { workLabel, scopeOf, type WorkInfos } from "./model.ts";
+import { gapWorkLabel, gapScopeOf, type WorkInfos } from "./model.ts";
 import { STATED_LABEL, groupByTheme, type StatedItem } from "./stated.ts";
 
 /** The works of a matrix as the gap finder needs them, from the library. */
@@ -55,7 +55,7 @@ export interface GapsReport {
 
 /** One document with the parts that were asked for, each under its own heading. The stated list is never mixed into the grid's gaps. */
 export function gapsMarkdown(m: Matrix, works: WorkInfos, r: GapsReport): string {
-  const out = [`# Gaps in ${scopeOf(m)}: ${m.title}`, "", "Everything below is about the papers in this matrix only. It does not say what has or has not been studied elsewhere.", ""];
+  const out = [`# Gaps in ${gapScopeOf(m)}: ${m.title}`, "", "Everything below is about the papers in this matrix only. It does not say what has or has not been studied elsewhere.", ""];
   if (r.grid) {
     const g = r.grid;
     out.push(`## Gaps shown by the grid (inferred from your matrix)`, "", g.coverage, "", `Axes: ${g.axes.map((a) => a.name).join(" × ")}`, "");
@@ -69,7 +69,7 @@ export function gapsMarkdown(m: Matrix, works: WorkInfos, r: GapsReport): string
     out.push("");
     if (g.unknown.length) {
       out.push("### Unknown (not counted)", "");
-      for (const u of g.unknown) out.push(`- ${pipe(workLabel(works[u.workId], u.workId))}: ${u.missing.map((x) => `${x.axis} ${x.reason}`).join("; ")}`);
+      for (const u of g.unknown) out.push(`- ${pipe(gapWorkLabel(works[u.workId], u.workId))}: ${u.missing.map((x) => `${x.axis} ${x.reason}`).join("; ")}`);
       out.push("");
     }
   }
@@ -78,7 +78,7 @@ export function gapsMarkdown(m: Matrix, works: WorkInfos, r: GapsReport): string
     if (!r.stated.length) out.push("None in the matrix.", "");
     for (const grp of groupByTheme(r.stated)) {
       out.push(`### ${grp.theme}`, "");
-      for (const i of grp.items) out.push(`- ${i.kind}: ${i.text}${i.quote ? `\n  > "${i.quote}"` : "\n  (typed by you; no quote)"}\n  _${pipe(workLabel(works[i.workId], i.workId))}${i.section ? `, ${i.section}` : ""}${i.page ? `, page ${i.page}` : ""}_`);
+      for (const i of grp.items) out.push(`- ${i.kind}: ${i.text}${i.quote ? `\n  > "${i.quote}"` : "\n  (typed by you; no quote)"}\n  _${pipe(gapWorkLabel(works[i.workId], i.workId))}${i.section ? `, ${i.section}` : ""}${i.page ? `, page ${i.page}` : ""}_`);
       out.push("");
     }
   }
@@ -89,7 +89,7 @@ export function gapsMarkdown(m: Matrix, works: WorkInfos, r: GapsReport): string
       out.push(`### ${g.population} × ${g.outcome}`, "");
       for (const p of g.pairs) {
         out.push(`- ${p.kind}: ${p.text}`);
-        for (const s of [p.a, p.b]) out.push(`  - ${pipe(workLabel(works[s.workId], s.workId))}: ${pipe(s.effect)}${s.quote ? ` > "${s.quote}"` : ""}`);
+        for (const s of [p.a, p.b]) out.push(`  - ${pipe(gapWorkLabel(works[s.workId], s.workId))}: ${pipe(s.effect)}${s.quote ? ` > "${s.quote}"` : ""}`);
       }
       out.push("");
     }

@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   ModelConfig, PROVIDERS, buildGrid, contradictionsCsv, createModel, findContradictions, gapsMarkdown, gridCsv, groupByTheme, openLibrary, quoteStated, readGapFile, readMatrix,
-  statedCsv, statedOf, workInfos, workLabel, writeGapFile, STATED_LABEL, type Axis, type SynonymGroup,
+  statedCsv, statedOf, workInfos, gapWorkLabel, writeGapFile, STATED_LABEL, type Axis, type SynonymGroup,
 } from "@urt/core";
 import { pickLocalModel } from "../run.ts";
 import { bold, cyan, dim, green } from "../ui.ts";
@@ -45,7 +45,7 @@ async function gapsCommand(sub: string | undefined, args: string[], v: V) {
   const lib = openLibrary(workspace);
   try {
     const works = workInfos(lib, m);
-    const label = (w: number) => workLabel(works[w], w);
+    const label = (w: number) => gapWorkLabel(works[w], w);
     const emit = (text: string) => {
       if (v.out) {
         writeFileSync(resolve(v.out), text, "utf8");

@@ -1,7 +1,7 @@
 // Decisions: who decided what, in which order, and what the record's standing is. The history is only ever
 // added to. A record's standing is worked out from it each time, so nothing is stored twice.
 
-import { SCREEN_DECISIONS, isRelevant, scopeOf, type ScreenDecision, type HumanDecision, type ScreeningProject, type Resolution, type ScreenRecord, type Stage, type Via } from "./model.ts";
+import { SCREEN_DECISIONS, isRelevant, screeningScopeOf, type ScreenDecision, type HumanDecision, type ScreeningProject, type Resolution, type ScreenRecord, type Stage, type Via } from "./model.ts";
 import { featuresOf, rankUndecided, shuffled, type Ranked } from "./rank.ts";
 
 /** What a record stands at, at one stage. */
@@ -58,7 +58,7 @@ export function finalStandings(p: ScreeningProject, stage: Stage = p.stage): Map
   const resolutions = latestResolution(p, stage);
   const votes = p.model.enabled ? latestVotes(p, stage) : new Map();
   const out = new Map<number, Final>();
-  for (const r of scopeOf(p, stage)) {
+  for (const r of screeningScopeOf(p, stage)) {
     const res = resolutions.get(r.id);
     if (res) {
       out.set(r.id, { standing: res.decision, ...(res.criterionId ? { criterionId: res.criterionId } : {}), reason: res.reason, resolved: true, modelOverride: false });
@@ -103,7 +103,7 @@ export interface DecideInput {
 export function decide(p: ScreeningProject, input: DecideInput, now: Date = new Date()): HumanDecision {
   if (!p.reviewers.includes(input.reviewer)) throw new Error(`"${input.reviewer}" is not a reviewer of this project (${p.reviewers.join(", ")}).`);
   if (!SCREEN_DECISIONS.includes(input.decision)) throw new Error(`A decision is include, exclude or maybe, not "${input.decision}".`);
-  const scope = new Set(scopeOf(p).map((r) => r.id));
+  const scope = new Set(screeningScopeOf(p).map((r) => r.id));
   if (!scope.has(input.recordId)) throw new Error(`Record ${input.recordId} is not part of the ${p.stage} stage.`);
   let criterionId: string | undefined;
   let reason = "";
@@ -137,7 +137,7 @@ export function conflictsOf(p: ScreeningProject, stage: Stage = p.stage): Confli
   const resolutions = latestResolution(p, stage);
   const votes = p.model.enabled ? latestVotes(p, stage) : new Map();
   const out: Conflict[] = [];
-  for (const r of scopeOf(p, stage)) {
+  for (const r of screeningScopeOf(p, stage)) {
     const per = latest.get(r.id);
     const ds = p.reviewers.map((rv) => per?.get(rv));
     if (ds.some((d) => !d)) continue;
@@ -248,7 +248,7 @@ function labelsFor(p: ScreeningProject, reviewer: string, stage: Stage): [number
 export function nextRecords(p: ScreeningProject, reviewer: string, count = 1): NextRecord[] {
   if (!p.reviewers.includes(reviewer)) throw new Error(`"${reviewer}" is not a reviewer of this project.`);
   const stage = p.stage;
-  const scope = scopeOf(p, stage);
+  const scope = screeningScopeOf(p, stage);
   const latest = latestByReviewer(p, stage);
   const decidedByMe = (id: number) => latest.get(id)?.has(reviewer) ?? false;
   const settled = latestResolution(p, stage);
@@ -283,7 +283,7 @@ export function openCheck(p: ScreeningProject) {
 /** A random sample of the records with a model vote of "exclude", for a person to check. */
 export function modelExclusionSample(p: ScreeningProject, n = 20, stage: Stage = p.stage): ScreenRecord[] {
   const votes = latestVotes(p, stage);
-  const excluded = scopeOf(p, stage).filter((r) => votes.get(r.id)?.vote === "exclude");
+  const excluded = screeningScopeOf(p, stage).filter((r) => votes.get(r.id)?.vote === "exclude");
   return shuffled(excluded, p.seed + 7919 + p.model.votes.length).slice(0, n);
 }
 

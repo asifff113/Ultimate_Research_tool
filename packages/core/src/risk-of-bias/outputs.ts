@@ -21,7 +21,7 @@ export interface ChartRow {
 const authorsOf = (a: string[]) => (a.length > 2 ? `${a[0]} et al.` : a.join(" and "));
 
 /** A label for a study in a chart: authors and year, else the title. */
-export function workLabel(lib: Library, a: Assessment): string {
+export function robWorkLabel(lib: Library, a: Assessment): string {
   const w = lib.getWork(a.workId);
   if (!w) return `work ${a.workId}`;
   const who = authorsOf(w.authors) || w.title;
@@ -33,7 +33,7 @@ export function chartRows(lib: Library, assessments: Assessment[]): { tool: Tool
   if (tools.size !== 1) throw new Error("A chart shows assessments made with one tool. Choose assessments of one tool.");
   const tool = loadTool([...tools][0]!);
   const evals = assessments.map((a) => evaluateAssessment(tool, a));
-  const rows = assessments.map((a, i) => ({ label: workLabel(lib, a), domains: evals[i]!.domains.map((d) => d.level), overall: evals[i]!.overall.level }));
+  const rows = assessments.map((a, i) => ({ label: robWorkLabel(lib, a), domains: evals[i]!.domains.map((d) => d.level), overall: evals[i]!.overall.level }));
   return { tool, rows, evals };
 }
 

@@ -146,7 +146,7 @@ export const ScreeningProject = z.object({
 export type ScreeningProject = z.infer<typeof ScreeningProject>;
 
 /** The records a stage is about: everyone at title and abstract, the records carried forward at full text. */
-export function scopeOf(p: ScreeningProject, stage: Stage = p.stage): ScreenRecord[] {
+export function screeningScopeOf(p: ScreeningProject, stage: Stage = p.stage): ScreenRecord[] {
   if (stage === "title-abstract") return p.records;
   const keep = new Set(p.carried ?? []);
   return p.records.filter((r) => keep.has(r.id));

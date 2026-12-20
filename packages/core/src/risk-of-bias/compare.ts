@@ -10,7 +10,7 @@ import { variantOf } from "./tools.ts";
 export const foldAnswer = (v: AnswerValue): string => (v === "PY" ? "Y" : v === "PN" ? "N" : v);
 
 /** Cohen's kappa for pairs of categories. Null when it is not defined (no pairs, or both used one category only). */
-export function cohenKappa(pairs: [string, string][]): number | null {
+export function robCohenKappa(pairs: [string, string][]): number | null {
   const n = pairs.length;
   if (!n) return null;
   const cats = [...new Set(pairs.flat())];
@@ -77,7 +77,7 @@ export function compareMany(tool: ToolDef, pairs: [Assessment, Assessment][], op
   const items = pairs.flatMap(([a, b]) => pairsOf(tool, a, b));
   const domains = tool.domains.map((d): DomainAgreement => {
     const mine = items.filter((i) => i.domain === d.id);
-    return { domain: d.id, name: d.name, compared: mine.length, agree: mine.filter((i) => foldAnswer(i.a) === foldAnswer(i.b)).length, kappa: cohenKappa(mine.map((i) => [foldAnswer(i.a), foldAnswer(i.b)])) };
+    return { domain: d.id, name: d.name, compared: mine.length, agree: mine.filter((i) => foldAnswer(i.a) === foldAnswer(i.b)).length, kappa: robCohenKappa(mine.map((i) => [foldAnswer(i.a), foldAnswer(i.b)])) };
   });
   const [first, second] = pairs[0] ?? [];
   const judgements = pairs.flatMap(([a, b]) => {
@@ -89,7 +89,7 @@ export function compareMany(tool: ToolDef, pairs: [Assessment, Assessment][], op
   return {
     reviewers: [first?.reviewer ?? "", second?.reviewer ?? ""],
     domains,
-    all: { compared: items.length, agree: items.filter((i) => foldAnswer(i.a) === foldAnswer(i.b)).length, kappa: cohenKappa(items.map((i) => [foldAnswer(i.a), foldAnswer(i.b)])) },
+    all: { compared: items.length, agree: items.filter((i) => foldAnswer(i.a) === foldAnswer(i.b)).length, kappa: robCohenKappa(items.map((i) => [foldAnswer(i.a), foldAnswer(i.b)])) },
     disagreements: items.filter((i) => i.a !== i.b).map((i) => ({ domain: i.domain, key: i.key, question: i.question, a: i.a, b: i.b, real: foldAnswer(i.a) !== foldAnswer(i.b) })),
     judgements,
     overall: { a: eo[0] ?? null, b: eo[1] ?? null },

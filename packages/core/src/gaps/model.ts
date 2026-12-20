@@ -13,7 +13,7 @@ export interface WorkInfo {
 }
 export type WorkInfos = Record<number, WorkInfo>;
 
-export const workLabel = (w: WorkInfo | undefined, id: number): string => (w ? `${w.authors[0] ? `${w.authors[0]}${w.authors.length > 1 ? " et al." : ""}, ` : ""}${w.title}${w.year ? ` (${w.year})` : ""}` : `work ${id}`);
+export const gapWorkLabel = (w: WorkInfo | undefined, id: number): string => (w ? `${w.authors[0] ? `${w.authors[0]}${w.authors.length > 1 ? " et al." : ""}, ` : ""}${w.title}${w.year ? ` (${w.year})` : ""}` : `work ${id}`);
 
 /** One axis of the grid: a matrix column, or "year" (the year of the work). `bin` groups numbers: 5 gives 2020–2024. */
 export const Axis = z.object({ column: z.string().min(1), bin: z.number().int().positive().optional() });
@@ -47,6 +47,6 @@ export function unknownReason(m: Matrix, workId: number, columnId: string): Unkn
 }
 
 /** "your matrix of 12 papers": the only scope any sentence of this tool speaks about. */
-export const scopeOf = (m: Matrix): string => `your matrix of ${m.works.length} paper${m.works.length === 1 ? "" : "s"}`;
+export const gapScopeOf = (m: Matrix): string => `your matrix of ${m.works.length} paper${m.works.length === 1 ? "" : "s"}`;
 
 export const findColumn = (m: Matrix, idOrName: string) => m.columns.find((c) => c.id === idOrName || c.name.toLowerCase() === idOrName.toLowerCase());

@@ -2,7 +2,7 @@
 
 import { PrismaCounts } from "../diagram-flow.ts";
 import { finalStandings, isDecided } from "./decisions.ts";
-import { scopeOf, type ScreeningProject } from "./model.ts";
+import { screeningScopeOf, type ScreeningProject } from "./model.ts";
 
 export interface PrismaResult {
   counts: PrismaCounts;
@@ -31,7 +31,7 @@ export function prismaCounts(p: ScreeningProject): PrismaResult {
   const reasons = new Map<string, number>();
   if (p.stage === "full-text") {
     const ft = finalStandings(p, "full-text");
-    const scope = scopeOf(p, "full-text");
+    const scope = screeningScopeOf(p, "full-text");
     const settled = scope.filter((r) => isDecided(ft.get(r.id)));
     assessed = settled.length;
     for (const r of settled) {

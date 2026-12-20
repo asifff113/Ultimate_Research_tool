@@ -9,7 +9,7 @@ import { hashPrompt, recordRun } from "../grounding/runlog.ts";
 import type { ChatModel } from "../llm.ts";
 import { structured } from "../llm.ts";
 import { finalStandings, latestVotes } from "./decisions.ts";
-import { isRelevant, scopeOf, type Calibration, type ModelVote, type ScreeningProject, type ScreenRecord } from "./model.ts";
+import { isRelevant, screeningScopeOf, type Calibration, type ModelVote, type ScreeningProject, type ScreenRecord } from "./model.ts";
 
 const Reply = z.object({ vote: z.enum(["include", "exclude", "unsure"]), quote: z.string().default(""), reason: z.string().default("") });
 
@@ -57,9 +57,9 @@ export interface ReviewRun {
  */
 export async function runModelReviewer(p: ScreeningProject, o: { model: ChatModel; recordIds?: number[]; workspace?: string; say?: (s: string) => void; now?: () => Date }): Promise<ReviewRun> {
   const now = o.now ?? (() => new Date());
-  const ids = new Set(o.recordIds ?? scopeOf(p).map((r) => r.id));
+  const ids = new Set(o.recordIds ?? screeningScopeOf(p).map((r) => r.id));
   const have = latestVotes(p);
-  const todo = scopeOf(p).filter((r) => ids.has(r.id) && !have.has(r.id));
+  const todo = screeningScopeOf(p).filter((r) => ids.has(r.id) && !have.has(r.id));
   const votes: ModelVote[] = [];
   let calls = 0;
   for (const r of todo) {

@@ -2,7 +2,7 @@
 // A gap here is "no study in your matrix", never "no study in the literature". Pure code, no model.
 
 import { cellOf, type Matrix } from "../matrix/model.ts";
-import { Axis, findColumn, scopeOf, unknownReason, type UnknownReason, type WorkInfos } from "./model.ts";
+import { Axis, findColumn, gapScopeOf, unknownReason, type UnknownReason, type WorkInfos } from "./model.ts";
 import { makeNormaliser, type SynonymGroup } from "./normalise.ts";
 
 export interface AxisValue {
@@ -141,7 +141,7 @@ export function buildGrid(m: Matrix, works: WorkInfos, axes: Axis[], synonyms: S
   };
   if (axisValues.every((v) => v.length)) walk(0, [], []);
 
-  const scope = scopeOf(m);
+  const scope = gapScopeOf(m);
   const gaps: Gap[] = cells
     .filter((c) => c.count <= 1)
     .map((c): Gap => {

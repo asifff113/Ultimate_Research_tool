@@ -2,7 +2,7 @@
 // hypergeometric test (stopping.ts). "You can stop" is said only when that test passes, with the risk left over.
 
 import { finalStandings, isDecided, relevant, openCheck } from "./decisions.ts";
-import { type ScreeningProject, type StopCheck, scopeOf } from "./model.ts";
+import { type ScreeningProject, type StopCheck, screeningScopeOf } from "./model.ts";
 import { shuffled } from "./rank.ts";
 import { sampleSizeFor, stopTest, type StopTestResult } from "./stopping.ts";
 
@@ -39,9 +39,9 @@ export function evaluateCheck(p: ScreeningProject, check: StopCheck): CheckResul
 /** The sample size that would pass if none of the sampled records is relevant, for the project as it stands. */
 export function suggestedSampleSize(p: ScreeningProject): { size: number; remaining: number; rhoAL: number } {
   const standing = finalStandings(p);
-  const decided = scopeOf(p).filter((r) => isDecided(standing.get(r.id)));
+  const decided = screeningScopeOf(p).filter((r) => isDecided(standing.get(r.id)));
   const rhoAL = decided.filter((r) => relevant(standing.get(r.id)!)).length;
-  const remaining = scopeOf(p).length - decided.length;
+  const remaining = screeningScopeOf(p).length - decided.length;
   return { size: sampleSizeFor({ N: remaining, rhoAL, target: p.target, confidence: p.confidence }), remaining, rhoAL };
 }
 
@@ -52,7 +52,7 @@ export function suggestedSampleSize(p: ScreeningProject): { size: number; remain
 export function drawStopCheck(p: ScreeningProject, opts: { size?: number } = {}, now: Date = new Date()): StopCheck {
   if (openCheck(p)) throw new Error("A stop check is already open: screen its records first.");
   const standing = finalStandings(p);
-  const scope = scopeOf(p);
+  const scope = screeningScopeOf(p);
   if (scope.some((r) => standing.get(r.id)?.standing === "conflict")) throw new Error("Settle the conflicts first: the test needs every screened record to have one answer.");
   const decided = scope.filter((r) => isDecided(standing.get(r.id)));
   const rest = scope.filter((r) => !isDecided(standing.get(r.id)));

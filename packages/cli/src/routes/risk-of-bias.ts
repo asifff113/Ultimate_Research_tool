@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 import {
   ANSWER_LABELS, ModelConfig, QuestionFile, assessmentView, chartRows, compareAssessments, confirmAnswer, createAssessment, createModel, deleteAssessment, listAssessments, listTools,
   loadQuestions, loadTool, methodsSentence, openLibrary, partnersOf, prefillAssessment, questionFilePath, readAssessment, robAppVersion, robCsv, setAnswerNote, setOverride, setVariant, summarizeAssessment,
-  summaryBarSvg, trafficLightSvg, unconfirmAnswer, clearSuggestion, updateAssessment, workLabel, type AnswerValue, type Library,
+  summaryBarSvg, trafficLightSvg, unconfirmAnswer, clearSuggestion, updateAssessment, robWorkLabel, type AnswerValue, type Library,
 } from "@urt/core";
 import type { ModelChoice } from "./helpers.ts";
 import type { RouteFactory } from "./index.ts";
@@ -43,7 +43,7 @@ const riskRoutes: RouteFactory = (s) => {
         hasQuestions: !!loadQuestions(s.workspace, t),
       }));
       const groups = await withLibrary((lib) => ({ tags: lib.listTags(), collections: lib.listCollections().map((c) => ({ id: c.id, path: c.path, works: c.works })), works: lib.countWorks() }));
-      const list = await withLibrary((lib) => listAssessments(s.workspace).map((a) => ({ ...summarizeAssessment(a), label: workLabel(lib, a) })));
+      const list = await withLibrary((lib) => listAssessments(s.workspace).map((a) => ({ ...summarizeAssessment(a), label: robWorkLabel(lib, a) })));
       s.send(res, 200, { assessments: list, tools, answerLabels: ANSWER_LABELS, ...groups });
       return true;
     }

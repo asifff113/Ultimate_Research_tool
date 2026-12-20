@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   ANSWERS, ModelConfig, PROVIDERS, assessmentView, chartRows, compareAssessments, confirmAnswer, createAssessment, createModel, listAssessments, listTools, loadQuestions, loadTool, methodsSentence, openLibrary,
-  partnersOf, prefillAssessment, readAssessment, robAppVersion, robCsv, setOverride, summaryBarSvg, trafficLightSvg, updateAssessment, workLabel, type AnswerValue, type ToolDef,
+  partnersOf, prefillAssessment, readAssessment, robAppVersion, robCsv, setOverride, summaryBarSvg, trafficLightSvg, updateAssessment, robWorkLabel, type AnswerValue, type ToolDef,
 } from "@urt/core";
 import { pickLocalModel } from "../run.ts";
 import { bold, cyan, dim, green, yellow } from "../ui.ts";
@@ -46,7 +46,7 @@ async function robCommand(sub: string | undefined, args: string[], v: V) {
     const lib = openLibrary(workspace);
     try {
       if (!list.length) return void console.log(dim('No assessments yet. Make one: urt risk-of-bias new --tool rob2 --works 1,2 --outcome "recall"'));
-      for (const a of list) console.log(`${bold(a.id)}  ${workLabel(lib, a)} ${dim(`(${a.tool}, ${a.reviewer}, ${Object.values(a.answers).filter((x) => x.confirmed).length} confirmed${a.finished ? ", finished" : ""})`)}`);
+      for (const a of list) console.log(`${bold(a.id)}  ${robWorkLabel(lib, a)} ${dim(`(${a.tool}, ${a.reviewer}, ${Object.values(a.answers).filter((x) => x.confirmed).length} confirmed${a.finished ? ", finished" : ""})`)}`);
     } finally {
       lib.close();
     }
@@ -64,7 +64,7 @@ async function robCommand(sub: string | undefined, args: string[], v: V) {
       if (!ids.length) throw new Error("Choose works: --works 1,2,3, --tag <tag>, --collection <path> or --all.");
       for (const workId of ids) {
         const a = createAssessment(workspace, { workId, tool: v.tool ?? "rob2", outcome: v.outcome ?? "", reviewer: v.reviewer ?? "" });
-        console.log(`${green("Created")} ${bold(a.id)}: ${workLabel(lib, a)}`);
+        console.log(`${green("Created")} ${bold(a.id)}: ${robWorkLabel(lib, a)}`);
       }
       console.log(`Next: urt risk-of-bias show <id>   (answers: urt risk-of-bias answer <id> 1.1=Y ...)`);
     } finally {
@@ -80,7 +80,7 @@ async function robCommand(sub: string | undefined, args: string[], v: V) {
     const lib = openLibrary(workspace);
     try {
       const view = assessmentView(tool, a, texts);
-      console.log(`${bold(workLabel(lib, a))}  ${dim(`${tool.name}, ${a.reviewer}`)}`);
+      console.log(`${bold(robWorkLabel(lib, a))}  ${dim(`${tool.name}, ${a.reviewer}`)}`);
       if (!texts) console.log(dim(`No question file: only question ids are shown. Official guidance: ${tool.source}\nGive your own copy with --questions <file.json> or save it at the standard place (see docs/tools/risk-of-bias.md).`));
       for (const d of view.domains) {
         console.log(`\n${bold(d.name)}${d.variants.length > 1 ? dim(`  [${d.variant}]`) : ""}: ${levelName(tool, d.level)}${d.override ? yellow("  (set by you)") : ""}${d.level === null && d.provisional ? dim(`  preview from suggestions: ${levelName(tool, d.provisional)}`) : ""}`);
