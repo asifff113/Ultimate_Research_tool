@@ -1,0 +1,27 @@
+Do the two bedtime-regularity cohort studies share a first author, and how do their titles differ?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Your library does not answer this.
+
+  A Simulated Model of Sleep Hours and Exam Scores — Introduction
+  --- title: "A Simulated Model of Sleep Hours and Exam Scores" authors: ["Yusuf Abbasi", "Helen Strand"] year: 2026 venue: "Fictional Journal of Test Studies" doi: 10.0000/fictional.12 design: "simulation" ---
+
+  A Simulated Model of Sleep Hours and Exam Scores — Limitations
+  The model contains only sleep and scores. It has no measurement error, no dropout and no differences between schools. The noise term is simple, and the results depend on the assumptions built into the generator. The model covers one simulated academic year only.
+
+  A Simulated Model of Sleep Hours and Exam Scores — Discussion
+  The simulation is a useful way to show how a linear model behaves when the true relationship is known. It is not a test of the real effect of sleep on exams. A real study would need measured sleep and measured scores, and it would need to deal with confounding, which the model does not include. For a teaching audience, the value of the model lies in showing how a fitted slope recovers a known rule, and in showing how wide the spread of slopes is when the rule is fixed.
+
+The passages found do not answer the question.
+
+The closest passages are listed below, so you can look for yourself.
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220071257-4d2555. Conversation t-20261220071211-3d95d0 (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q23.md
+
+--- stderr ---

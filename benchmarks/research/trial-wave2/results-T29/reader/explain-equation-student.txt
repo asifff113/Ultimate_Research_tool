@@ -1,0 +1,28 @@
+› Model: ollama / gemma4:12b (local)
+› Explaining P6 at the student level
+
+paper-12.md (P6, student)
+
+What the paper says
+
+Background (general explanation, not from the paper)
+
+• A linear regression model predicts an outcome based on a relationship between variables.
+
+Symbols
+
+• score_i: not defined in this paper
+
+• a: intercept
+  "where a is the intercept"
+  — Methods [P6]
+
+• b: not defined in this paper
+
+• e_i: not defined in this paper
+
+1 sentence(s) from the model could not be traced to the paper and were left out.
+
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\reader\explain-equation-student.md
+
+--- stderr ---

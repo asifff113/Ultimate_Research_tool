@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 export const MODEL = process.env.TRIAL_MODEL ?? "gemma4:12b";
 export const WORKSPACE = resolve(process.env.TRIAL_WORKSPACE ?? join(tmpdir(), "urt-wave2-trial"));
 export const CORPUS = resolve("packages/core/test/fixtures/corpus");
-export const RESULTS = resolve("benchmarks/research/trial-wave2/results");
+export const RESULTS = resolve(process.env.TRIAL_RESULTS ?? "benchmarks/research/trial-wave2/results");
 
 export function ensureDir(p: string): string {
   mkdirSync(p, { recursive: true });

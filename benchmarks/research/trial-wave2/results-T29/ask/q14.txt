@@ -1,0 +1,22 @@
+How many studies did the systematic review include?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Sleep Interventions and Exam Performance: A Systematic Review: The review includes 14 studies with 3,286 participants. [1] Sleep Interventions and Exam Performance: A Systematic Review: The 14 studies included sleep-extension or sleep-hygiene interventions. [2]
+
+  [1] Sleep Interventions and Exam Performance: A Systematic Review (2025)
+      "The review includes 14 studies with 3,286 participants."
+      — Abstract [P1]
+
+  [2] Sleep Interventions and Exam Performance: A Systematic Review (2025)
+      "The 14 studies included sleep-extension or sleep-hygiene interventions."
+      — Results [P8]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220070916-497623. Conversation t-20261220070821-ade13a (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q14.md
+
+--- stderr ---

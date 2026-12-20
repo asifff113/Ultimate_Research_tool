@@ -1,0 +1,18 @@
+What did the comparison group in the sleep-extension trial do?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Students in the usual-schedule arm received no advice about sleep during the trial. [1]
+
+  [1] Sleep Extension and Exam Scores: A Randomised Trial (2024)
+      "Students in the usual-schedule arm received no advice about sleep during the trial."
+      — Methods [P6]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220070528-78951d. Conversation t-20261220070518-27ad2f (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q03.md
+
+--- stderr ---

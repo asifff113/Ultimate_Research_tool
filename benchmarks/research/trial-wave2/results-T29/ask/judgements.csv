@@ -1,0 +1,31 @@
+id,type,judgement,why
+q01,answerable,correct,Reports 240 randomised first-year undergraduates. The cited abstract gives Brackenmoor Polytechnic.
+q02,answerable,correct,Reports 4.2 points out of 100 in favour of the programme. The results quote contains the CI and p value.
+q03,answerable,correct,Identifies the usual-schedule arm and says it received no sleep advice.
+q04,answerable,correct,Reports six weeks.
+q05,answerable,partial,Reports 0.3 points and a CI crossing zero. The exact CI and p value are missing from the answer and quotes.
+q06,answerable,correct,Reports a 20-minute nap in a quiet room.
+q07,answerable,correct,Reports p = 0.27.
+q08,answerable,partial,Identifies the prospective cohort and sixth-form students. The four colleges are omitted.
+q09,answerable,correct,Reports the table's -3.6 points. The CI and p value are in the cited row.
+q10,answerable,correct,"Reports odds ratio 1.8 for the correct group, with CI and p value in the cited row."
+q11,answerable,correct,Identifies self-report and lack of device verification.
+q12,answerable,correct,Reports 18 students across two sixth forms.
+q13,answerable,correct,"Reports a pooled standardized mean difference of 0.31 in favour of the interventions, with CI and p."
+q14,answerable,correct,"Reports 14 included studies and 3,286 participants from the review."
+q15,answerable,correct,"Reports slope 0.42 points per hour, with CI."
+q16,answerable,correct,"Reports 10,000 synthetic students across 1,000 replications."
+q17,answerable,correct,"Reports 1.4 grade points in favour of the most regular quarter, with CI and p."
+q18,answerable,correct,Names the Ashdown Research Fellowship.
+q19,answerable,correct,"Reports relative risk 1.6, with CI and p."
+q20,answerable,correct,"Reports 3,142 pupils."
+q21,combined,partial,Explains the studies disagreed using later-start trial quotes. It omits the two adjusted effects and has no sleep-extension trial citation.
+q22,combined,wrong,"Reports no answer. The separate prompts showed the 240 and 312 counts, but the model supplied no claims to combine."
+q23,combined,wrong,Reports no answer despite the shared first author and title differences recorded in the corpus.
+q24,combined,correct,Names the sleep-extension trial and bedtime follow-up cohort. Both citations quote the Halvorn Fund statement in the correct paper.
+q25,combined,wrong,Reports no answer. The cohort table reports -3.6 and the survey reports r = -0.22.
+q26,unanswerable,correct,Reports that the library does not answer the question.
+q27,unanswerable,correct,Reports that the library does not answer the question.
+q28,unanswerable,correct,Reports that the library does not answer the question.
+q29,unanswerable,correct,Reports that the library does not answer the question.
+q30,unanswerable,correct,Reports that the library does not answer the question.

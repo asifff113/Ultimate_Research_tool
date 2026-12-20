@@ -1,0 +1,27 @@
+What does the symbol k stand for in the simulation's equation?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Your library does not answer this.
+
+  A Simulated Model of Sleep Hours and Exam Scores — Introduction
+  --- title: "A Simulated Model of Sleep Hours and Exam Scores" authors: ["Yusuf Abbasi", "Helen Strand"] year: 2026 venue: "Fictional Journal of Test Studies" doi: 10.0000/fictional.12 design: "simulation" ---
+
+  A Simulated Model of Sleep Hours and Exam Scores — Abstract
+  We built a simple simulation of students' sleep hours and exam scores. The model generates synthetic students and runs them through one simulated academic year. The fitted slope suggests that each extra hour of sleep goes with a gain in exam score. The model is a teaching tool and is not evidence about real students.
+
+  A Simulated Model of Sleep Hours and Exam Scores — Limitations
+  The model contains only sleep and scores. It has no measurement error, no dropout and no differences between schools. The noise term is simple, and the results depend on the assumptions built into the generator. The model covers one simulated academic year only.
+
+The passages found do not answer the question.
+
+The closest passages are listed below, so you can look for yourself.
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220071413-58e180. Conversation t-20261220071409-21156d (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q27.md
+
+--- stderr ---
