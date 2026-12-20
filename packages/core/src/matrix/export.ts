@@ -2,7 +2,7 @@
 
 import { csvCell } from "../library/export.ts";
 import type { Library } from "../library/index.ts";
-import { cellOf, type ExtractedCell, type Matrix } from "./model.ts";
+import { cellOf, FLAG_TABLE, type ExtractedCell, type Matrix } from "./model.ts";
 
 /** What a reader should know about a cell besides its value: its status, where it is from, and what to check. */
 export function cellNote(c: ExtractedCell | undefined): string {
@@ -64,6 +64,6 @@ export function matrixMarkdown(lib: Library, m: Matrix): string {
 function markCell(c: ExtractedCell | undefined): string {
   if (!c) return "";
   const base = matrixCellText(c);
-  const tags = [c.flags.length ? "[check]" : "", c.status === "checked by you" ? "(checked)" : c.status === "edited by you" ? "(edited)" : ""].filter(Boolean);
+  const tags = [...c.flags.map((flag) => flag === FLAG_TABLE ? "[check]" : `[${flag}]`), c.status === "checked by you" ? "(checked)" : c.status === "edited by you" ? "(edited)" : ""].filter(Boolean);
   return [base, ...tags].join(" ");
 }

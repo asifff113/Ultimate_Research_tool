@@ -10,7 +10,7 @@ import type { Library, LicenseFilter } from "../library/index.ts";
 import type { LibraryWork } from "../library/model.ts";
 import type { ChatModel } from "../llm.ts";
 import { structured } from "../llm.ts";
-import { FLAG_TABLE, SAMPLE_SIZE_TERMS, extractionInstruction, isYours, typeHint, type ExtractedCell, type Column, type Matrix } from "./model.ts";
+import { FLAG_TABLE, FOLLOW_UP_TERMS, SAMPLE_SIZE_TERMS, extractionInstruction, isYours, typeHint, type ExtractedCell, type Column, type Matrix } from "./model.ts";
 import { readMatrix, updateMatrix } from "./store.ts";
 import { looksLikeTableOrFigure } from "./table.ts";
 
@@ -53,7 +53,8 @@ interface Context {
 
 /** The passages shown to the model for a group of columns: the best chunks per column, in reading order, then the abstract. */
 function contextFor(lib: Library, work: LibraryWork, cols: Column[], o: Required<Pick<ExtractOptions, "perColumn" | "budget">> & Pick<ExtractOptions, "licensed">): Context {
-  const lists = cols.map((c) => lib.search(`${c.name} ${extractionInstruction(c)} ${c.options.join(" ")} ${c.id === "sample-size" ? SAMPLE_SIZE_TERMS : ""}`, { workIds: [work.id], limit: o.perColumn, ...(o.licensed === undefined ? {} : { licensed: o.licensed }) }));
+  const terms: Record<string, string> = { "sample-size": SAMPLE_SIZE_TERMS, "follow-up": FOLLOW_UP_TERMS };
+  const lists = cols.map((c) => lib.search(`${c.name} ${extractionInstruction(c)} ${c.options.join(" ")} ${terms[c.id] ?? ""}`, { workIds: [work.id], limit: o.perColumn, ...(o.licensed === undefined ? {} : { licensed: o.licensed }) }));
   const picked = new Map<number, (typeof lists)[number][number]>();
   let chars = 0;
   for (let rank = 0; rank < o.perColumn; rank++) {

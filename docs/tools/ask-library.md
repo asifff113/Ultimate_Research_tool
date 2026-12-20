@@ -11,7 +11,9 @@ Studies of tools like NotebookLM and SciSpace find that their usual failure is n
 3. **Check every sentence in code**, no model: the work exists and is not removed; the quote is in that work's stored text or abstract; every number of the sentence is in the paragraph holding the quote. A quote that is in a *different* work is reported as attribution drift, naming the work it is really from.
 4. **Build the answer** from the sentences that pass. If none pass, the answer is "Your library does not answer this.", with the closest passages shown so you can look yourself.
 
-What fails is listed under "left out", with the reason, closed by default on the screen.
+For a question about several papers, each paper gets its own search and model request. A final request combines the checked answers and cites the quotes it uses. The tool adds counts in code when the evidence supplies a count for each contributing paper. If only one paper answers, its finding is still shown.
+
+What fails is listed under "left out", with the reason, closed by default on the screen. A kept sentence marked **check: says more than its quote** merits a closer look at the cited passage.
 
 ## What may be quoted
 
@@ -36,7 +38,7 @@ Each question is one line of `<workspace>/library/runs.jsonl`: the run id (shown
 
 ## What leaves the computer
 
-The **question** and the **retrieved passages** (and the earlier turns of a conversation) go to the model you pick. With a local model, such as one run by Ollama on this computer, **nothing leaves**. With a hosted model, they are sent to that provider; the screen and the command say which, before asking. Nothing else is sent anywhere; search and every check run inside the library's own database file.
+The **question** and the **retrieved passages** (and the earlier turns of a conversation) go to the model you pick. A multi-paper answer also sends the checked per-paper findings and their quotes for the final combination. With a local model, such as one run by Ollama on this computer, **nothing leaves**. With a hosted model, they are sent to that provider; the screen and the command say which, before asking. Nothing else is sent anywhere; search and every check run inside the library's own database file.
 
 ## Limits
 

@@ -162,6 +162,7 @@ export interface Preset {
 
 const OLD_DESIGN_INSTRUCTION = "the study design (for example randomised controlled trial, cohort, case-control, cross-sectional, qualitative)";
 export const SAMPLE_SIZE_TERMS = "participants students pupils respondents enrolled patients sample of";
+export const FOLLOW_UP_TERMS = "followed duration timing delayed retest measured weeks months years days term rounds";
 
 /** Columns most reviews want. All are editable once added. */
 export const PRESETS: Preset[] = [
@@ -172,7 +173,7 @@ export const PRESETS: Preset[] = [
   { id: "comparator", name: "Comparator", instruction: "what the intervention was compared with (control group, placebo, usual care, baseline method)", type: "text" },
   { id: "outcome", name: "Main outcome", instruction: "the primary outcome, or the main measure the study reports", type: "text" },
   { id: "effect", name: "Effect size with CI", instruction: "the main effect size with its confidence interval (for example odds ratio, risk ratio, mean difference, with the 95% CI)", type: "text" },
-  { id: "follow-up", name: "Follow-up", instruction: "the length of follow-up, or the time until the outcome was measured", type: "number-unit" },
+  { id: "follow-up", name: "Follow-up", instruction: "the length of follow-up, the time until the outcome was measured, or the interval between measurements. Use the duration stated by the paper, whether written in words or digits", type: "number-unit" },
   { id: "funding", name: "Funding", instruction: "who funded the study (funded by, grant, supported by, sponsor)", type: "text" },
   { id: "limitations", name: "Limitations stated by the authors", instruction: "the limitations that the authors themselves state", type: "text" },
 ];

@@ -51,6 +51,7 @@ test("numbered labels can neither introduce nor supply a measured number", () =>
 
 test("compound number words are checked as a single value", () => {
   assert.equal(checkNumbers("Follow-up was 24 weeks.", "The follow-up took twenty-four weeks.").ok, true);
+  assert.equal(checkNumbers("Follow-up was 2 years.", "Students completed a two-year course.").ok, true);
   assert.equal(checkNumbers("Follow-up was four weeks.", "The follow-up took twenty-four weeks.").ok, false);
   assert.equal(checkNumbers("There were 124 students.", "One hundred and twenty-four students enrolled.").ok, true);
 });
