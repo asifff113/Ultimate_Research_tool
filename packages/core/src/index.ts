@@ -66,3 +66,4 @@ export * from "./statistics/index.ts";
 export * from "./risk-of-bias/index.ts";
 export * from "./evidence/index.ts";
 export * from "./citation-check/index.ts";
+export * from "./gaps/index.ts";
