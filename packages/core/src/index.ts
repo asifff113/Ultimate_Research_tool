@@ -59,5 +59,6 @@ export * from "./library/fetch.ts";
 export * from "./grounding/index.ts";
 export * from "./ask-library/index.ts";
 export * from "./matrix/index.ts";
+export * from "./screening/index.ts";
 export * from "./graph/index.ts";
 export * from "./citation-map/index.ts";
