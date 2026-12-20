@@ -1,0 +1,27 @@
+What effect did caffeine have on exam scores in these papers?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Your library does not answer this.
+
+  Late Bedtimes and Exam Scores in a Regional Sample — Introduction
+  Late bedtimes are common among older children, and parents often worry that they affect school performance. Several cohort studies have found an association, but the size of the effect varies between regions and age groups. We used school records from a regional sample to look at bedtime after midnight and end-of-year scores, with the aim of giving a simple estimate that schools could use. Earlier reports from other regions used different age bands, so a local estimate was useful for planning.
+
+  Screen Use After 9 pm and Sleep Duration in Secondary Schools — Introduction
+  Screen use before bed is a common concern for parents and teachers. Many studies rely on short questionnaires, and few separate the amount of screen use after 9 pm from total daily use. We wanted a clear estimate for the evening period alone, in a population of secondary pupils, and we used a questionnaire that asked about each hour separately. Earlier reviews have mostly looked at total daily screen time, which blurs the evening effect into the rest of the day.
+
+  Screen Use After 9 pm and Sleep Duration in Secondary Schools — Limitations
+  The questionnaire was answered by pupils on paper, and some may have estimated screen time roughly. The sample came from one district, and the survey cannot show which came first, short sleep or evening screen use.
+
+The passages found do not answer the question.
+
+The closest passages are listed below, so you can look for yourself.
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219223943-d4ae1c. Conversation t-20261219223939-4260e0 (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q26.md
+
+--- stderr ---

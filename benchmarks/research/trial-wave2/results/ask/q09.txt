@@ -1,0 +1,18 @@
+What adjusted difference does the results table give for bedtime after midnight?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+The results table shows an adjusted difference of -3.6 points for students with a bedtime after midnight. [1]
+
+  [1] Late Bedtimes and Exam Scores in a Regional Sample (2024)
+      "Bedtime after midnight | 412 | -3.6 | -5.1 to -2.1 | <0.001"
+      — Results [P9]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219223540-871da5. Conversation t-20261219223531-c797f1 (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q09.md
+
+--- stderr ---

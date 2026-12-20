@@ -1,0 +1,22 @@
+Do the late-bedtime cohort table in paper 05 and the bedtime survey in paper 08 point the same way?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+The table for the late-bedtime cohort shows a negative adjusted difference in points for those with bedtimes after midnight. [1] The survey aimed for a single snapshot of how bedtime relates to scores in one university. [2]
+
+  [1] Late Bedtimes and Exam Scores in a Regional Sample (2024)
+      "Bedtime after midnight | 412 | -3.6 | -5.1 to -2.1 | <0.001"
+      — Results [P9]
+
+  [2] Later Bedtimes and Exam Scores: A Cross-Sectional Survey (2025)
+      "We wanted a single snapshot of how bedtime relates to scores in one university."
+      — Introduction [P4]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219223938-1c6c0f. Conversation t-20261219223924-c84a56 (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q25.md
+
+--- stderr ---

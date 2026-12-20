@@ -1,0 +1,26 @@
+What limitation about the bedtime data does the Discussion of the undergraduate survey raise?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+The bedtime data was self-reported and not verified by device records. [1] Students might have reported an idealized bedtime instead of their actual time of sleep. [2] A single answer for a bedtime does not necessarily reflect what is typical on any given night. [3]
+
+  [1] Later Bedtimes and Exam Scores: A Cross-Sectional Survey (2025)
+      "Bedtimes were self-reported, and we had no device data to check them, so the timing of sleep may be wrong."
+      — Discussion [P12]
+
+  [2] Later Bedtimes and Exam Scores: A Cross-Sectional Survey (2025)
+      "Students may also have answered the bedtime question with an idealised time rather than the time they actually slept."
+      — Discussion [P12]
+
+  [3] Later Bedtimes and Exam Scores: A Cross-Sectional Survey (2025)
+      "A future survey could ask about bedtime on several days, to check whether a single answer reflects a typical night."
+      — Discussion [P12]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219223611-fd6611. Conversation t-20261219223552-b7d9d0 (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q11.md
+
+--- stderr ---

@@ -1,0 +1,18 @@
+Who funded the study of stress and sleep in the first-year intake?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+The project was funded by the Ashdown Research Fellowship. [1]
+
+  [1] Stress, Sleep Habits and Final Results in a First-Year Intake (2021)
+      "The project was funded by the Ashdown Research Fellowship."
+      — Limitations [P13]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219223755-1d8b3f. Conversation t-20261219223747-cadc19 (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q18.md
+
+--- stderr ---

@@ -1,0 +1,11 @@
+id,question_type,expected,first_hit,right_paper_first,note
+q02,single,paper-01,paper-01,yes,
+q05,single,paper-02,paper-02,yes,
+q06,single,paper-03,paper-03,yes,
+q08,single,paper-04,paper-04,yes,
+q09,single,paper-05,paper-05,yes,
+q11,single,paper-08,paper-08,yes,
+q12,single,paper-10,paper-10,yes,
+q15,single,paper-12,paper-12,yes,
+q18,single,paper-07,paper-07,yes,
+q21,two papers,paper-01 + paper-02,paper-02,yes (one of the two),first hit is one of the two expected papers; other paper not checked in top 5 here

@@ -1,0 +1,27 @@
+How many students were randomised across the sleep-extension trial and the later-start trial together?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Your library does not answer this.
+
+  Later School Start Times and Exam Scores: A Randomised Trial — Introduction
+  Teenagers tend to go to bed late and wake early, and many schools start lessons before their students are fully awake. Some researchers have argued that a later start would improve attendance and grades. The evidence is mixed, and most of it comes from observational data in which schools chose their own times. We ran a trial so that start time could be assigned by chance rather than by the school.
+
+  Sleep Extension and Exam Scores: A Randomised Trial — Introduction
+  Many students lose sleep in the weeks before exams, and many believe that sleep matters less than revision. Earlier small studies suggested that extra sleep might help memory, but few tested exam scores directly across a full term. Sleep extension is also cheap to deliver, which makes it attractive for colleges with limited staff time. This trial asked a simple question: does a structured programme that adds time in bed improve exam performance when students carry on with their normal courses?
+
+  Later School Start Times and Exam Scores: A Randomised Trial — Discussion
+  Starting school later did not change exam scores in this trial. A trial of sleep extension at Brackenmoor Polytechnic reported a gain of several points, and our result does not match it. The two studies used different populations and different outcomes, so they may both be right about their own students. Still, a reader who hoped that a later start would lift grades should not expect a large effect from timetables alone.
+
+The passages found do not answer the question.
+
+The closest passages are listed below, so you can look for yourself.
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219223850-78fa72. Conversation t-20261219223845-fd95cc (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q22.md
+
+--- stderr ---

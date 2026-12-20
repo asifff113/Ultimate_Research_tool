@@ -1,0 +1,11 @@
+column,equal,more,partial,deviating,missed,invented,not_found_in_both
+Study design,10,0,0,1,1,0,0
+Population,4,4,2,1,1,0,0
+Sample size,5,0,3,0,3,0,1
+Intervention,3,0,6,3,0,0,0
+Comparator,8,2,0,0,0,0,2
+Main outcome,9,0,2,1,0,0,0
+Effect size with CI,0,7,3,1,0,0,1
+Follow-up,2,0,0,0,9,0,1
+Funding,6,2,0,0,1,0,3
+All columns,47,15,16,7,15,0,8

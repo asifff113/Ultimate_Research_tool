@@ -1,0 +1,27 @@
+How many students took part in the cohort study of stress and sleep in the first-year intake?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Your library does not answer this.
+
+  Stress, Sleep Habits and Final Results in a First-Year Intake — Abstract
+  This is a cohort study of students who joined the first-year intake of Marrow Hill College in 2019. We looked at whether short sleep and high reported stress went with failing final examinations. Short sleep was linked to a higher chance of failing. Reported stress was linked to failing as well, but the sleep link was the clearer of the two.
+
+  Stress, Sleep Habits and Final Results in a First-Year Intake — Introduction
+  --- title: "Stress, Sleep Habits and Final Results in a First-Year Intake" authors: ["Amara Lindqvist", "Jonas Keller"] year: 2021 venue: "Fictional Journal of Test Studies" doi: 10.0000/fictional.07 design: "cohort study" ---
+
+  Stress, Sleep Habits and Final Results in a First-Year Intake — Discussion
+  Our results suggest that short sleep is a useful warning sign in a first-year intake. Stress matters too, but the sleep link stood out more strongly in this college. Advisers may find that asking about sleep is a quick way to spot students who need support.
+
+The passages found do not answer the question.
+
+The closest passages are listed below, so you can look for yourself.
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219223957-e2d40c. Conversation t-20261219223953-ef07f1 (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q29.md
+
+--- stderr ---

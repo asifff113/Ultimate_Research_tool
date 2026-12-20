@@ -1,0 +1,18 @@
+How many synthetic students did the simulation generate?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+The simulation generated 10,000 synthetic students across the 1,000 replications. [1]
+
+  [1] A Simulated Model of Sleep Hours and Exam Scores (2026)
+      "We generated 10,000 synthetic students across the 1,000 replications."
+      — Results [P8]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261219223728-2c324f. Conversation t-20261219223719-527c3c (continue with --thread).
+Saved: D:\projects\urt-wt\T28\benchmarks\research\trial-wave2\results\ask\q16.md
+
+--- stderr ---
