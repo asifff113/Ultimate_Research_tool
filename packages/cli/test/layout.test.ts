@@ -99,7 +99,7 @@ test("the routes of each tool are reached by its id; other paths are not taken b
 
 test("the commands of the tools come from their own files and show in the help in a fixed order", async () => {
   const commands = await loadCommands();
-  assert.deepEqual(commands.flatMap((c) => c.names), ["review", "respond", "search", "read", "library", "ask", "matrix", "screening", "citation-map", "statistics", "stats", "risk-of-bias", "evidence", "citation-check", "gaps"]);
+  assert.deepEqual(commands.flatMap((c) => c.names), ["review", "respond", "search", "read", "library", "ask", "matrix", "screening", "citation-map", "statistics", "stats", "risk-of-bias", "evidence", "citation-check", "gaps", "bibliometrics"]);
   for (const c of commands) assert.ok(c.help.startsWith(`  ${c.names[0]} `), c.names[0]);
 });
 
