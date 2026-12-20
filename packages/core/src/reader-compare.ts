@@ -7,7 +7,7 @@ import { z } from "zod";
 import { type ChatModel, structured } from "./llm.ts";
 import { checkNumbers } from "./grounding/numbers.ts";
 import { findQuote, flat, relevantPassages } from "./grounding/quotes.ts";
-import { groundClaims, recordRun, type GroundedClaim } from "./grounding/index.ts";
+import { groundClaims, overclaimFlag, recordRun, type GroundedClaim, type OVERCLAIM_FLAG } from "./grounding/index.ts";
 import { groundInDocument, type SentenceDrop } from "./reader-explain.ts";
 import { sectionKind } from "./learn.ts";
 import { splitSentences } from "./paper.ts";
@@ -50,6 +50,7 @@ export interface CompareCell {
   passage: string;
   section: string;
   page: number;
+  flag?: typeof OVERCLAIM_FLAG;
   /** The whole passage the quote is in, so a screen can show it in place. */
   text: string;
   /** Why a cell is "not found" when the model gave something that was refused. */
@@ -59,6 +60,7 @@ export interface CompareCell {
 
 export interface Difference {
   point: string;
+  flag?: typeof OVERCLAIM_FLAG;
   /** The table cells it rests on. */
   cells: { paper: number; aspect: number }[];
 }
@@ -166,12 +168,21 @@ export async function comparePapers(inputs: CompareInput[], opts: CompareOptions
     if (e.paper.workId !== undefined && library) {
       const claim = groundClaims(library, [{ sentence: c.sentence, workId: e.paper.workId, quote: c.quote, passage: c.passage }])[0]!;
       claims.push(claim);
-      if (claim.status === "kept" && claim.passage) return { claim, cell: { aspect, paper, status: "found", sentence: claim.sentence, quote: claim.quote, passage: claim.passage.passage, section: claim.passage.section, page: claim.passage.page, text: claim.passage.text } };
+      if (claim.status === "kept" && claim.passage) {
+        const p = claim.passage;
+        const flag = claim.flag ?? overclaimFlag(claim.sentence, claim.quote, p.text, aspects[aspect]);
+        return { claim, cell: { aspect, paper, status: "found", sentence: claim.sentence, quote: claim.quote, passage: p.passage, section: p.section, page: p.page, text: p.text, ...(flag ? { flag } : {}) } };
+      }
       const reason = (claim.reason === "unknown-work" || claim.reason === "quote-too-short" ? "quote-not-found" : claim.reason) as CellDrop;
       return { claim, cell: NOT_FOUND(paper, aspect, reason, claim.detail) };
     }
     const r = groundInDocument(e.doc, c);
-    if (r.ok) return { cell: { aspect, paper, status: "found", ...r.grounded, text: e.doc.passages.find((p) => p.id === r.grounded.passage)?.text ?? "" } };
+    if (r.ok) {
+      const { sentence, quote, passage } = r.grounded;
+      const text = e.doc.passages.find((p) => p.id === passage)?.text ?? "";
+      const flag = r.grounded.flag ?? overclaimFlag(sentence, quote, text, aspects[aspect]);
+      return { cell: { aspect, paper, status: "found", ...r.grounded, text, ...(flag ? { flag } : {}) } };
+    }
     if (r.reason === "quote-not-found") {
       const other = entries.findIndex((x, i) => i !== paper && findQuote(x.doc, c.quote, c.passage));
       if (other >= 0) return { cell: NOT_FOUND(paper, aspect, "wrong-work", `The quote is not in paper ${e.paper.letter}. It is in paper ${entries[other]!.paper.letter}, "${entries[other]!.paper.title}": cited to the wrong paper.`) };
@@ -256,7 +267,8 @@ Reply as { "differences": [ { "point": "...", "cells": ["A1", "B1"] } ] }.`;
         const text = cited.map((c) => `${c.sentence} ${c.quote}`).join(" ");
         const point = d.point.replace(/\s+/g, " ").trim();
         if (point && cited.length === new Set(d.cells.map((x) => x.trim().toUpperCase())).size && new Set(cited.map((c) => c.paper)).size >= 2 && checkNumbers(point, text).ok && !result.differences.some((x) => flat(x.point) === flat(point))) {
-          result.differences.push({ point, cells: cited.map((c) => ({ paper: c.paper, aspect: c.aspect })) });
+          const flag = cited.find((c) => c.flag)?.flag ?? overclaimFlag(point, cited.map((c) => c.quote).join(" "), cited.map((c) => c.text).join(" "));
+          result.differences.push({ point, cells: cited.map((c) => ({ paper: c.paper, aspect: c.aspect })), ...(flag ? { flag } : {}) });
         } else result.droppedDifferences++;
       }
       if (result.droppedDifferences) notes.push(`${result.droppedDifferences} point(s) of the differences did not cite cells of the table, or had a number those cells lack, and were left out.`);
@@ -278,10 +290,10 @@ const where = (c: CompareCell) => (c.status === "found" ? `${c.section}${c.page 
 export function comparisonMarkdown(c: Comparison): string {
   const cell = (x: string) => x.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
   const out = ["# Comparison of papers", "", ...c.papers.map((p) => `- **${p.letter}.** ${p.title}${p.abstractOnly ? " (title and abstract only)" : ""}`), "", `| Aspect | ${c.papers.map((p) => cell(`${p.letter}. ${p.title}`)).join(" | ")} |`, `| --- | ${c.papers.map(() => "---").join(" | ")} |`];
-  for (const row of c.rows) out.push(`| ${cell(row.aspect)} | ${row.cells.map((x) => (x.status === "found" ? cell(`${x.sentence}<br>“${x.quote}” (${where(x)})`) : "not found")).join(" | ")} |`);
+  for (const row of c.rows) out.push(`| ${cell(row.aspect)} | ${row.cells.map((x) => (x.status === "found" ? cell(`${x.sentence}${x.flag ? ` [${x.flag}]` : ""}<br>“${x.quote}” (${where(x)})`) : "not found")).join(" | ")} |`);
   if (c.differences.length) {
     out.push("", "## Where they differ", "");
-    for (const d of c.differences) out.push(`- ${d.point} (${d.cells.map((x) => `${c.papers[x.paper]!.letter}: ${c.aspects[x.aspect]}`).join("; ")})`);
+    for (const d of c.differences) out.push(`- ${d.point}${d.flag ? ` [${d.flag}]` : ""} (${d.cells.map((x) => `${c.papers[x.paper]!.letter}: ${c.aspects[x.aspect]}`).join("; ")})`);
   }
   for (const n of c.notes) out.push("", `_${n}_`);
   if (c.runId) out.push("", `_Run: ${c.runId}_`);
@@ -296,6 +308,6 @@ const csvCell = (s: string) => {
 
 export function comparisonCsv(c: Comparison): string {
   const header = ["Aspect", ...c.papers.flatMap((p) => [`${p.letter}. ${p.title}`, `${p.letter}: quote`, `${p.letter}: where`])];
-  const lines = [header, ...c.rows.map((r) => [r.aspect, ...r.cells.flatMap((x) => (x.status === "found" ? [x.sentence, x.quote, where(x)] : ["not found", "", ""]))])];
+  const lines = [header, ...c.rows.map((r) => [r.aspect, ...r.cells.flatMap((x) => (x.status === "found" ? [x.sentence, x.quote, [where(x), x.flag].filter(Boolean).join(" · ")] : ["not found", "", ""]))])];
   return `${lines.map((l) => l.map(csvCell).join(",")).join("\r\n")}\r\n`;
 }

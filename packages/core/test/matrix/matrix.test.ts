@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openLibrary, type Library } from "../../src/library/index.ts";
-import { readRuns } from "../../src/grounding/index.ts";
+import { OVERCLAIM_FLAG, readRuns } from "../../src/grounding/index.ts";
 import type { ChatModel, ChatRequest } from "../../src/llm.ts";
 import { tempDir, writeText } from "../library/fixtures.ts";
-import { checkCell, clearCell, createMatrix, editCell, matrixCsv, matrixMarkdown, normalizeColumns, readMatrix, runMatrix, updateMatrix, looksLikeTableOrFigure, cellPassage, listMatrices, FLAG_TABLE, fitType } from "../../src/matrix/index.ts";
+import { checkCell, clearCell, createMatrix, editCell, matrixCsv, matrixMarkdown, normalizeColumns, readMatrix, runMatrix, updateMatrix, looksLikeTableOrFigure, cellPassage, listMatrices, FLAG_TABLE, fitType, presetColumn } from "../../src/matrix/index.ts";
 
 // Hand-written papers. Nothing here comes from a real paper.
 const TRIAL = `# Spacing trial
@@ -21,7 +21,7 @@ We conducted a randomised controlled trial with 48 students in a single school. 
 
 Recall after one week was 72% in the spaced group and 55% in the massed group.
 
-Table 2. Recall by group at one week, mean scores and sample sizes in each arm.
+Table 2. Recall by group at one week, mean scores and sample sizes in each arm. Each arm had 24 students.
 
 ## Limitations
 
@@ -157,7 +157,7 @@ test("a table or figure is flagged, plain prose is not", async () => {
   // The caption holds no 48, so the number check drops it; use a value that the caption does hold.
   await runMatrix(s.lib, s.id, { model });
   assert.equal(cell(s.lib, s.dir, s.id, s.trial, "sample-size").status, "dropped");
-  const m2 = fake({ "Spacing trial": { "sample-size": { found: true, value: "2", quote: "Table 2. Recall by group at one week, mean scores and sample sizes in each arm." } } });
+  const m2 = fake({ "Spacing trial": { "sample-size": { found: true, value: "24", quote: "Table 2. Recall by group at one week, mean scores and sample sizes in each arm. Each arm had 24 students." } } });
   await runMatrix(s.lib, s.id, { model: m2, redo: true });
   const c = cell(s.lib, s.dir, s.id, s.trial, "sample-size");
   assert.equal(c.status, "extracted");
@@ -256,4 +256,50 @@ test("a cell's passage can be shown in context, and matrices are listed", async 
   assert.equal(list[0]!.works, 2);
   assert.equal(list[0]!.cells, 6);
   s.lib.close();
+});
+
+test("a written follow-up is normalized while its quote stays as written", async () => {
+  const s = await setup();
+  try {
+    const column = presetColumn("follow-up");
+    const m = createMatrix(s.dir, { title: "Follow-up", works: [s.cohort], columns: [column] });
+    const quote = "A prospective cohort study followed 120 adults for twelve weeks.";
+    await runMatrix(s.lib, m.id, { model: fake({ "Sleep cohort": { [column.id]: { found: true, value: "twelve weeks", quote } } }) });
+    const result = cell(s.lib, s.dir, m.id, s.cohort, column.id);
+    assert.equal(result.value, "12 weeks");
+    assert.equal(result.quote, quote);
+    assert.deepEqual(result.flags, []);
+    assert.deepEqual(fitType(column, "six weeks"), { ok: true, value: "6 weeks" });
+    assert.deepEqual(fitType(column, "twenty-four months"), { ok: true, value: "24 months" });
+    assert.equal(fitType(column, "weeks").ok, false);
+  } finally {
+    s.lib.close();
+  }
+});
+
+test("the design preset asks for the review's design, and overclaims are exported", async () => {
+  const s = await setup();
+  try {
+    const title = "Review of recall practice";
+    const work = s.lib.addWork({ title }).id;
+    const quote = "We conducted a systematic review of randomised trials and cohort studies.";
+    await s.lib.attachFile(work, writeText(s.dir, "review.md", quote));
+    const design = presetColumn("design");
+    const limits = presetColumn("limitations");
+    const m = createMatrix(s.dir, { title, works: [work], columns: [design, limits] });
+    const model = fake({ [title]: {
+      [design.id]: { found: true, value: "systematic review", quote },
+      [limits.id]: { found: true, value: "Small samples and missing outcomes", quote },
+    } });
+    await runMatrix(s.lib, m.id, { model });
+    assert.match(model.calls[0]!.user, /design of this paper itself.*type of review, not the designs of the included studies/);
+    assert.equal(cell(s.lib, s.dir, m.id, work, design.id).value, "systematic review");
+    assert.deepEqual(cell(s.lib, s.dir, m.id, work, design.id).flags, []);
+    assert.deepEqual(cell(s.lib, s.dir, m.id, work, limits.id).flags, [OVERCLAIM_FLAG]);
+    const result = readMatrix(s.dir, m.id);
+    assert.ok(matrixMarkdown(s.lib, result).includes(OVERCLAIM_FLAG));
+    assert.ok(matrixCsv(s.lib, result).includes(OVERCLAIM_FLAG));
+  } finally {
+    s.lib.close();
+  }
 });

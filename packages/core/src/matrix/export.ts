@@ -48,7 +48,7 @@ export function matrixMarkdown(lib: Library, m: Matrix): string {
     const label = w ? `${authorsOf(w.authors) || w.title}${w.year ? ` (${w.year})` : ""}` : `work ${id}`;
     out.push(`| ${pipe(label)} | ${m.columns.map((c) => pipe(markCell(cellOf(m, id, c.id)))).join(" | ")} |`);
   }
-  out.push("", "Cells marked [check] come from a table or figure and need a human look; (checked) and (edited) were set by you.", "", "## Quotes", "");
+  out.push("", "Cells marked [check] have a flag listed with their quote. (checked) and (edited) were set by you.", "", "## Quotes", "");
   for (const id of m.works) {
     const w = lib.getWork(id);
     out.push(`### ${w?.title ?? `Work ${id}`}`, "");

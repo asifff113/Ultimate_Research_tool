@@ -42,3 +42,15 @@ test("single digits can be left out of the check when asked", () => {
   assert.equal(checkNumbers("They ran 3 experiments.", "They ran several experiments.", { ignoreSingleDigits: true }).ok, true);
   assert.equal(checkNumbers("They ran 30 experiments.", "They ran several experiments.", { ignoreSingleDigits: true }).ok, false);
 });
+
+test("numbered labels can neither introduce nor supply a measured number", () => {
+  assert.deepEqual(checkNumbers("Paper 01, Table 2, Figure 3 and Study 4 report 48 students.", "There were 48 students."), { ok: true, missing: [] });
+  assert.deepEqual(checkNumbers("There were 48 students.", "See Table 48 for the students."), { ok: false, missing: ["48"] });
+  assert.deepEqual(checkNumbers("The study reported 15.5% in Fig. 3.", "The study reported a rate."), { ok: false, missing: ["15.5%"] });
+});
+
+test("compound number words are checked as a single value", () => {
+  assert.equal(checkNumbers("Follow-up was 24 weeks.", "The follow-up took twenty-four weeks.").ok, true);
+  assert.equal(checkNumbers("Follow-up was four weeks.", "The follow-up took twenty-four weeks.").ok, false);
+  assert.equal(checkNumbers("There were 124 students.", "One hundred and twenty-four students enrolled.").ok, true);
+});

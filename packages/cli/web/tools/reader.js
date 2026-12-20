@@ -16,8 +16,10 @@ function passageHtml(text, quote) {
   }
   return html;
 }
+const rdFlag = (flag) => flag ? ` <span class="badge remote">${esc(flag)}</span>` : "";
+
 function groundedList(points, passages) {
-  return points.map((p) => `<div class="grounded"><div>${esc(p.sentence)}</div>
+  return points.map((p) => `<div class="grounded"><div>${esc(p.sentence)}${rdFlag(p.flag)}</div>
     <details><summary>“${esc(p.quote.length > 130 ? p.quote.slice(0, 129) + "…" : p.quote)}” <span class="muted">— ${esc(p.section)}${p.page ? `, page ${p.page}` : ""}</span></summary>
     <blockquote>${passageHtml(passages[p.passage] ?? p.quote, p.quote)}<div class="muted">${esc(p.section)}${p.page ? `, page ${p.page}` : ""} · ${p.passage}</div></blockquote></details></div>`).join("");
 }
@@ -130,12 +132,12 @@ function rdCompareCard(data, f) {
 }
 function rdComparison(c) {
   const cell = (x) => x.status === "found"
-    ? `<div>${esc(x.sentence)}</div><details><summary class="muted">“${esc(x.quote.length > 70 ? x.quote.slice(0, 69) + "…" : x.quote)}”</summary><blockquote>${passageHtml(x.text || x.quote, x.quote)}<div class="muted">${esc(x.section)}${x.page ? `, page ${x.page}` : ""} · ${esc(x.passage)}</div></blockquote></details>`
+    ? `<div>${esc(x.sentence)}${rdFlag(x.flag)}</div><details><summary class="muted">“${esc(x.quote.length > 70 ? x.quote.slice(0, 69) + "…" : x.quote)}”</summary><blockquote>${passageHtml(x.text || x.quote, x.quote)}<div class="muted">${esc(x.section)}${x.page ? `, page ${x.page}` : ""} · ${esc(x.passage)}</div></blockquote></details>`
     : `<span class="muted" ${x.detail ? `title="${esc(x.detail)}"` : ""}>not found</span>${x.detail ? `<div class="hint">${esc(x.detail)}</div>` : ""}`;
   return `<div style="margin-top:16px"><div class="row"><h3 class="rule" style="margin:0">Comparison</h3><div class="spacer"></div><a class="dl" href="/api/reader/compare.md">Download (.md)</a><a class="dl" href="/api/reader/compare.csv">Download (.csv)</a></div>
     <div style="overflow:auto"><table><thead><tr><th></th>${c.papers.map((p) => `<th>${p.letter}. ${esc(p.title)}${p.abstractOnly ? ` <span class="muted">(abstract only)</span>` : ""}</th>`).join("")}</tr></thead>
     <tbody>${c.rows.map((r) => `<tr><th>${esc(r.aspect)}</th>${r.cells.map((x) => `<td>${cell(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-    ${c.differences.length ? `<h4>Where they differ</h4>${c.differences.map((d) => `<div class="grounded">${esc(d.point)} <span class="muted">(${d.cells.map((x) => `${c.papers[x.paper].letter}: ${esc(c.aspects[x.aspect])}`).join("; ")})</span></div>`).join("")}` : ""}
+    ${c.differences.length ? `<h4>Where they differ</h4>${c.differences.map((d) => `<div class="grounded">${esc(d.point)}${rdFlag(d.flag)} <span class="muted">(${d.cells.map((x) => `${c.papers[x.paper].letter}: ${esc(c.aspects[x.aspect])}`).join("; ")})</span></div>`).join("")}` : ""}
     ${c.notes.map((n) => `<div class="hint">${esc(n)}</div>`).join("")}
     ${c.model ? `<div class="muted" style="font-size:12px">${esc(c.model)}${c.runId ? ` · run ${esc(c.runId)}` : ""}</div>` : ""}</div>`;
 }

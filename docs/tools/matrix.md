@@ -9,7 +9,7 @@ The same facts from every paper in one table. You choose the papers (rows) and t
 1. The model answers each column with `{ value, quote, passage }`, or "not found". It is run at temperature 0.
 2. **The quote must be in that paper.** The cell is checked with the grounding service ([grounding.md](grounding.md)): the quote has to be found in the stored text of the paper (or its title and abstract), after folding quotes, dashes and hyphenation. A quote of a different paper is refused, too.
 3. **The numbers must be in the passage.** Every number in the value must appear in the paragraph that holds the quote (`1,000` and `1000` match; `1,200` and `1,000` do not).
-4. **The value must fit the column.** A number column needs a number, yes/no needs yes or no, "one of a list" needs one of the allowed values.
+4. **The value must fit the column.** A number column needs a number. In a number-with-unit column, `six weeks` is stored as `6 weeks` and the quote keeps the original words. Yes/no needs yes or no. A list column needs one of the allowed values.
 
 A cell that fails a step is not kept. It shows "not found (dropped: reason)", and what the model said is kept in the cell's details, marked as refused, so you can see it. It is never shown as a result.
 
@@ -28,6 +28,8 @@ Every change is kept in the cell's history. "Give back to the model" removes a c
 ## The flag "check: from a table or figure"
 
 A cell gets this flag when its quote or paragraph is a table or figure caption, names a table or figure ("Table 2", "Fig. 3"), sits under a table or figure heading, or is mostly numbers. Independent tests of similar tools found most of their errors in values taken from tables and figures. The flag does not mean the value is wrong: it means open the paper and look. It is decided by code, not by the model.
+
+A cell can also show **check: says more than its quote** when the quoted passage poorly supports its wording or when a funding statement is used as a limitation. The Study design preset asks for the design of the paper being read. For a review, enter the type of review.
 
 ## Using it
 

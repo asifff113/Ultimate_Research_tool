@@ -10,12 +10,12 @@ import type { ChunkHit } from "../library/search.ts";
 import type { Library, LibraryFile, LicenseFilter } from "../library/index.ts";
 import type { Passage, ReadableDocument } from "../reader.ts";
 import { checkNumbers } from "./numbers.ts";
-import { findQuote, flat } from "./quotes.ts";
+import { findQuote, flat, overclaimFlag, type OVERCLAIM_FLAG } from "./quotes.ts";
 
 export * from "./chunk.ts";
 export * from "./embed.ts";
 export * from "./numbers.ts";
-export { type ModelPoint } from "./quotes.ts";
+export { OVERCLAIM_FLAG, overclaimFlag, type ModelPoint } from "./quotes.ts";
 export * from "./runlog.ts";
 
 /** One sentence of a model's answer with what is said to back it. */
@@ -72,6 +72,8 @@ export interface GroundedClaim {
   /** Where the quote was found: set when kept, and also when dropped for a number the passage lacks. */
   passage?: ResolvedPassage;
   reason?: DropReason;
+  /** A kept claim whose wording needs a closer look. */
+  flag?: typeof OVERCLAIM_FLAG;
   /** The reason in plain words. */
   detail: string;
   /** For "wrong-work": where the quote really is. */
@@ -177,7 +179,8 @@ export function groundClaims(library: Library, claims: ClaimInput[], opts: Groun
     }
     const numbers = checkNumbers(sentence, passage.text, { ignoreSingleDigits: opts.ignoreSingleDigits });
     if (!numbers.ok) return drop("number-not-in-passage", `The sentence has ${numbers.missing.length === 1 ? "a number" : "numbers"} that the passage does not have: ${numbers.missing.join(", ")}.`, { passage, missingNumbers: numbers.missing });
-    return { ...base, status: "kept", passage, detail: "The quote is in the passage and the sentence's numbers are in it too." };
+    const flag = overclaimFlag(sentence, quote, passage.text);
+    return { ...base, status: "kept", passage, ...(flag ? { flag } : {}), detail: "The quote is in the passage and the sentence's numbers are in it too." };
   });
 }
 

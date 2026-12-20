@@ -3,6 +3,7 @@
 // reader.ts unchanged; reader.ts re-exports them, so every caller keeps working.
 
 import { numbersIn } from "../refs.ts";
+import { withoutNumberLabels } from "./numbers.ts";
 import type { Grounded, Passage, ReadableDocument } from "../reader.ts";
 
 /** Text folded so that quotes copied from a PDF still match: quotes, dashes, hyphenation, spacing and case. */
@@ -50,8 +51,8 @@ export function ground(doc: ReadableDocument, points: ModelPoint[]): { points: G
   for (const point of points) {
     const sentence = point.sentence.replace(/\s*\[?\bP\d+\b\]?/g, "").trim();
     const passage = findQuote(doc, point.quote, point.passage.replace(/[[\]\s]/g, "").toUpperCase());
-    const known = passage ? numbersIn(passage.text) : new Set<string>();
-    if (!sentence || !passage || [...numbersIn(sentence)].some((n) => !known.has(n) && !/^\d$/.test(n))) {
+    const known = passage ? numbersIn(withoutNumberLabels(passage.text)) : new Set<string>();
+    if (!sentence || !passage || [...numbersIn(withoutNumberLabels(sentence))].some((n) => !known.has(n) && !/^\d$/.test(n))) {
       dropped++;
       continue;
     }
@@ -64,6 +65,32 @@ const STOP = new Set("the a an and or of in on for to with from by at as is are 
 
 /** Words of a text for matching: lower case, without common words, long words cut to six letters. */
 export const terms = (s: string) => (s.toLowerCase().match(/[\p{L}\d]{2,}/gu) ?? []).filter((w) => !STOP.has(w)).map((w) => (w.length > 6 ? w.slice(0, 6) : w));
+
+export const OVERCLAIM_FLAG = "check: says more than its quote";
+
+const CLAIM_STOP = new Set("all also another both certain each had has have included includes many more most one only other same some such two use used using very".split(" "));
+const CONTENT_WORD = /[\p{L}\d][\p{L}\d-]*/gu;
+const FUNDING = /\b(?:fund(?:ed|ing)|grant|sponsor(?:ed|ship)?|financial support|supported by)\b/i;
+const LIMITATION = /\b(?:lack|without|limited?|restrict|prevent|bias|conflict|insufficient|inadequate|constrain)\w*\b/i;
+
+function contentWords(text: string): Set<string> {
+  const words = withoutNumberLabels(flat(text)).replace(/(?<=\d),(?=\d)/g, "").match(CONTENT_WORD) ?? [];
+  return new Set(words
+    .filter((word) => word.length > 1 || /^\d$/.test(word))
+    .filter((word) => !STOP.has(word) && !CLAIM_STOP.has(word))
+    .map((word) => word.replace(/(?<=.{3})s$/, "").slice(0, 6)));
+}
+
+/** A review cue for claims whose wording or requested aspect is poorly supported by their evidence. */
+export function overclaimFlag(sentence: string, quote: string, passage: string, aspect = ""): typeof OVERCLAIM_FLAG | undefined {
+  const key = contentWords(sentence);
+  const evidence = contentWords(`${quote} ${passage}`);
+  const matched = [...key].filter((word) => evidence.has(word)).length;
+  if (matched * 2 < key.size) return OVERCLAIM_FLAG;
+
+  // A funding statement can be quoted verbatim yet still fail to show a limitation.
+  if (/\blimitations?\b/i.test(aspect) && FUNDING.test(sentence) && !LIMITATION.test(`${sentence} ${quote}`)) return OVERCLAIM_FLAG;
+}
 
 /** The passages that best match a question (BM25 over word stems). */
 export function relevantPassages(doc: ReadableDocument, question: string, n = 6): Passage[] {
