@@ -1,0 +1,334 @@
+{
+  "id": "robins-i",
+  "name": "ROBINS-I V2",
+  "fullName": "Risk Of Bias In Non-randomized Studies of Interventions, version 2 (follow-up studies)",
+  "version": "2 (launch version, 22 November 2024; follow-up studies)",
+  "designs": "Non-randomized follow-up (cohort) studies of interventions",
+  "source": "https://www.riskofbias.info/",
+  "paper": "https://doi.org/10.1136/bmj.i4919",
+  "licence": "The tool and its question text are CC BY-NC-ND 4.0. This file holds only the structure and the decision rules, written in our own words. The question text is not included: download the official tool and point the program at your own copy.",
+  "notes": [
+    "Domain 5 (missing data): the copy of the tool we read has an empty page where the algorithm figure should be, so no algorithm is shipped for it. You judge that domain yourself (the screen asks for a level and a reason).",
+    "The preliminary questions (which confounders matter, the target trial, the screening that can end an assessment at Critical) are not part of this file. Set a domain or the overall judgement yourself if screening ends the assessment.",
+    "Domains 1 and 4 have two variants. Pick the one that matches your assessment: domain 1 variant A when baseline confounding only is addressed, variant B when follow-up time is split by the intervention received; domain 4 'assignment' or 'adhering' depending on the effect of interest."
+  ],
+  "levels": [
+    { "id": "low", "label": "Low risk of bias", "short": "Low", "symbol": "+", "color": "#2e9e5b" },
+    { "id": "low-except-confounding", "label": "Low risk of bias except for concerns about uncontrolled confounding", "short": "Low (confounding)", "symbol": "+", "color": "#9bc53d" },
+    { "id": "moderate", "label": "Moderate risk of bias", "short": "Moderate", "symbol": "!", "color": "#e8b923" },
+    { "id": "serious", "label": "Serious risk of bias", "short": "Serious", "symbol": "x", "color": "#d6453d" },
+    { "id": "critical", "label": "Critical risk of bias", "short": "Critical", "symbol": "xx", "color": "#2b2b2b" }
+  ],
+  "overall": {
+    "rule": "worst",
+    "hints": [
+      { "level": "moderate", "min": 2, "text": "Several domains are at Moderate. The guidance says this can add up to Serious overall. This is your call: set the overall judgement yourself if you decide so." },
+      { "level": "serious", "min": 2, "text": "Several domains are at Serious. The guidance says this can add up to Critical overall. This is your call: set the overall judgement yourself if you decide so." }
+    ]
+  },
+  "domains": [
+    {
+      "id": "d1",
+      "name": "Bias due to confounding",
+      "variants": [
+        {
+          "id": "baseline",
+          "label": "Variant A: baseline confounding",
+          "questions": [
+            { "id": "1.1", "answers": ["Y", "PY", "WN", "SN", "NI"] },
+            { "id": "1.2", "answers": ["Y", "PY", "WN", "SN", "NI"] },
+            { "id": "1.3", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "1.4", "answers": ["Y", "PY", "PN", "N"] }
+          ],
+          "parts": [
+            {
+              "id": "main",
+              "start": "controlled",
+              "nodes": {
+                "controlled": { "ask": "1.1", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "postA" }, { "if": { "on": ["WN"] }, "to": "postB" }, { "if": { "on": ["SN", "NI"] }, "to": "negLeft" } ] },
+                "postA": { "ask": "1.3", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "negBottom" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "validA" } ] },
+                "validA": { "ask": "1.2", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "negTop" }, { "if": { "on": ["WN"] }, "to": "negMid" }, { "if": { "on": ["SN", "NI"] }, "to": "=serious" } ] },
+                "postB": { "ask": "1.3", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "negBottom" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "validB" } ] },
+                "validB": { "ask": "1.2", "branches": [ { "if": { "on": ["Y", "PY", "WN"] }, "to": "negMid" }, { "if": { "on": ["SN", "NI"] }, "to": "=serious" } ] },
+                "negTop": { "ask": "1.4", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low-except-confounding" }, { "if": { "on": ["Y", "PY"] }, "to": "=serious" } ] },
+                "negMid": { "ask": "1.4", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=moderate" }, { "if": { "on": ["Y", "PY"] }, "to": "=serious" } ] },
+                "negLeft": { "ask": "1.4", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=serious" }, { "if": { "on": ["Y", "PY"] }, "to": "=critical" } ] },
+                "negBottom": { "ask": "1.4", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=critical" }, { "if": { "on": ["N", "PN"] }, "to": "validBottom" } ] },
+                "validBottom": { "ask": "1.2", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=serious" }, { "if": { "on": ["WN", "SN", "NI"] }, "to": "=critical" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        },
+        {
+          "id": "time-varying",
+          "label": "Variant B: baseline and time-varying confounding",
+          "questions": [
+            { "id": "1.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "1.2", "answers": ["NA", "Y", "PY", "WN", "SN", "NI"] },
+            { "id": "1.3", "answers": ["NA", "Y", "PY", "WN", "SN", "NI"] },
+            { "id": "1.4", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "1.5", "answers": ["NA", "Y", "PY", "PN", "N"] }
+          ],
+          "parts": [
+            {
+              "id": "main",
+              "start": "method",
+              "nodes": {
+                "method": { "ask": "1.1", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "controlled" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "post" } ] },
+                "controlled": { "ask": "1.2", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "validA" }, { "if": { "on": ["WN"] }, "to": "validB" }, { "if": { "on": ["SN", "NI"] }, "to": "negBottom" } ] },
+                "validA": { "ask": "1.3", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "negTop" }, { "if": { "on": ["WN"] }, "to": "negMid" }, { "if": { "on": ["SN", "NI"] }, "to": "=serious" } ] },
+                "validB": { "ask": "1.3", "branches": [ { "if": { "on": ["Y", "PY", "WN"] }, "to": "negMid" }, { "if": { "on": ["SN", "NI"] }, "to": "=serious" } ] },
+                "post": { "ask": "1.4", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=critical" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "negBottom" } ] },
+                "negTop": { "ask": "1.5", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low-except-confounding" }, { "if": { "on": ["Y", "PY"] }, "to": "=serious" } ] },
+                "negMid": { "ask": "1.5", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=moderate" }, { "if": { "on": ["Y", "PY"] }, "to": "=serious" } ] },
+                "negBottom": { "ask": "1.5", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=serious" }, { "if": { "on": ["Y", "PY"] }, "to": "=critical" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "name": "Bias in classification of interventions",
+      "variants": [
+        {
+          "id": "main",
+          "label": "",
+          "questions": [
+            { "id": "2.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.2", "answers": ["NA", "SY", "WY", "PN", "N", "NI"] },
+            { "id": "2.3", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.4", "answers": ["SY", "WY", "PN", "N", "NI"] },
+            { "id": "2.5", "answers": ["NA", "Y", "PY", "WN", "SN", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "main",
+              "start": "after-start",
+              "nodes": {
+                "after-start": { "ask": "2.1", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "recorded" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "included" } ] },
+                "recorded": { "ask": "2.3", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "outcomeA" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "outcomeB" } ] },
+                "outcomeA": { "ask": "2.4", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "correctA" }, { "if": { "on": ["WY", "NI"] }, "to": "correctB" }, { "if": { "on": ["SY"] }, "to": "=serious" } ] },
+                "correctA": { "ask": "2.5", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=low" }, { "if": { "on": ["WN", "NI"] }, "to": "=moderate" }, { "if": { "on": ["SN"] }, "to": "=serious" } ] },
+                "correctB": { "ask": "2.5", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=moderate" }, { "if": { "on": ["WN", "SN", "NI"] }, "to": "=serious" } ] },
+                "outcomeB": { "ask": "2.4", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "correctB" }, { "if": { "on": ["WY", "NI"] }, "to": "correctC" }, { "if": { "on": ["SY"] }, "to": "=critical" } ] },
+                "correctC": { "ask": "2.5", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=moderate" }, { "if": { "on": ["WN", "SN", "NI"] }, "to": "=serious" } ] },
+                "included": { "ask": "2.2", "branches": [ { "if": { "on": ["SY"] }, "to": "=critical" }, { "if": { "on": ["N", "PN", "WY", "NI"] }, "to": "outcomeC" } ] },
+                "outcomeC": { "ask": "2.4", "branches": [ { "if": { "on": ["SY"] }, "to": "=critical" }, { "if": { "on": ["N", "PN", "WY", "NI"] }, "to": "=serious" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "name": "Bias in selection of participants into the study (or into the analysis)",
+      "variants": [
+        {
+          "id": "main",
+          "label": "",
+          "questions": [
+            { "id": "3.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "3.2", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "3.3", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "3.4", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "3.5", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "3.6", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "3.7", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "3.8", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "3.9", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "3.10", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "immortal-time",
+              "start": "def",
+              "nodes": {
+                "def": { "ask": "3.1", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["Y", "PY"] }, "to": "excluded" }, { "if": { "on": ["NI"] }, "to": "=moderate" } ] },
+                "excluded": { "ask": "3.2", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["Y", "PY"] }, "to": "=serious" }, { "if": { "on": ["NI"] }, "to": "=moderate" } ] }
+              }
+            },
+            {
+              "id": "prevalent-users",
+              "skipIfNA": true,
+              "start": "coincide",
+              "nodes": {
+                "coincide": { "ask": "3.3", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=low" }, { "if": { "on": ["NI"] }, "to": "=moderate" }, { "if": { "on": ["N", "PN"] }, "to": "constant" } ] },
+                "constant": { "ask": "3.4", "branches": [ { "if": { "on": ["Y", "PY", "NI"] }, "to": "=moderate" }, { "if": { "on": ["N", "PN"] }, "to": "=serious" } ] }
+              }
+            },
+            {
+              "id": "other-selection",
+              "start": "after-start",
+              "nodes": {
+                "after-start": { "ask": "3.5", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["Y", "PY"] }, "to": "assoc" }, { "if": { "on": ["NI"] }, "to": "=moderate" } ] },
+                "assoc": { "ask": "3.6", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["Y", "PY"] }, "to": "influenced" }, { "if": { "on": ["NI"] }, "to": "=moderate" } ] },
+                "influenced": { "ask": "3.7", "branches": [ { "if": { "on": ["N", "PN", "NI"] }, "to": "=moderate" }, { "if": { "on": ["Y", "PY"] }, "to": "=serious" } ] }
+              }
+            },
+            {
+              "id": "severity",
+              "start": "corrected",
+              "nodes": {
+                "corrected": { "ask": "3.8", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=moderate" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "sensitivity" } ] },
+                "sensitivity": { "ask": "3.9", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=moderate" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "severe" } ] },
+                "severe": { "ask": "3.10", "branches": [ { "if": { "on": ["N", "PN", "NI"] }, "to": "=serious" }, { "if": { "on": ["Y", "PY"] }, "to": "=critical" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst", "stages": ["immortal-time", "prevalent-users", "other-selection"], "then": { "when": ["serious"], "part": "severity" } }
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "name": "Bias due to deviations from intended interventions",
+      "variants": [
+        {
+          "id": "assignment",
+          "label": "Effect of assignment to the intervention",
+          "questions": [
+            { "id": "4.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "4.2", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "4.3", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "4.4", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "4.5", "answers": ["Y", "PY", "WN", "SN", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "deviations",
+              "start": "context",
+              "nodes": {
+                "context": { "ask": "4.1", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["NI"] }, "to": "=moderate" }, { "if": { "on": ["Y", "PY"] }, "to": "engaging" } ] },
+                "engaging": { "ask": ["4.2", "4.3"], "branches": [ { "if": { "any": ["Y", "PY"] }, "to": "affect" }, { "if": { "all": ["NA", "N", "PN", "NI"] }, "to": "=low" } ] },
+                "affect": { "ask": "4.4", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=moderate" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "=serious" } ] }
+              }
+            },
+            {
+              "id": "analysis",
+              "start": "appropriate",
+              "nodes": {
+                "appropriate": { "ask": "4.5", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=low" }, { "if": { "on": ["WN", "NI"] }, "to": "=moderate" }, { "if": { "on": ["SN"] }, "to": "=serious" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst", "escalate": [ { "level": "serious", "min": 2, "to": "critical" } ] }
+        },
+        {
+          "id": "adhering",
+          "label": "Effect of adhering to the intervention",
+          "questions": [
+            { "id": "4.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "4.2", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "4.3", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "main",
+              "start": "adhered",
+              "nodes": {
+                "adhered": { "ask": "4.1", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=low" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "affect" } ] },
+                "affect": { "ask": "4.2", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "analysis" } ] },
+                "analysis": { "ask": "4.3", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=moderate" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "=serious" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "name": "Bias due to missing data",
+      "variants": [
+        {
+          "id": "main",
+          "label": "",
+          "manual": true,
+          "questions": [
+            { "id": "5.1", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "5.2", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "5.3", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "5.4", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "5.5", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "5.6", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "5.7", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "5.8", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "5.9", "answers": ["NA", "Y", "PY", "WN", "SN", "PN", "N", "NI"] },
+            { "id": "5.10", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "5.11", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] }
+          ],
+          "parts": [],
+          "combine": { "rule": "worst" }
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "name": "Bias arising from measurement of the outcome",
+      "variants": [
+        {
+          "id": "main",
+          "label": "",
+          "questions": [
+            { "id": "6.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "6.2", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "6.3", "answers": ["NA", "SY", "WY", "PN", "N", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "main",
+              "start": "differs",
+              "nodes": {
+                "differs": { "ask": "6.1", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=serious" }, { "if": { "on": ["N", "PN"] }, "to": "awareA" }, { "if": { "on": ["NI"] }, "to": "awareB" } ] },
+                "awareA": { "ask": "6.2", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "influencedA" } ] },
+                "influencedA": { "ask": "6.3", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["WY", "NI"] }, "to": "=moderate" }, { "if": { "on": ["SY"] }, "to": "=serious" } ] },
+                "awareB": { "ask": "6.2", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=moderate" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "influencedB" } ] },
+                "influencedB": { "ask": "6.3", "branches": [ { "if": { "on": ["WY", "N", "PN", "NI"] }, "to": "=moderate" }, { "if": { "on": ["SY"] }, "to": "=serious" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        }
+      ]
+    },
+    {
+      "id": "d7",
+      "name": "Bias in selection of the reported result",
+      "variants": [
+        {
+          "id": "main",
+          "label": "",
+          "questions": [
+            { "id": "7.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "7.2", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "7.3", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "7.4", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "main",
+              "start": "plan",
+              "nodes": {
+                "plan": { "ask": "7.1", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=low" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "selected" } ] },
+                "selected": { "ask": ["7.2", "7.3", "7.4"], "branches": [
+                  { "if": { "count": { "in": ["Y", "PY"], "min": 2 } }, "to": "=critical" },
+                  { "if": { "count": { "in": ["Y", "PY"], "min": 1 } }, "to": "=serious" },
+                  { "if": { "all": ["NI"] }, "to": "=serious" },
+                  { "if": { "all": ["NA", "N", "PN"] }, "to": "=low" },
+                  { "if": { "else": true }, "to": "=moderate" }
+                ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        }
+      ]
+    }
+  ]
+}

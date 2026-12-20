@@ -1,0 +1,205 @@
+{
+  "id": "rob2",
+  "name": "RoB 2",
+  "fullName": "Cochrane risk-of-bias tool for randomized trials, version 2",
+  "version": "22 August 2019 (parallel-group trials)",
+  "designs": "Randomized trials",
+  "source": "https://www.riskofbias.info/welcome/rob-2-0-tool",
+  "paper": "https://doi.org/10.1136/bmj.l4898",
+  "licence": "The tool and its question text are CC BY-NC-ND 4.0. This file holds only the structure and the decision rules, written in our own words. The question text is not included: download the official tool and point the program at your own copy.",
+  "levels": [
+    { "id": "low", "label": "Low risk of bias", "short": "Low", "symbol": "+", "color": "#2e9e5b" },
+    { "id": "some-concerns", "label": "Some concerns", "short": "Some concerns", "symbol": "!", "color": "#e8b923" },
+    { "id": "high", "label": "High risk of bias", "short": "High", "symbol": "x", "color": "#d6453d" }
+  ],
+  "overall": {
+    "rule": "worst",
+    "hints": [
+      { "level": "some-concerns", "min": 2, "text": "Several domains have some concerns. The guidance says reviewers may judge the result High overall when that lowers confidence in it substantially. This is your call: set the overall judgement yourself if you decide so." }
+    ]
+  },
+  "domains": [
+    {
+      "id": "d1",
+      "name": "Bias arising from the randomization process",
+      "variants": [
+        {
+          "id": "main",
+          "label": "",
+          "questions": [
+            { "id": "1.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "1.2", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "1.3", "answers": ["Y", "PY", "PN", "N", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "main",
+              "start": "conceal",
+              "nodes": {
+                "conceal": { "ask": "1.2", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "random" }, { "if": { "on": ["NI"] }, "to": "imbalanceNI" }, { "if": { "on": ["N", "PN"] }, "to": "=high" } ] },
+                "random": { "ask": "1.1", "branches": [ { "if": { "on": ["Y", "PY", "NI"] }, "to": "imbalance" }, { "if": { "on": ["N", "PN"] }, "to": "=some-concerns" } ] },
+                "imbalance": { "ask": "1.3", "branches": [ { "if": { "on": ["N", "PN", "NI"] }, "to": "=low" }, { "if": { "on": ["Y", "PY"] }, "to": "=some-concerns" } ] },
+                "imbalanceNI": { "ask": "1.3", "branches": [ { "if": { "on": ["N", "PN", "NI"] }, "to": "=some-concerns" }, { "if": { "on": ["Y", "PY"] }, "to": "=high" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "name": "Bias due to deviations from the intended interventions",
+      "variants": [
+        {
+          "id": "assignment",
+          "label": "Effect of assignment to the intervention (intention to treat)",
+          "questions": [
+            { "id": "2.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.2", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.3", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.4", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.5", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.6", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.7", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "blinding-and-deviations",
+              "start": "aware",
+              "nodes": {
+                "aware": { "ask": ["2.1", "2.2"], "branches": [ { "if": { "all": ["N", "PN"] }, "to": "=low" }, { "if": { "any": ["Y", "PY", "NI"] }, "to": "context" } ] },
+                "context": { "ask": "2.3", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["NI"] }, "to": "=some-concerns" }, { "if": { "on": ["Y", "PY"] }, "to": "affect" } ] },
+                "affect": { "ask": "2.4", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=some-concerns" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "balanced" } ] },
+                "balanced": { "ask": "2.5", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=some-concerns" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "=high" } ] }
+              }
+            },
+            {
+              "id": "analysis",
+              "start": "analysis",
+              "nodes": {
+                "analysis": { "ask": "2.6", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=low" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "impact" } ] },
+                "impact": { "ask": "2.7", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=some-concerns" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "=high" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        },
+        {
+          "id": "adhering",
+          "label": "Effect of adhering to the intervention (per protocol)",
+          "questions": [
+            { "id": "2.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.2", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.3", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.4", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.5", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "2.6", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "main",
+              "start": "aware",
+              "nodes": {
+                "aware": { "ask": ["2.1", "2.2"], "branches": [ { "if": { "all": ["N", "PN"] }, "to": "implementation" }, { "if": { "any": ["Y", "PY", "NI"] }, "to": "balanced" } ] },
+                "balanced": { "ask": "2.3", "branches": [ { "if": { "on": ["NA", "Y", "PY"] }, "to": "implementation" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "analysis" } ] },
+                "implementation": { "ask": ["2.4", "2.5"], "branches": [ { "if": { "all": ["NA", "N", "PN"] }, "to": "=low" }, { "if": { "any": ["Y", "PY", "NI"] }, "to": "analysis" } ] },
+                "analysis": { "ask": "2.6", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=some-concerns" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "=high" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "name": "Bias due to missing outcome data",
+      "variants": [
+        {
+          "id": "main",
+          "label": "",
+          "questions": [
+            { "id": "3.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "3.2", "answers": ["NA", "Y", "PY", "PN", "N"] },
+            { "id": "3.3", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "3.4", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "main",
+              "start": "complete",
+              "nodes": {
+                "complete": { "ask": "3.1", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=low" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "evidence" } ] },
+                "evidence": { "ask": "3.2", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=low" }, { "if": { "on": ["N", "PN"] }, "to": "depend" } ] },
+                "depend": { "ask": "3.3", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "likely" } ] },
+                "likely": { "ask": "3.4", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=some-concerns" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "=high" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "name": "Bias in measurement of the outcome",
+      "variants": [
+        {
+          "id": "main",
+          "label": "",
+          "questions": [
+            { "id": "4.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "4.2", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "4.3", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "4.4", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] },
+            { "id": "4.5", "answers": ["NA", "Y", "PY", "PN", "N", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "main",
+              "start": "method",
+              "nodes": {
+                "method": { "ask": "4.1", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=high" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "differ" } ] },
+                "differ": { "ask": "4.2", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=high" }, { "if": { "on": ["N", "PN"] }, "to": "awareA" }, { "if": { "on": ["NI"] }, "to": "awareB" } ] },
+                "awareA": { "ask": "4.3", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "couldA" } ] },
+                "couldA": { "ask": "4.4", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=low" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "likelyA" } ] },
+                "likelyA": { "ask": "4.5", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=some-concerns" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "=high" } ] },
+                "awareB": { "ask": "4.3", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=some-concerns" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "couldB" } ] },
+                "couldB": { "ask": "4.4", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=some-concerns" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "likelyB" } ] },
+                "likelyB": { "ask": "4.5", "branches": [ { "if": { "on": ["N", "PN"] }, "to": "=some-concerns" }, { "if": { "on": ["Y", "PY", "NI"] }, "to": "=high" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "name": "Bias in selection of the reported result",
+      "variants": [
+        {
+          "id": "main",
+          "label": "",
+          "questions": [
+            { "id": "5.1", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "5.2", "answers": ["Y", "PY", "PN", "N", "NI"] },
+            { "id": "5.3", "answers": ["Y", "PY", "PN", "N", "NI"] }
+          ],
+          "parts": [
+            {
+              "id": "main",
+              "start": "multiple",
+              "nodes": {
+                "multiple": { "ask": ["5.2", "5.3"], "branches": [ { "if": { "any": ["Y", "PY"] }, "to": "=high" }, { "if": { "all": ["N", "PN"] }, "to": "plan" }, { "if": { "else": true }, "to": "=some-concerns" } ] },
+                "plan": { "ask": "5.1", "branches": [ { "if": { "on": ["Y", "PY"] }, "to": "=low" }, { "if": { "on": ["N", "PN", "NI"] }, "to": "=some-concerns" } ] }
+              }
+            }
+          ],
+          "combine": { "rule": "worst" }
+        }
+      ]
+    }
+  ]
+}
