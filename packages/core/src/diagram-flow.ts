@@ -132,7 +132,7 @@ export function checkConsort(c: ConsortCounts, id = "consort-flow"): DiagramIssu
 
 /** Labels to compare with the published figure; the templates are revised from time to time. */
 const LABEL_NOTES: Record<FlowKind, string> = {
-  prisma: "The box labels follow the wording of the PRISMA 2020 flow diagram templates for new reviews, both versions (databases and registers only, and with other sources); compare them with the published figure before submission.",
+  prisma: "The box labels follow the wording of the PRISMA 2020 flow diagram templates for new reviews, both versions (databases and registers only, and with other sources); compare them with the published figure before submission. * Report counts for each database or register if practicable; ** state how many records were excluded by a human vs automation tools, if used.",
   consort: "Check the box labels against the published Figure 1 of the CONSORT 2025 statement before submission: the labels follow its wording, but the template is revised from time to time.",
 };
 

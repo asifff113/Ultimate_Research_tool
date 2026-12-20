@@ -72,7 +72,7 @@
         },
         {
           "id": "f1",
-          "label": "Followed up",
+          "label": "Follow-up",
           "sub": "lost: n = 10",
           "icon": "calendar",
           "stage": "fu",
@@ -82,7 +82,7 @@
         },
         {
           "id": "f2",
-          "label": "Followed up",
+          "label": "Follow-up",
           "sub": "lost: n = 12",
           "icon": "calendar",
           "stage": "fu",
@@ -92,7 +92,7 @@
         },
         {
           "id": "an1",
-          "label": "Analysed",
+          "label": "Analysed for primary outcome",
           "sub": "n = 140",
           "icon": "statistics",
           "stage": "an",
@@ -102,7 +102,7 @@
         },
         {
           "id": "an2",
-          "label": "Analysed",
+          "label": "Analysed for primary outcome",
           "sub": "n = 138",
           "icon": "statistics",
           "stage": "an",
