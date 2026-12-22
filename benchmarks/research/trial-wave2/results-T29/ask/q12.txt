@@ -1,0 +1,22 @@
+How many students were interviewed, and from how many sixth forms?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+A total of 18 students were interviewed across the two sixth forms. [1] The sample came from two sixth forms in one town. [2]
+
+  [1] Students Describing Sleep and Exam Stress: An Interview Study (2023)
+      "We interviewed 18 students across the two sixth forms."
+      — Results [P8]
+
+  [2] Students Describing Sleep and Exam Stress: An Interview Study (2023)
+      "The sample came from two sixth forms in one town"
+      — Limitations [P12]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220070755-3dca42. Conversation t-20261220070743-699e42 (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q12.md
+
+--- stderr ---

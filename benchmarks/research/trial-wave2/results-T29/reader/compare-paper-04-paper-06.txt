@@ -1,0 +1,47 @@
+› Model: ollama / gemma4:12b (local)
+› Reading paper A of 2
+› Reading paper B of 2
+
+A. paper-04.md
+
+B. paper-06.md
+
+Research question
+  A: The study investigated whether irregular bedtimes are associated with lower final grades among sixth-form students.
+     "asked whether irregular bedtimes go with lower final grades." — Abstract [P1]
+  B: The study aimed to test if irregular bedtimes are linked to lower grades in first-year university students.
+     "We set out to test the same idea in a first-year university population." — Introduction [P4]
+
+Data
+  A: not found
+  B: The data consisted of bedtime regularity and module grades from 658 first-year students across three campuses.
+     "We enrolled 658 first-year students at three university campuses and measured how regular their bedtimes were over the autumn term." — Abstract [P1]
+
+Method
+  A: not found
+  B: The study was a cohort study that used standard deviation of bedtimes as a measure of regularity.
+     "This study is a cohort study. ... We measured bedtime regularity each week through a short app, using the standard deviation of bedtimes across the week." — Methods [P5]
+
+Main result
+  A: Students with the most irregular bedtimes scored lower than those in the most regular quarter.
+     "Students with the most irregular bedtimes scored lower than students in the most regular quarter" — Abstract [P1]
+  B: Students with irregular bedtimes had grades that were lower by an average of 1.4 points compared to those with regular bedtimes.
+     "The adjusted gap was 1.4 grade points (95% CI 0.2 to 2.6; p = 0.02) in favour of the most regular quarter." — Results [P8]
+
+Limitations
+  A: The study was supported by a grant from the Penhallow Trust. [check: says more than its quote]
+     "The study was supported by a grant from the Penhallow Trust." — Limitations [P14]
+  B: Limitations include self-reported bedtime data and a sample limited to one university group. [check: says more than its quote]
+     "Bedtimes were recorded by students, which may lead to missed entries. The sample came from three campuses of one university group." — Limitations [P13]
+
+Where they differ
+• Paper A focuses on sixth-form students while paper B focuses on first-year university students. (A: Research question; B: Research question)
+• The results in paper A compare the most irregular to the most regular quarter, whereas paper B provides a specific average difference of 1.4 points. [check: says more than its quote] (A: Main result; B: Main result)
+• Paper A mentions funding from the Penhallow Trust while paper B identifies limitations regarding self-reported data and sample size. [check: says more than its quote] (A: Limitations; B: Limitations)
+
+2 cell(s) from the model were refused (its quote was not in that paper, or came from another paper, or had a number the passage lacks) and show "not found".
+
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\reader\compare-paper-04-paper-06.md
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\reader\compare-paper-04-paper-06.csv
+
+--- stderr ---

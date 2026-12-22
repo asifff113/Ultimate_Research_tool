@@ -43,7 +43,7 @@ function mxCellHtml(w, col, cell) {
   else if (cell.status === "dropped") body = `<span class="muted">not found (dropped)</span>`;
   else body = esc(mxShort(cell.value, 90) || "(empty)");
   const marks = !cell ? "" : [
-    mxFlagged(cell) ? `<span class="badge remote" title="${esc(cell.flags.join("; "))}">check table or figure</span>` : "",
+    ...cell.flags.map((flag) => `<span class="badge remote">${esc(flag)}</span>`),
     cell.status === "checked by you" ? `<span class="badge local">checked</span>` : "",
     cell.status === "edited by you" ? `<span class="badge revise">edited</span>` : "",
   ].join(" ");
@@ -65,7 +65,7 @@ function mxDetail() {
   const col = MX.data.matrix.columns.find((c) => c.id === d.col);
   const where = [cell.section, cell.page ? `page ${cell.page}` : "", cell.fromAbstract ? "title or abstract" : cell.passage].filter(Boolean).join(", ");
   return `<div class="card"><div class="row"><h2 style="margin:0">${esc(col?.name ?? d.col)}</h2><span class="muted">${esc(d.title)}</span><div class="spacer"></div><span class="badge">${esc(cell.status)}</span></div>
-    ${cell.flags.map((f) => `<div class="hint" style="color:var(--warn)">${esc(f)}. Models read tables and figures worst: look at the original before you trust this value.</div>`).join("")}
+    ${cell.flags.map((f) => `<div class="hint" style="color:var(--warn)">${esc(f)}. Read the quote and passage to check this value.</div>`).join("")}
     ${cell.status === "extracted" || cell.status === "checked by you" || cell.status === "edited by you" ? `<p style="font-size:18px;margin:10px 0">${esc(cell.value) || '<span class="muted">(empty)</span>'}</p>` : `<p class="muted">${esc(cell.status === "dropped" ? `Not found (dropped): ${cell.detail}` : cell.detail || "Not found.")}</p>`}
     ${cell.quote ? `<blockquote>${passage ? mxMark(passage.text, cell.quote) : esc(cell.quote)}<div class="muted">${esc(where)}${cell.fromAbstract ? " · the full text was not used" : ""}</div></blockquote>` : ""}
     ${cell.rejected ? `<details><summary class="muted">What the model said, and why it was refused</summary><p>Value: ${esc(cell.rejected.value)}</p><blockquote>${esc(cell.rejected.quote)}</blockquote></details>` : ""}

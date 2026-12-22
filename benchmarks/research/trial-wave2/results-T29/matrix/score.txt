@@ -1,0 +1,32 @@
+                            equal        more     partial   deviating      missed    inventednotFoundBoth
+Study design                   11           0           0           0           1           0           0
+Population                      6           3           2           0           1           0           0
+Sample size                     8           0           3           0           0           0           1
+Intervention                    3           0           6           3           0           0           0
+Comparator                      8           2           0           0           0           0           2
+Main outcome                    9           0           2           1           0           0           0
+Effect size with CI             0           6           2           3           0           0           1
+Follow-up                       2           0           2           2           5           0           1
+Funding                         6           1           0           0           2           0           3
+All columns                    53          12          17           9           9           0           8
+Not scored (no gold column): Limitations stated by the authors.
+
+To look at:
+  work 3, Follow-up: deviating  value "2 weeks" / gold "delayed retest after two weeks"
+  work 4, Follow-up: missed  value "" / gold "enrolment to final exams on a two-year course"
+  work 5, Funding: missed  value "" / gold "no external funding"
+  work 6, Follow-up: missed  value "" / gold "one academic year"
+  work 7, Intervention: deviating  value "short sleep and high reported stress" / gold "short sleep, under six hours on school nights"
+  work 7, Effect size with CI: deviating  value "1.6 (95% CI 1.2 to 2.1; p = 0.003)" / gold "relative risk 1.6"
+  work 7, Follow-up: missed  value "" / gold "to the end of the academic year"
+  work 8, Intervention: deviating  value "later bedtime" / gold "self-reported bedtime on a weekday"
+  work 8, Funding: missed  value "" / gold "department's own budget"
+  work 9, Effect size with CI: deviating  value "2 or more hours after 9 pm | 1.8 | 1.3 to 2.5" / gold "odds ratio 1.8"
+  work 9, Follow-up: missed  value "" / gold "no follow-up, one survey"
+  work 10, Intervention: deviating  value "qualitative study" / gold "how students talk about sleep in the run-up to exams"
+  work 10, Main outcome: deviating  value "how final-year students talk about sleep in the run-up to exams" / gold "sleep as given up, protected, or felt guilty about"
+  work 10, Follow-up: deviating  value "4 weeks" / gold "two interview rounds, four weeks apart"
+  work 11, Effect size with CI: deviating  value "0.31 (95% CI 0.12 to 0.50)" / gold "pooled standardised mean difference of 0.31"
+  work 12, Study design: missed  value "" / gold "simulation"
+  work 12, Population: missed  value "" / gold "synthetic students"
+  work 12, Follow-up: missed  value "" / gold "one simulated academic year"

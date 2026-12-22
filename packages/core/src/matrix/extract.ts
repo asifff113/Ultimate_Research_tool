@@ -5,12 +5,12 @@
 // What fails becomes "dropped" with the reason, never a guess. A cell you ticked or edited is never touched.
 
 import { z } from "zod";
-import { groundClaims, hashPrompt, recordRun, type ClaimInput, type GroundedClaim } from "../grounding/index.ts";
+import { groundClaims, hashPrompt, normalizeNumberUnit, overclaimFlag, recordRun, type ClaimInput, type GroundedClaim } from "../grounding/index.ts";
 import type { Library, LicenseFilter } from "../library/index.ts";
 import type { LibraryWork } from "../library/model.ts";
 import type { ChatModel } from "../llm.ts";
 import { structured } from "../llm.ts";
-import { FLAG_TABLE, isYours, typeHint, type ExtractedCell, type Column, type Matrix } from "./model.ts";
+import { FLAG_TABLE, FOLLOW_UP_TERMS, SAMPLE_SIZE_TERMS, extractionInstruction, isYours, typeHint, type ExtractedCell, type Column, type Matrix } from "./model.ts";
 import { readMatrix, updateMatrix } from "./store.ts";
 import { looksLikeTableOrFigure } from "./table.ts";
 
@@ -53,7 +53,8 @@ interface Context {
 
 /** The passages shown to the model for a group of columns: the best chunks per column, in reading order, then the abstract. */
 function contextFor(lib: Library, work: LibraryWork, cols: Column[], o: Required<Pick<ExtractOptions, "perColumn" | "budget">> & Pick<ExtractOptions, "licensed">): Context {
-  const lists = cols.map((c) => lib.search(`${c.name} ${c.instruction} ${c.options.join(" ")}`, { workIds: [work.id], limit: o.perColumn, ...(o.licensed === undefined ? {} : { licensed: o.licensed }) }));
+  const terms: Record<string, string> = { "sample-size": SAMPLE_SIZE_TERMS, "follow-up": FOLLOW_UP_TERMS };
+  const lists = cols.map((c) => lib.search(`${c.name} ${extractionInstruction(c)} ${c.options.join(" ")} ${terms[c.id] ?? ""}`, { workIds: [work.id], limit: o.perColumn, ...(o.licensed === undefined ? {} : { licensed: o.licensed }) }));
   const picked = new Map<number, (typeof lists)[number][number]>();
   let chars = 0;
   for (let rank = 0; rank < o.perColumn; rank++) {
@@ -90,7 +91,10 @@ function contextFor(lib: Library, work: LibraryWork, cols: Column[], o: Required
 }
 
 function promptFor(work: LibraryWork, cols: Column[], ctx: Context): { system: string; user: string } {
-  const columns = cols.map((c, i) => `${i + 1}. column id "${c.id}": ${c.name}${c.instruction ? ` — find ${c.instruction}` : ""}. Answer as ${typeHint(c)}.`).join("\n");
+  const columns = cols.map((c, i) => {
+    const instruction = extractionInstruction(c);
+    return `${i + 1}. column id "${c.id}": ${c.name}${instruction ? ` — find ${instruction}` : ""}. Answer as ${typeHint(c)}.`;
+  }).join("\n");
   return {
     system: SYSTEM,
     user: `Paper: ${work.title}
@@ -114,7 +118,10 @@ For every column give: column (its id), found (true or false), value, quote, pas
 export function fitType(c: Column, raw: string): { ok: true; value: string } | { ok: false; detail: string } {
   const v = raw.trim();
   if (c.type === "number") return /^[-−+]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*%?$/.test(v) ? { ok: true, value: v } : { ok: false, detail: `"${v}" is not a number, which this column asks for.` };
-  if (c.type === "number-unit") return /\d/.test(v) && /[\p{L}%°]/u.test(v) ? { ok: true, value: v } : { ok: false, detail: `"${v}" is not a number with a unit, which this column asks for.` };
+  if (c.type === "number-unit") {
+    const value = normalizeNumberUnit(v);
+    return /\d/.test(value) && /[\p{L}%°]/u.test(value) ? { ok: true, value } : { ok: false, detail: `"${v}" is not a number with a unit, which this column asks for.` };
+  }
   if (c.type === "yes-no") {
     const t = v.toLowerCase().replace(/[.!]+$/, "");
     if (["yes", "true", "y"].includes(t)) return { ok: true, value: "yes" };
@@ -142,7 +149,8 @@ function cellFrom(c: Column, said: z.infer<typeof Reply>["cells"][number] | unde
     return { ...blank("dropped", "wrong-type", fit.detail, time), rejected, runId };
   }
   const p = g.passage!;
-  const flags = looksLikeTableOrFigure(g.quote, p.text, p.section) ? [FLAG_TABLE] : [];
+  const flag = g.flag ?? overclaimFlag(said.value, g.quote, p.text, c.name);
+  const flags = [looksLikeTableOrFigure(g.quote, p.text, p.section) ? FLAG_TABLE : undefined, flag].filter((f) => f !== undefined);
   return { value: fit.value, quote: g.quote, passage: p.passage, section: p.section, page: p.page, fileId: p.fileId, fileName: p.fileName, fromAbstract: p.fromAbstract, source: p.source, license: p.license, status: "extracted", reason: "", detail: p.fromAbstract ? "Quoted from the title or abstract; the full text was not used." : "The quote is in the work's text and the numbers are in its passage.", flags, rejected: null, runId, time, history: [] };
 }
 

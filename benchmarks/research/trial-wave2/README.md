@@ -24,7 +24,7 @@ node benchmarks/research/trial-wave2/scripts/run-reader.ts     # 9 explanations 
 node benchmarks/research/trial-wave2/scripts/run-search.ts     # no model; BM25 only
 ```
 
-Set `TRIAL_MODEL` to use another model and `TRIAL_WORKSPACE` to choose the workspace folder.
+Set `TRIAL_MODEL` to use another model and `TRIAL_WORKSPACE` to choose the workspace folder. Set `TRIAL_RESULTS` to `benchmarks/research/trial-wave2/results-T29` for the T29 rerun. Use a fresh workspace for each run.
 
 ## Results
 

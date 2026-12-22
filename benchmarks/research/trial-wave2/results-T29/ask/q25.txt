@@ -1,0 +1,27 @@
+Do the late-bedtime cohort table in paper 05 and the bedtime survey in paper 08 point the same way?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Your library does not answer this.
+
+  Later Bedtimes and Exam Scores: A Cross-Sectional Survey — Introduction
+  Bedtime and academic results have been studied in many countries, mostly with children. Fewer studies look at undergraduates, who often set their own hours and may go to bed later for social reasons. Surveys are a quick way to ask a large group about bedtime and results, and they can be repeated each year. We wanted a single snapshot of how bedtime relates to scores in one university. We kept the design simple on purpose: one survey, one time point, and one outcome.
+
+  Later Bedtimes and Exam Scores: A Cross-Sectional Survey — Limitations
+  The survey covered one university, so the results may not generalise to other campuses. Response was voluntary, and students who were doing well may have been more likely to reply. We also could not tell whether late nights reflect choice or timetable, since the survey did not ask about work or lectures. The survey was anonymous, so we could not link answers to records in any way.
+
+  Later Bedtimes and Exam Scores: A Cross-Sectional Survey — Abstract
+  This cross-sectional study used one online survey, which 1,021 undergraduates answered in March. Students who reported a later bedtime also reported lower scores in their most recent assessment. The correlation was small, and the direction was the same across the groups we looked at.
+
+The passages found do not answer the question.
+
+The closest passages are listed below, so you can look for yourself.
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220071403-f02cb2. Conversation t-20261220071356-186b7f (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q25.md
+
+--- stderr ---

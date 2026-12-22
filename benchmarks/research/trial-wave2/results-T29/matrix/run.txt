@@ -1,0 +1,16 @@
+› Model: ollama / gemma4:12b (local)
+› Row 1 of 12: A Short Nap Before Exams: A Randomised Trial in Medical Students
+› Row 2 of 12: A Simulated Model of Sleep Hours and Exam Scores
+› Row 3 of 12: Bedtime Regularity and Exam Results: A Cohort Study
+› Row 4 of 12: Bedtime Regularity and Exam Results: A Follow-Up Cohort
+› Row 5 of 12: Late Bedtimes and Exam Scores in a Regional Sample
+› Row 6 of 12: Later Bedtimes and Exam Scores: A Cross-Sectional Survey
+› Row 7 of 12: Later School Start Times and Exam Scores: A Randomised Trial
+› Row 8 of 12: Screen Use After 9 pm and Sleep Duration in Secondary Schools
+› Row 9 of 12: Sleep Extension and Exam Scores: A Randomised Trial
+› Row 10 of 12: Sleep Interventions and Exam Performance: A Systematic Review
+› Row 11 of 12: Stress, Sleep Habits and Final Results in a First-Year Intake
+› Row 12 of 12: Students Describing Sleep and Exam Stress: An Interview Study
+Done: 12 row(s), 48 model call(s): 102 extracted, 3 dropped, 15 not found.
+
+--- stderr ---

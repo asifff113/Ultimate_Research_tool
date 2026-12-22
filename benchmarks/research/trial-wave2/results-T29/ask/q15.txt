@@ -1,0 +1,18 @@
+What slope did the simulation's fitted line give?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+The average slope across runs was b = 0.42 points per hour (95% CI 0.39 to 0.45). [1]
+
+  [1] A Simulated Model of Sleep Hours and Exam Scores (2026)
+      "The average slope across runs was b = 0.42 points per hour (95% CI 0.39 to 0.45)."
+      — Results [P8]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220070928-89dd2e. Conversation t-20261220070918-51c074 (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q15.md
+
+--- stderr ---

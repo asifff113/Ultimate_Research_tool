@@ -1,0 +1,26 @@
+What was the exam-score effect of starting school later in the trial?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Exam scores did not differ between the two groups. [1] The adjusted difference was 0.3 points, and its confidence interval includes zero. [2] Starting school later did not change exam scores in this trial. [3]
+
+  [1] Later School Start Times and Exam Scores: A Randomised Trial (2025)
+      "Exam scores did not differ between the two groups."
+      — Abstract [P1]
+
+  [2] Later School Start Times and Exam Scores: A Randomised Trial (2025)
+      "The adjusted difference was 0.3 points, and its confidence interval includes zero."
+      — Abstract [P1]
+
+  [3] Later School Start Times and Exam Scores: A Randomised Trial (2025)
+      "Starting school later did not change exam scores in this trial."
+      — Discussion [P10]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220070616-3f826e. Conversation t-20261220070549-35b7ed (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q05.md
+
+--- stderr ---

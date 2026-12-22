@@ -1,0 +1,22 @@
+Which two papers were funded by the Halvorn Fund for Test Research?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Bedtime Regularity and Exam Results: A Follow-Up Cohort: The paper was funded by the Halvorn Fund for Test Research. [1] Sleep Extension and Exam Scores: A Randomised Trial: The study was funded by the Halvorn Fund for Test Research. [2]
+
+  [1] Bedtime Regularity and Exam Results: A Follow-Up Cohort (2025)
+      "Funded by the Halvorn Fund for Test Research."
+      — Limitations [P14]
+
+  [2] Sleep Extension and Exam Scores: A Randomised Trial (2024)
+      "Funded by the Halvorn Fund for Test Research."
+      — Limitations [P14]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220071354-8d7efd. Conversation t-20261220071259-a4aa5c (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q24.md
+
+--- stderr ---

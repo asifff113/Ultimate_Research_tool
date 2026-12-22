@@ -1,0 +1,22 @@
+How many students were randomised in the sleep-extension trial?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+The study randomized 240 first-year undergraduates to a sleep-extension program or their usual schedule. [1] The researchers enrolled 240 students to allow for those who would not sit the exam. [2]
+
+  [1] Sleep Extension and Exam Scores: A Randomised Trial (2024)
+      "We randomised 240 first-year undergraduates at Brackenmoor Polytechnic to a sleep-extension programme or to their usual sleep schedule."
+      — Abstract [P1]
+
+  [2] Sleep Extension and Exam Scores: A Randomised Trial (2024)
+      "We aimed for about 200 students to detect a difference of 4 points with reasonable power, and we enrolled 240 to allow for students who would not sit the exam."
+      — Methods [P8]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220070500-d6a5e4. Conversation t-20261220070423-319230 (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q01.md
+
+--- stderr ---

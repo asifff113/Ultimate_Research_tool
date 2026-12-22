@@ -1,0 +1,22 @@
+Do the sleep-extension trial and the later-start trial agree on the exam-score effect?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Later School Start Times and Exam Scores: A Randomised Trial: The results of the later-start trial did not match those from a sleep extension study at Brackenmoor Polytechnic. [1] Later School Start Times and Exam Scores: A Randomised Trial: Starting school later did not change exam scores in this trial. [2]
+
+  [1] Later School Start Times and Exam Scores: A Randomised Trial (2025)
+      "A trial of sleep extension at Brackenmoor Polytechnic reported a gain of several points, and our result does not match it."
+      — Discussion [P10]
+
+  [2] Later School Start Times and Exam Scores: A Randomised Trial (2025)
+      "Starting school later did not change exam scores in this trial."
+      — Discussion [P10]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220071125-55f494. Conversation t-20261220071030-a71f3e (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q21.md
+
+--- stderr ---

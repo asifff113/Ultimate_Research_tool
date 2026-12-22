@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { documentFrom } from "../src/reader.ts";
 import { explainPassage, explanationMarkdown, resolveTarget } from "../src/reader-explain.ts";
@@ -131,4 +132,40 @@ test("a selected sentence is what is explained, inside its passage", async () =>
   const e = await explainPassage(doc, "Recall after one week was 72% in the spaced group", { model });
   assert.equal(e.passage.id, "P4");
   assert.match(model.prompts[0]!, /selected text from P4/);
+});
+
+test("paper-12 defines symbols in the sentence after its equation", async () => {
+  const paper = readFileSync(new URL("./fixtures/corpus/paper-12.md", import.meta.url), "utf8");
+  const equation = "score_i = a + b * hours_i + k * e_i";
+  const e = await explainPassage(documentFrom("paper-12.md", [paper], false), equation, {
+    model: fake({ symbols: ["a", "b", "e_i", "k"].map((symbol) => ({ symbol })) }),
+  });
+  assert.deepEqual(e.symbols.map(({ symbol, defined }) => [symbol, defined?.quote ?? null]), [
+    ["a", "where a is the intercept, b is the slope and e_i is random noise."],
+    ["b", "where a is the intercept, b is the slope and e_i is random noise."],
+    ["e_i", "where a is the intercept, b is the slope and e_i is random noise."],
+    ["k", null],
+  ]);
+  assert.match(e.symbols[0]!.defined!.passage, /^P\d+$/);
+});
+
+test("a missing symbol can be recovered from the sentence after the equation in the same passage", async () => {
+  const paper = documentFrom("math.md", ["We used x = k + s. Here k denotes the offset."], false);
+  const e = await explainPassage(paper, "x = k + s", { model: fake({ symbols: [{ symbol: "k" }, { symbol: "s" }] }) });
+  assert.equal(e.symbols[0]!.defined?.quote, "Here k denotes the offset.");
+  assert.equal(e.symbols[1]!.defined, null);
+});
+
+test("a symbol definition can be in the next passage", async () => {
+  const paper = {
+    name: "math.md", title: "Model",
+    passages: [
+      { id: "P1", text: "x = s + k", section: "Methods", page: 1 },
+      { id: "P2", text: "Here k is the intercept. The fit was good.", section: "Methods", page: 1 },
+    ],
+  };
+  const e = await explainPassage(paper, "P1", { model: fake({ symbols: [{ symbol: "k" }, { symbol: "s" }] }) });
+  assert.equal(e.symbols[0]!.defined?.passage, "P2");
+  assert.equal(e.symbols[0]!.defined?.quote, "Here k is the intercept.");
+  assert.equal(e.symbols[1]!.defined, null);
 });

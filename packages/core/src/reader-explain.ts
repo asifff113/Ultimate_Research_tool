@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { type ChatModel, structured } from "./llm.ts";
 import { checkNumbers } from "./grounding/numbers.ts";
-import { findQuote, flat, relevantPassages } from "./grounding/quotes.ts";
+import { findQuote, flat, overclaimFlag, relevantPassages, type OVERCLAIM_FLAG } from "./grounding/quotes.ts";
 import { splitSentences } from "./paper.ts";
 import type { Grounded, Passage, ReadableDocument } from "./reader.ts";
 
@@ -23,10 +23,14 @@ export interface DroppedSentence {
   detail: string;
 }
 
+interface CheckedSentence extends Grounded {
+  flag?: typeof OVERCLAIM_FLAG;
+}
+
 export interface SymbolEntry {
   symbol: string;
   /** The definition with its quote, or null: "not defined in this paper". */
-  defined: Grounded | null;
+  defined: CheckedSentence | null;
 }
 
 export interface Explanation {
@@ -35,7 +39,7 @@ export interface Explanation {
   selected: string;
   level: ExplainLevel;
   /** What the paper says: every sentence has a quote from the paper. */
-  paper: Grounded[];
+  paper: CheckedSentence[];
   /** General explanation, marked as not from the paper. No numbers, nothing about this paper's results. */
   background: string[];
   hasMath: boolean;
@@ -62,7 +66,7 @@ export interface SentenceClaim {
   quote?: string;
 }
 
-export type SentenceCheck = { ok: true; grounded: Grounded } | { ok: false; reason: SentenceDrop; detail: string };
+export type SentenceCheck = { ok: true; grounded: CheckedSentence } | { ok: false; reason: SentenceDrop; detail: string };
 
 /** Keeps a sentence only when its quote is in the document and every number of the sentence is in the quoted passage. */
 export function groundInDocument(doc: ReadableDocument, claim: SentenceClaim): SentenceCheck {
@@ -74,7 +78,8 @@ export function groundInDocument(doc: ReadableDocument, claim: SentenceClaim): S
   if (!passage) return { ok: false, reason: "quote-not-found", detail: "The quote is not in the paper." };
   const numbers = checkNumbers(sentence, passage.text);
   if (!numbers.ok) return { ok: false, reason: "number-not-in-passage", detail: `The passage does not have ${numbers.missing.length === 1 ? "the number" : "the numbers"} ${numbers.missing.join(", ")}.` };
-  return { ok: true, grounded: { sentence, quote, passage: passage.id, section: passage.section, page: passage.page } };
+  const flag = overclaimFlag(sentence, quote, passage.text);
+  return { ok: true, grounded: { sentence, quote, passage: passage.id, section: passage.section, page: passage.page, ...(flag ? { flag } : {}) } };
 }
 
 // ---------- finding what to explain ----------
@@ -112,7 +117,7 @@ const ModelExplain = z.object({
 /** Talk about the paper itself: such a sentence cannot be background. */
 const ABOUT_PAPER = /\b(?:this|the|our) (?:paper|study|article|work|authors?|experiments?|results?|findings?|data|method|model)\b|\b(?:we|they) (?:show|showed|find|found|propose|proposed|report|reported|measure|measured|use|used|test|tested|train|trained|obtain|obtained)\b|\bthe authors?\b/i;
 
-// checkNumbers knows the number words up to twelve; background may not use the larger ones either ("one" is left alone).
+// Background also omits larger number words and ratios ("one" is left alone).
 const NUMBER_WORDS = /\b(?:zero|(?:thir|four|fif|six|seven|eight|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|half|twice|double[ds]?|triple[ds]?)\b/i;
 const hasNumber = (s: string) => !checkNumbers(s, "").ok || NUMBER_WORDS.test(s);
 
@@ -122,7 +127,28 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function mentions(quote: string, symbol: string): boolean {
   const q = quote.normalize("NFKC");
   const s = symbol.normalize("NFKC").trim();
-  return !!s && new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(s)}(?![\\p{L}\\p{N}])`, "u").test(q);
+  return !!s && new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(s)}(?![\\p{L}\\p{N}_])`, "u").test(q);
+}
+
+/** Looks for a direct definition in a where clause or the first sentence of the next passage. */
+function definitionAfter(symbol: string, passage: Passage, next: Passage | undefined, includeInline: boolean): CheckedSentence | null {
+  const sentences = splitSentences(passage.text);
+  const equation = sentences.findIndex(hasMath);
+  const candidates: { quote: string; source: Passage }[] = [];
+  const clause = includeInline && sentences[equation]?.match(/\bwhere\b.+/i)?.[0];
+  if (clause) candidates.push({ quote: clause, source: passage });
+  const following = equation >= 0 && sentences[equation + 1];
+  if (following) candidates.push({ quote: following, source: passage });
+  const nextSentence = next && splitSentences(next.text)[0];
+  if (next && nextSentence) candidates.push({ quote: nextSentence, source: next });
+
+  const definition = new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(symbol.normalize("NFKC"))}(?![\\p{L}\\p{N}_])\\x60?\\s+(?:is|are|denotes|represents|means|stands for|refers to)\\s+\\p{L}`, "u");
+  for (const { quote, source } of candidates) {
+    if (definition.test(quote.normalize("NFKC"))) {
+      return { sentence: quote, quote, passage: source.id, section: source.section, page: source.page };
+    }
+  }
+  return null;
 }
 
 export async function explainPassage(doc: ReadableDocument, target: string, opts: ExplainOptions = {}): Promise<Explanation> {
@@ -165,7 +191,7 @@ Reply with two lists.
 "background": 0 to 4 sentences of general explanation that are true outside this paper (what a technique, term or idea means). They must contain no numbers and nothing about this paper's data, method or results.${
     math
       ? `
-"symbols": the passage has math. For every symbol or abbreviation in the selected text give: symbol (as written there), meaning, and passage and quote (the exact words of the paper that define it). If the paper does not define it, leave meaning, passage and quote empty.`
+"symbols": the passage has math. For every symbol or abbreviation in the selected text give: symbol (as written there), meaning, and passage and quote (the exact words of the paper that define it, including any sentence after the equation or a where clause). If the paper does not define it, leave meaning, passage and quote empty.`
       : `
 "symbols": leave empty.`
   }
@@ -174,11 +200,11 @@ Say nothing about the paper that you cannot quote. Copy numbers exactly.`;
   opts.say?.(`Explaining ${passage.id} at the ${level} level`);
   const reply = await structured(opts.model, ModelExplain, { system: "You explain passages of research papers faithfully. Whatever you say about the paper is backed by an exact quote from it; general background is kept apart and labelled.", user: prompt });
 
-  const paper: Grounded[] = [];
+  const paper: CheckedSentence[] = [];
   const dropped: DroppedSentence[] = [];
   const background: string[] = [];
   let moved = 0;
-  const keep = (g: Grounded) => {
+  const keep = (g: CheckedSentence) => {
     if (!paper.some((x) => flat(x.sentence) === flat(g.sentence))) paper.push(g);
   };
   const tryPaper = (c: SentenceClaim) => {
@@ -203,9 +229,10 @@ Say nothing about the paper that you cannot quote. Copy numbers exactly.`;
     for (const s of reply.symbols) {
       const symbol = s.symbol.trim();
       // A symbol the model made up is not in the passage: leave it out rather than list it.
-      if (!symbol || !selected.normalize("NFKC").includes(symbol.normalize("NFKC")) || symbols.some((x) => x.symbol === symbol)) continue;
+      if (!symbol || !mentions(selected, symbol) || symbols.some((x) => x.symbol === symbol)) continue;
       const r = s.meaning.trim() && s.quote.trim() ? groundInDocument(doc, { sentence: s.meaning, passage: s.passage, quote: s.quote }) : null;
-      symbols.push({ symbol, defined: r?.ok && mentions(r.grounded.quote, symbol) ? r.grounded : null });
+      const defined = r?.ok && mentions(r.grounded.quote, symbol) ? r.grounded : null;
+      symbols.push({ symbol, defined: defined ?? definitionAfter(symbol, passage, doc.passages[at + 1], !s.quote.trim()) });
     }
   }
 
@@ -220,14 +247,14 @@ export function explanationMarkdown(doc: ReadableDocument, e: Explanation): stri
   const where = (p: { section: string; page: number; passage?: string }) => `${p.section}${p.page ? `, page ${p.page}` : ""}${p.passage ? ` [${p.passage}]` : ""}`;
   const out = [`# ${doc.title}`, "", `**Explained (${e.level}):** ${e.passage.id}, ${where(e.passage)}`, "", "## What the paper says", ""];
   if (!e.paper.length) out.push("_Nothing could be traced to the paper._");
-  for (const p of e.paper) out.push(`- ${p.sentence}`, `  > "${p.quote}" — ${where(p)}`);
+  for (const p of e.paper) out.push(`- ${p.sentence}${p.flag ? ` [${p.flag}]` : ""}`, `  > "${p.quote}" — ${where(p)}`);
   out.push("", "## Background (general explanation, not from the paper)", "");
   if (!e.background.length) out.push("_None._");
   for (const b of e.background) out.push(`- ${b}`);
   if (e.hasMath) {
     out.push("", "## Symbols", "");
     if (!e.symbols.length) out.push("_None named._");
-    for (const s of e.symbols) out.push(s.defined ? `- \`${s.symbol}\`: ${s.defined.sentence}\n  > "${s.defined.quote}" — ${where(s.defined)}` : `- \`${s.symbol}\`: not defined in this paper`);
+    for (const s of e.symbols) out.push(s.defined ? `- \`${s.symbol}\`: ${s.defined.sentence}${s.defined.flag ? ` [${s.defined.flag}]` : ""}\n  > "${s.defined.quote}" — ${where(s.defined)}` : `- \`${s.symbol}\`: not defined in this paper`);
   }
   for (const n of e.notes) out.push("", `_${n}_`);
   return `${out.join("\n")}\n`;

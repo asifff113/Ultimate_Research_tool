@@ -1,0 +1,13 @@
+run,passage_or_pair,level,seconds,exit,notes
+explain-number-plain,paper-01 P1,plain,14,0,Quotes the assignment of 240 first-year undergraduates.
+explain-number-student,paper-01 P1,student,12,0,Quotes the assignment of 240 first-year undergraduates.
+explain-number-expert,paper-01 P1,expert,12,0,Quotes the assignment of 240 first-year undergraduates.
+explain-table-only-plain,paper-05 P8,plain,20,0,Points to Table 2 without inventing an effect value.
+explain-table-only-student,paper-05 P8,student,16,0,Points to Table 2 without inventing an effect value.
+explain-table-only-expert,paper-05 P8,expert,22,0,Describes the table columns and refers readers to the table for the values.
+explain-equation-plain,paper-12 P6,plain,29,0,Defines a and correctly leaves k undefined. Incorrectly leaves b and e_i undefined. No paper explanation sentence survived.
+explain-equation-student,paper-12 P6,student,24,0,"Defines a, incorrectly leaves b and e_i undefined, and omits k. No paper explanation sentence survived."
+explain-equation-expert,paper-12 P6,expert,28,0,Defines a and correctly leaves k undefined. Incorrectly leaves b and e_i undefined. No paper explanation sentence survived.
+compare-paper-01-paper-02,paper-01 vs paper-02,table,86,0,All 10 cells have quotes. The supported statement about teachers knowing group assignments received an overclaim flag.
+compare-paper-04-paper-06,paper-04 vs paper-06,table,84,0,The paper-04 funding sentence is flagged under Limitations. Two paper-04 cells were refused.
+compare-paper-08-paper-09,paper-08 vs paper-09,table,94,0,The unsupported paper-08 small-sample limitation is flagged. Its survey result quotes r = -0.22.

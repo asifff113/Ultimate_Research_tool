@@ -1,0 +1,27 @@
+How many students were randomised across the sleep-extension trial and the later-start trial together?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Your library does not answer this.
+
+  A Simulated Model of Sleep Hours and Exam Scores — Results
+  We generated 10,000 synthetic students across the 1,000 replications. The average slope across runs was b = 0.42 points per hour (95% CI 0.39 to 0.45). The spread of slopes across runs was small, which reflects the simple structure of the model rather than any real-world variation.
+
+  A Simulated Model of Sleep Hours and Exam Scores — Discussion
+  Teachers and students should read the output as a demonstration of method. The model could be extended with nonlinear rules or with student groups, and those extensions would be useful for testing how well a real analysis recovers known effects.
+
+  A Simulated Model of Sleep Hours and Exam Scores — Abstract
+  We built a simple simulation of students' sleep hours and exam scores. The model generates synthetic students and runs them through one simulated academic year. The fitted slope suggests that each extra hour of sleep goes with a gain in exam score. The model is a teaching tool and is not evidence about real students.
+
+The passages found do not answer the question.
+
+The closest passages are listed below, so you can look for yourself.
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220071210-51e75b. Conversation t-20261220071126-ee4480 (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q22.md
+
+--- stderr ---

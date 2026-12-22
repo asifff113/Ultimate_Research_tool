@@ -8,10 +8,11 @@
 // Everything else is answered from the title and abstract, and the result says which it was.
 
 import { z } from "zod";
-import { chunkListing, groundClaims, recordRun, type ClaimInput, type DropReason, type GroundedClaim, type ResolvedPassage } from "../grounding/index.ts";
+import { chunkListing, groundClaims, recordRun, type ClaimInput, type DropReason, type GroundedClaim, type OVERCLAIM_FLAG, type ResolvedPassage } from "../grounding/index.ts";
 import type { ChatModel } from "../llm.ts";
 import { structured } from "../llm.ts";
 import type { Library } from "../library/index.ts";
+import { combineAnswers, multiPaperWorks, type AnswerDraft } from "./multi.ts";
 import { isOpenLicense } from "../library/model.ts";
 import type { ChunkHit } from "../library/search.ts";
 import { flat, relevantPassages } from "../grounding/quotes.ts";
@@ -40,7 +41,7 @@ export interface AskOptions {
   say?: (s: string) => void;
   /** Earlier turns of the conversation. The model sees them; every new sentence is checked again. */
   history?: HistoryTurn[];
-  /** How many chunks of text go to the model (default 8). */
+  /** How many chunks of text go to the model per request (default 8). */
   limit?: number;
   /** The temperature the model was built with, kept in the run log (the callers build it at 0). */
   temperature?: number;
@@ -77,8 +78,11 @@ export interface AnswerCitation {
 
 export interface AnswerSentence {
   text: string;
-  /** Number of its citation in `citations`. */
+  /** Number of its first citation in `citations`. */
   cite: number;
+  /** All citation numbers when several are needed for this sentence. */
+  cites?: number[];
+  flag?: typeof OVERCLAIM_FLAG;
 }
 
 export type AskDropReason = DropReason | "not-licensed";
@@ -248,9 +252,21 @@ export async function askLibrary(lib: Library, question: string, opts: AskOption
   const wanted = opts.limit ?? 8;
   // The previous question is part of the search, so that a short follow-up such as "and in adults?" finds its topic.
   const query = history.length ? `${history.at(-1)!.question} ${q}` : q;
-  const found = lib.search(query, { limit: Math.max(wanted * 6, 40), ...(restricted ? { workIds } : {}) });
-  const hits: ChunkHit[] = found.filter((h) => quotable(h, licensed)).slice(0, wanted);
-  const abstracts = abstractHits(works, query, new Set(hits.map((h) => h.workId)), Math.max(2, Math.ceil(wanted / 2)));
+  const multi = multiPaperWorks(lib, works, q);
+  const search = (ids?: number[]) => lib.search(query, { limit: Math.max(wanted * 6, 40), ...(ids ? { workIds: ids } : {}) })
+    .filter((h) => quotable(h, licensed)).slice(0, wanted);
+  const globalHits = multi ? [] : search(restricted ? workIds : undefined);
+  const contexts = multi ? multi.map((work) => {
+    const hits = search([work.id]);
+    const abstracts = hits.length && work.abstract ? [work] : abstractHits([work], query, new Set(), 1);
+    return { hits, abstracts, workId: work.id };
+  }) : [{
+    hits: globalHits,
+    abstracts: abstractHits(works, query, new Set(globalHits.map((h) => h.workId)), Math.max(2, Math.ceil(wanted / 2))),
+    workId: undefined,
+  }];
+  const hits: ChunkHit[] = contexts.flatMap((c) => c.hits);
+  const abstracts = contexts.flatMap((c) => c.abstracts);
   const coverage = coverageOf(lib, workIds, licensed, { chunks: hits.length, abstracts: abstracts.length }, abstractOf);
   const notes: string[] = [];
   if (coverage.chunksLeftOut) notes.push(`${coverage.chunksLeftOut} passage${coverage.chunksLeftOut === 1 ? "" : "s"} of text were not searched, because their file has no recorded licence and is not your own. Works whose only text is such a file are answered from their abstract.`);
@@ -262,57 +278,80 @@ export async function askLibrary(lib: Library, question: string, opts: AskOption
     ...abstracts.slice(0, Math.max(0, 3 - hits.length)).map((w) => closestOf(lib, w.id, w.title, { id: "P2", section: "Abstract", page: 0, text: w.abstract }, "abstract")),
   ];
 
-  const passages = [hits.length ? chunkListing(hits) : "", abstracts.length ? abstractListing(abstracts) : ""].filter(Boolean).join("\n\n");
-  const user = `${historyText(history)}Passages:\n${passages}\n\nQuestion: ${q}\n\n${INSTRUCTIONS}`;
+  const prompts: string[] = [];
+  const grounded: ReturnType<typeof checkOne>[] = [];
+  const failed: unknown[] = [];
+  let answered = false;
+  let sentenceCount = 0;
   say(`Asking ${opts.model.provider} / ${opts.model.model}`);
-  const reply = await structured(opts.model, ModelAnswer, { system: SYSTEM, user });
+  for (const ctx of contexts) {
+    const passages = [chunkListing(ctx.hits), abstractListing(ctx.abstracts)].filter(Boolean).join("\n\n");
+    if (!passages) continue;
+    const perPaper = ctx.workId === undefined ? "" : "\n\nOnly one paper is shown. Answer the part of the question that this paper alone supports. If the question asks for a comparison or total, give only this paper’s finding or count, with its own quote. If the question names papers and this is a different paper, or it only reports another paper’s findings, say it does not answer.";
+    const user = `${historyText(history)}Passages:\n${passages}\n\nQuestion: ${q}\n\n${INSTRUCTIONS}${perPaper}`;
+    prompts.push(`${SYSTEM}\n\n${user}`);
+    try {
+      const reply = await structured(opts.model, ModelAnswer, { system: SYSTEM, user });
+      if (!reply.answered) continue;
+      answered = true;
+      sentenceCount += reply.sentences.length;
+      for (const claim of reply.sentences) grounded.push(checkOne(lib, claim, licensed, ctx.workId));
+    } catch (error) {
+      if (!multi) throw error;
+      failed.push(error);
+    }
+  }
 
-  // Every sentence is checked against the stored text of the work it cites.
   say("Checking every sentence against its quote");
-  const inputs: ClaimInput[] = reply.sentences.map((s) => ({ sentence: s.sentence, workId: s.workId, quote: s.quote, passage: s.passage }));
-  const grounded = reply.answered ? inputs.map((c, i) => checkOne(lib, c, licensed, reply.sentences[i]!)) : [];
+  const kept: AnswerDraft["sources"] = [];
+  const dropped: AskDroppedSentence[] = [];
+  for (const { g, drop } of grounded) {
+    if (drop) dropped.push(drop);
+    else if (g.passage && !kept.some((k) => flat(k.sentence) === flat(g.sentence) && (!multi || k.passage.workId === g.claim.workId))) {
+      kept.push({ ...g, passage: g.passage });
+    }
+  }
+
+  if (failed.length) {
+    if (!kept.length) throw failed[0];
+    notes.push(`The model could not read ${plural(failed.length, "paper")} in scope.`);
+  }
+
+  const combined = multi ? await combineAnswers(q, kept, opts.model) : undefined;
+  if (combined?.prompt) prompts.push(combined.prompt);
+  if (combined?.failed) notes.push("The model could not combine the results. The answer shows the checked findings from each paper.");
+  const drafts = combined?.drafts ?? kept.map((g) => ({ text: g.sentence, sources: [g], flag: g.flag }));
   const log = recordRun(lib, {
     tool: "ask-library",
     provider: opts.model.provider,
     model: opts.model.model,
     temperature: opts.temperature ?? 0,
-    prompt: `${SYSTEM}\n\n${user}`,
+    prompt: prompts.join("\n\n-----\n\n"),
     query: q,
     chunks: hits.map((h) => h.chunkId),
     claims: grounded.map((g) => g.logged),
-    extra: { scope, licensed, abstracts: abstracts.map((w) => w.id), thread: opts.threadId ?? null, answered: reply.answered },
+    extra: { scope, licensed, abstracts: abstracts.map((w) => w.id), thread: opts.threadId ?? null, answered, ...(multi ? { papers: multi.map((w) => w.id) } : {}) },
   });
 
-  const kept: { text: string; g: GroundedClaim }[] = [];
-  const dropped: AskDroppedSentence[] = [];
-  for (const { g, drop } of grounded) {
-    if (drop) {
-      dropped.push(drop);
-      continue;
-    }
-    if (kept.some((k) => flat(k.text) === flat(g.sentence))) continue;
-    kept.push({ text: g.sentence, g });
-  }
-
-  if (!kept.length) {
-    const why = !reply.answered ? "The passages found do not answer the question." : `The model wrote ${plural(reply.sentences.length, "sentence")}, and none could be traced to a quote in the work it cited, so none is shown.`;
+  if (!drafts.length) {
+    const why = !answered ? "The passages found do not answer the question." : `The model wrote ${plural(sentenceCount, "sentence")}, and none could be traced to a quote in the work it cited, so none is shown.`;
     return { ...base, found: false, answer: NO_ANSWER, dropped, closest: closest(), coverage, notes: [...notes, why, "The closest passages are listed below, so you can look for yourself."], runId: log.id };
   }
 
   const citations: AnswerCitation[] = [];
-  const sentences: AnswerSentence[] = [];
-  for (const { text, g } of kept) {
-    const p = g.passage!;
-    let c = citations.find((x) => x.workId === p.workId && x.fileId === p.fileId && x.passage === p.passage && flat(x.quote) === flat(g.quote));
-    if (!c) {
-      c = citationOf(lib, citations.length + 1, p, g.quote);
-      citations.push(c);
-    }
-    sentences.push({ text, cite: c.n });
-  }
+  const sentences: AnswerSentence[] = drafts.map(({ text, sources, flag }) => {
+    const cites = [...new Set(sources.map(({ passage: p, quote }) => {
+      const existing = citations.find((c) => c.workId === p.workId && c.fileId === p.fileId && c.passage === p.passage && flat(c.quote) === flat(quote));
+      if (existing) return existing.n;
+      const citation = citationOf(lib, citations.length + 1, p, quote);
+      citations.push(citation);
+      return citation.n;
+    }))];
+    return { text, cite: cites[0]!, ...(cites.length > 1 ? { cites } : {}), ...(flag ? { flag } : {}) };
+  });
   if (dropped.length) notes.push(`${plural(dropped.length, "sentence")} from the model could not be traced to its quote and ${dropped.length === 1 ? "is" : "are"} not part of the answer.`);
   if (citations.some((c) => c.basis === "abstract") && coverage.basis !== "abstract") notes.push("Some citations rest on an abstract, not on full text.");
-  return { ...base, found: true, answer: sentences.map((s) => `${s.text} [${s.cite}]`).join(" "), sentences, citations, dropped, closest: [], coverage, notes, runId: log.id };
+  return { ...base, found: true, answer: sentences.map((s) => `${s.text} ${(s.cites ?? [s.cite]).map((n) => `[${n}]`).join(" ")}${s.flag ? ` [${s.flag}]` : ""}`).join(" "), sentences, citations, dropped, closest: [], coverage, notes, runId: log.id };
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -330,7 +369,12 @@ function citationOf(lib: Library, n: number, p: ResolvedPassage, quote: string):
  * Grounds one sentence, then applies the licence rule: a quote that is only in a file with no recorded licence
  * (and that is not the user's own) does not count. `logged` is what goes to the run log.
  */
-function checkOne(lib: Library, claim: ClaimInput, licensed: "recorded" | "open", sentence: { sentence: string; quote: string }): { g: GroundedClaim; logged: GroundedClaim; drop?: AskDroppedSentence } {
+function checkOne(lib: Library, claim: ClaimInput, licensed: "recorded" | "open", expectedWork?: number): { g: GroundedClaim; logged: GroundedClaim; drop?: AskDroppedSentence } {
+  if (expectedWork !== undefined && expectedWork !== claim.workId) {
+    const detail = "The sentence cites a different work from the paper shown.";
+    const g: GroundedClaim = { claim, sentence: claim.sentence, quote: claim.quote, status: "dropped", reason: "wrong-work", detail };
+    return { g, logged: g, drop: { ...claim, workTitle: lib.getWork(claim.workId)?.title ?? "", reason: "wrong-work", detail } };
+  }
   let g = groundClaims(lib, [claim])[0]!;
   if (g.status === "kept" && !g.passage!.fromAbstract && !quotable(g.passage!, licensed)) {
     // The same words may also stand in a licensed file of the work: look there.
@@ -339,7 +383,7 @@ function checkOne(lib: Library, claim: ClaimInput, licensed: "recorded" | "open"
     else {
       const detail = `The quote is only in a file of "${g.passage!.title}" that has no recorded licence, so it is not quoted in full. Add the licence, or attach your own copy, to use it.`;
       const dropped: GroundedClaim = { ...g, status: "dropped", reason: "quote-not-found", detail: `Left out (not licensed): ${detail}` };
-      return { g, logged: dropped, drop: { sentence: g.sentence || sentence.sentence, quote: g.quote, workId: claim.workId, workTitle: g.passage!.title, reason: "not-licensed", detail } };
+      return { g, logged: dropped, drop: { sentence: g.sentence || claim.sentence, quote: g.quote, workId: claim.workId, workTitle: g.passage!.title, reason: "not-licensed", detail } };
     }
   }
   const x = g;
@@ -348,7 +392,7 @@ function checkOne(lib: Library, claim: ClaimInput, licensed: "recorded" | "open"
     g: x,
     logged: x,
     drop: {
-      sentence: x.sentence || sentence.sentence,
+      sentence: x.sentence || claim.sentence,
       quote: x.quote,
       workId: claim.workId,
       workTitle: lib.getWork(claim.workId)?.title ?? "",
@@ -365,7 +409,11 @@ function checkOne(lib: Library, claim: ClaimInput, licensed: "recorded" | "open"
  */
 export function answerMarkdown(a: LibraryAnswer): string {
   if (!a.found) return `${NO_ANSWER}\n`;
-  return `${a.sentences.map((s) => `${s.text} [@${a.citations.find((c) => c.n === s.cite)?.citekey || `work${a.citations.find((c) => c.n === s.cite)?.workId}`}]`).join(" ")}\n`;
+  const key = (n: number) => {
+    const c = a.citations.find((citation) => citation.n === n);
+    return c?.citekey || `work${c?.workId}`;
+  };
+  return `${a.sentences.map((s) => `${s.text}${s.flag ? ` [${s.flag}]` : ""} ${(s.cites ?? [s.cite]).map((n) => `[@${key(n)}]`).join(" ")}`).join(" ")}\n`;
 }
 
 /** The answer with its sources spelled out, for reading or saving: question, answer, then each citation with its quote. */

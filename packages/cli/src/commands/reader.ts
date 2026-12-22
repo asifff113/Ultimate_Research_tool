@@ -26,12 +26,12 @@ async function explainCommand(file: string, values: ReadValues) {
   const e = await explainPassage(doc, values.explain!, { level, model, say });
   const where = (p: { section: string; page: number; passage: string }) => `${p.section}${p.page ? `, page ${p.page}` : ""} [${p.passage}]`;
   console.log(`\n${bold(doc.title)} ${dim(`(${e.passage.id}, ${e.level})`)}\n\n${bold("What the paper says")}`);
-  for (const p of e.paper) console.log(`\n• ${p.sentence}\n  ${dim(`"${p.quote}"\n  — ${where(p)}`)}`);
+  for (const p of e.paper) console.log(`\n• ${p.sentence}${p.flag ? ` ${yellow(`[${p.flag}]`)}` : ""}\n  ${dim(`"${p.quote}"\n  — ${where(p)}`)}`);
   console.log(`\n${bold("Background")} ${dim("(general explanation, not from the paper)")}`);
   for (const b of e.background) console.log(`\n• ${b}`);
   if (e.hasMath) {
     console.log(`\n${bold("Symbols")}`);
-    for (const x of e.symbols) console.log(x.defined ? `\n• ${x.symbol}: ${x.defined.sentence}\n  ${dim(`"${x.defined.quote}"\n  — ${where(x.defined)}`)}` : `\n• ${x.symbol}: not defined in this paper`);
+    for (const x of e.symbols) console.log(x.defined ? `\n• ${x.symbol}: ${x.defined.sentence}${x.defined.flag ? ` ${yellow(`[${x.defined.flag}]`)}` : ""}\n  ${dim(`"${x.defined.quote}"\n  — ${where(x.defined)}`)}` : `\n• ${x.symbol}: not defined in this paper`);
   }
   for (const n of e.notes) console.log(yellow(`\n${n}`));
   if (values.out) {
@@ -50,11 +50,11 @@ async function compareCommand(files: string[], values: ReadValues) {
   for (const p of c.papers) console.log(`\n${bold(`${p.letter}.`)} ${p.title}`);
   for (const row of c.rows) {
     console.log(`\n${bold(row.aspect)}`);
-    for (const [i, x] of row.cells.entries()) console.log(x.status === "found" ? `  ${c.papers[i]!.letter}: ${x.sentence}\n     ${dim(`"${x.quote}" — ${x.section}${x.page ? `, page ${x.page}` : ""} [${x.passage}]`)}` : `  ${c.papers[i]!.letter}: ${dim("not found")}`);
+    for (const [i, x] of row.cells.entries()) console.log(x.status === "found" ? `  ${c.papers[i]!.letter}: ${x.sentence}${x.flag ? ` ${yellow(`[${x.flag}]`)}` : ""}\n     ${dim(`"${x.quote}" — ${x.section}${x.page ? `, page ${x.page}` : ""} [${x.passage}]`)}` : `  ${c.papers[i]!.letter}: ${dim("not found")}`);
   }
   if (c.differences.length) {
     console.log(`\n${bold("Where they differ")}`);
-    for (const d of c.differences) console.log(`• ${d.point} ${dim(`(${d.cells.map((x) => `${c.papers[x.paper]!.letter}: ${c.aspects[x.aspect]}`).join("; ")})`)}`);
+    for (const d of c.differences) console.log(`• ${d.point}${d.flag ? ` ${yellow(`[${d.flag}]`)}` : ""} ${dim(`(${d.cells.map((x) => `${c.papers[x.paper]!.letter}: ${c.aspects[x.aspect]}`).join("; ")})`)}`);
   }
   for (const n of c.notes) console.log(yellow(`\n${n}`));
   if (values.out) {

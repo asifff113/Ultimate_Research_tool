@@ -37,7 +37,7 @@ function alTurn(turn, index, thread) {
     return `<div class="grounded" id="al-c-${index}-${c.n}"><div><a href="#" onclick="alToggle('${index}:${c.n}');return false"><strong>[${c.n}]</strong></a> ${esc(c.authors.slice(0, 2).join(", "))}${c.authors.length > 2 ? " et al." : ""}${c.year ? ` (${esc(c.year)})` : ""}. ${esc(c.title)} <span class="muted">— ${alWhere(c)}</span></div>
       ${open ? `<blockquote>${alPassageHtml(c.text, c.quote)}<div class="muted">${esc(c.source ? `from ${c.source}` : "")}${c.license ? ` · licence ${esc(c.license)}` : ""}</div></blockquote>` : ""}</div>`;
   }).join("");
-  const body = turn.found ? turn.sentences.map((s) => `${esc(s.text)} <a href="#" onclick="alToggle('${index}:${s.cite}');return false"><sup>[${s.cite}]</sup></a>`).join(" ") : `<strong>${esc(turn.answer)}</strong>`;
+  const body = turn.found ? turn.sentences.map((s) => `${esc(s.text)} ${(s.cites ?? [s.cite]).map((n) => `<a href="#" onclick="alToggle('${index}:${n}');return false"><sup>[${n}]</sup></a>`).join(" ")}${s.flag ? ` <span class="badge remote">${esc(s.flag)}</span>` : ""}`).join(" ") : `<strong>${esc(turn.answer)}</strong>`;
   const dropped = turn.dropped.length ? `<details style="margin-top:10px"><summary>${plural(turn.dropped.length, "sentence")} left out, because they could not be traced</summary>
       ${turn.dropped.map((d) => `<div class="hint"><div>${esc(d.sentence)}</div><div class="muted">${esc(d.detail)}</div></div>`).join("")}</details>` : "";
   const closest = !turn.found && turn.closest.length ? `<div style="margin-top:10px"><div class="muted">The closest passages:</div>${turn.closest.map((p) => `<blockquote>${esc(p.text)}<div class="muted">${esc(p.title)} — ${esc(p.section)}${p.page ? `, page ${p.page}` : ""}${p.basis === "abstract" ? " · abstract" : ""}</div></blockquote>`).join("")}</div>` : "";
@@ -81,7 +81,7 @@ async function alCopy(index) {
   const f = alForm();
   const turn = f.current.turns[index];
   const key = (n) => turn.citations.find((c) => c.n === n)?.citekey || `work${turn.citations.find((c) => c.n === n)?.workId}`;
-  const text = turn.sentences.map((s) => `${s.text} [@${key(s.cite)}]`).join(" ") + "\n";
+  const text = turn.sentences.map((s) => `${s.text}${s.flag ? ` [${s.flag}]` : ""} ${(s.cites ?? [s.cite]).map((n) => `[@${key(n)}]`).join(" ")}`).join(" ") + "\n";
   try { await navigator.clipboard.writeText(text); alert("Copied. Each sentence ends with its citekey, for example [@key]."); } catch { prompt("Copy this:", text); }
 }
 async function alAsk() {

@@ -1,0 +1,22 @@
+How large was the first-year grade gap between the most irregular and the most regular quarters?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+The adjusted gap was 1.4 grade points (95% CI 0.2 to 2.6; p = 0.02) in favour of the most regular quarter. [1] Students in the most irregular quarter had lower first-year grades. [2]
+
+  [1] Bedtime Regularity and Exam Results: A Follow-Up Cohort (2025)
+      "The adjusted gap was 1.4 grade points (95% CI 0.2 to 2.6; p = 0.02) in favour of the most regular quarter."
+      — Results [P8]
+
+  [2] Bedtime Regularity and Exam Results: A Follow-Up Cohort (2025)
+      "Students in the most irregular quarter had lower first-year grades."
+      — Abstract [P1]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220070956-f9f1f2. Conversation t-20261220070941-722f1c (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q17.md
+
+--- stderr ---

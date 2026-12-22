@@ -115,7 +115,7 @@ export const typeHint = (c: Column): string => {
     case "number":
       return "a number (digits, as the paper writes it, for example 48 or 0.34)";
     case "number-unit":
-      return "a number with its unit (for example 12 weeks, 5 mg)";
+      return "a number with its unit (for example twelve weeks, 12 weeks or 5 mg)";
     case "yes-no":
       return 'exactly "yes" or "no"';
     case "one-of":
@@ -160,19 +160,28 @@ export interface Preset {
   type: ColumnType;
 }
 
+const OLD_DESIGN_INSTRUCTION = "the study design (for example randomised controlled trial, cohort, case-control, cross-sectional, qualitative)";
+export const SAMPLE_SIZE_TERMS = "participants students pupils respondents enrolled patients sample of";
+export const FOLLOW_UP_TERMS = "followed duration timing delayed retest measured weeks months years days term rounds";
+
 /** Columns most reviews want. All are editable once added. */
 export const PRESETS: Preset[] = [
-  { id: "design", name: "Study design", instruction: "the study design (for example randomised controlled trial, cohort, case-control, cross-sectional, qualitative)", type: "text" },
+  { id: "design", name: "Study design", instruction: "the design of this paper itself (for example randomised controlled trial, cohort, case-control, cross-sectional, qualitative, systematic review or meta-analysis). For a review, give the type of review, not the designs of the included studies", type: "text" },
   { id: "population", name: "Population", instruction: "who was studied: the participants, the setting and the country", type: "text" },
-  { id: "n", name: "Sample size", instruction: "the number of participants in the main analysis (the sample size, N)", type: "number" },
+  { id: "n", name: "Sample size", instruction: "the number of participants in the main analysis (sample size, sample of, N, students, pupils, respondents, enrolled, patients)", type: "number" },
   { id: "intervention", name: "Intervention", instruction: "the intervention, exposure or method that was tested", type: "text" },
   { id: "comparator", name: "Comparator", instruction: "what the intervention was compared with (control group, placebo, usual care, baseline method)", type: "text" },
   { id: "outcome", name: "Main outcome", instruction: "the primary outcome, or the main measure the study reports", type: "text" },
   { id: "effect", name: "Effect size with CI", instruction: "the main effect size with its confidence interval (for example odds ratio, risk ratio, mean difference, with the 95% CI)", type: "text" },
-  { id: "follow-up", name: "Follow-up", instruction: "the length of follow-up, or the time until the outcome was measured", type: "number-unit" },
+  { id: "follow-up", name: "Follow-up", instruction: "the length of follow-up, the time until the outcome was measured, or the interval between measurements. Use the duration stated by the paper, whether written in words or digits", type: "number-unit" },
   { id: "funding", name: "Funding", instruction: "who funded the study (funded by, grant, supported by, sponsor)", type: "text" },
   { id: "limitations", name: "Limitations stated by the authors", instruction: "the limitations that the authors themselves state", type: "text" },
 ];
+
+/** Use the updated instruction for an existing, unedited study-design preset. */
+export function extractionInstruction(column: Column): string {
+  return column.id === "study-design" && column.instruction === OLD_DESIGN_INSTRUCTION ? presetColumn("design").instruction : column.instruction;
+}
 
 export const presetColumn = (id: string): Column => {
   const p = PRESETS.find((x) => x.id === id);

@@ -1,0 +1,18 @@
+What did students in the nap arm of the medical-student trial do before the test?
+
+--- stdout ---
+› Model: ollama / gemma4:12b (local)
+› Searching your library
+› Asking ollama / gemma4:12b
+› Checking every sentence against its quote
+
+Students in the nap arm lay down for a 20-minute nap in a quiet room before the test. [1]
+
+  [1] A Short Nap Before Exams: A Randomised Trial in Medical Students (2023)
+      "Students in the nap arm lay down for a 20-minute nap in a quiet room before the test."
+      — Methods [P5]
+
+12 works in scope; 12 with full text that may be quoted (73 passages of text searched). Run run-20261220070629-048de7. Conversation t-20261220070617-3a4536 (continue with --thread).
+Saved: D:\projects\urt-wt\T29\benchmarks\research\trial-wave2\results-T29\ask\q06.md
+
+--- stderr ---

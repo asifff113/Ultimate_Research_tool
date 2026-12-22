@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { OVERCLAIM_FLAG } from "../src/grounding/index.ts";
 import assert from "node:assert/strict";
 import { documentFrom } from "../src/reader.ts";
 import { comparePapers, comparisonCsv, comparisonMarkdown, DEFAULT_ASPECTS } from "../src/reader-compare.ts";
@@ -163,4 +165,28 @@ test("papers of the library are grounded by the library, a quote of another work
   } finally {
     c.lib.close();
   }
+});
+
+test("the wave-2 unsupported sample-size claim and funding-as-limitation cell are kept and flagged", async () => {
+  const paper = (id: string) => documentFrom(id, [readFileSync(new URL(`./fixtures/corpus/${id}.md`, import.meta.url), "utf8")], false);
+  const scopeQuote = "The survey covered one university, so the results may not generalise to other campuses.";
+  const scopeOverclaim = "The study's limitations included a small sample size for certain groups and the use of self-reported data.";
+  const funding = "The study was supported by a grant from the Penhallow Trust.";
+  const papers = [paper("paper-08"), paper("paper-04")];
+  const result = await comparePapers(papers, {
+    aspects: ["Limitations", "Funding"],
+    model: fake({ A: [cell(1, scopeOverclaim, "P13", scopeQuote)], B: [cell(1, funding, "P14", funding), cell(2, funding, "P14", funding)] }),
+  });
+  assert.deepEqual(result.rows[0]!.cells.map((c) => [c.status, c.flag]), [
+    ["found", OVERCLAIM_FLAG], ["found", OVERCLAIM_FLAG],
+  ]);
+  assert.equal(result.rows[1]!.cells[1]!.flag, undefined);
+  assert.equal(result.rows[0]!.cells[0]!.sentence, scopeOverclaim);
+  assert.ok(comparisonMarkdown(result).includes(OVERCLAIM_FLAG));
+  assert.ok(comparisonCsv(result).includes(OVERCLAIM_FLAG));
+  const accurate = await comparePapers(papers, {
+    aspects: ["Limitations"],
+    model: fake({ A: [cell(1, scopeQuote, "P13", scopeQuote)], B: [] }),
+  });
+  assert.equal(accurate.rows[0]!.cells[0]!.flag, undefined);
 });

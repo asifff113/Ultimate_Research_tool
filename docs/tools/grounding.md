@@ -23,7 +23,9 @@ Anything else is removed, and the answer says **why**, one reason per claim:
 | `unknown-work` | no such work, or it was removed |
 | `no-sentence` | empty sentence |
 
-The number check is plain code, no model. It allows the usual reformatting: `1,000` and `1000`, `.5` and `0.5`, `50%` and `0.5`, `5 percent`, a minus sign, and a number written as a word in the paper (`three` for 3). A number that only looks similar (`1,200` against `1,000`, `13` against `3`) is refused.
+The number check is plain code, no model. It allows the usual reformatting: `1,000` and `1000`, `.5` and `0.5`, `50%` and `0.5`, `5 percent`, a minus sign, and a number written as a word in the paper (`three` for 3). A number that only looks similar (`1,200` against `1,000`, `13` against `3`) is refused. Labels such as `Paper 01`, `Table 2`, `Figure 3` and `Study 4` are skipped.
+
+Kept claims can carry **check: says more than its quote** when most of their content words are absent from the quoted text and its passage. Read the source to decide whether the claim is supported.
 
 **Every hit can be quoted and traced.** A search result is a chunk of text with the ids of its paragraphs (`P4`, `P5`), their section and page, the file and work, and where it came from: `source`, `fetchedAt`, `license`, `licenseUrl` (empty when none was recorded). Whether full text may be quoted at all is for the tool to decide from that licence; the service never hides the fact that a licence is missing.
 

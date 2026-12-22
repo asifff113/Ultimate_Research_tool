@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { askInThread, askLibrary, answerMarkdown, answerReport, listThreads, loadThread, NO_ANSWER } from "../../src/ask-library/index.ts";
-import { readRuns } from "../../src/grounding/index.ts";
+import { OVERCLAIM_FLAG, readRuns } from "../../src/grounding/index.ts";
 import type { ChatModel, ChatRequest } from "../../src/llm.ts";
-import { writeText } from "../library/fixtures.ts";
+import { tempDir, writeText } from "../library/fixtures.ts";
+import { openLibrary } from "../../src/library/index.ts";
 import { corpus } from "../grounding/corpus.ts";
 
 const SPACED_QUOTE = "Recall after one week was 72% in the spaced group and 55% in the massed group.";
@@ -286,4 +287,119 @@ test("an empty question is refused", async () => {
   const c = await corpus();
   await assert.rejects(askLibrary(c.lib, "   ", { model: fake({ answered: false, sentences: [] }) }), /Type a question/);
   c.lib.close();
+});
+
+const TRIAL_QUESTIONS = JSON.parse(readFileSync(new URL("../fixtures/corpus/gold-questions.json", import.meta.url), "utf8")) as {
+  id: string;
+  question: string;
+  quotes: { paper: string; quote: string }[];
+}[];
+
+async function trialPapers() {
+  const dir = tempDir("ask-wave2");
+  const lib = openLibrary(dir);
+  const ids = new Map<string, number>();
+  for (const paper of ["paper-01", "paper-02", "paper-04", "paper-06"]) {
+    const text = readFileSync(new URL(`../fixtures/corpus/${paper}.md`, import.meta.url), "utf8");
+    const title = /^title: "(.*)"$/m.exec(text)![1]!;
+    const id = lib.addWork({ title }).id;
+    await lib.attachFile(id, writeText(dir, `${paper}.md`, text));
+    ids.set(paper, id);
+  }
+  return { lib, ids };
+}
+
+const shownWorks = (req: ChatRequest) => [...new Set([...req.user.matchAll(/^\[work (\d+)\]/gm)].map((m) => Number(m[1])))];
+
+test("wave-2 q22 sums the separate trial counts and cites both quotes", async () => {
+  const { lib, ids } = await trialPapers();
+  try {
+    const q = TRIAL_QUESTIONS.find((entry) => entry.id === "q22")!;
+    const sizes = ["240", "312"];
+    const shown: number[] = [];
+    const model: ChatModel = {
+      provider: "fake", model: "wave2", remote: false,
+      async complete(req) {
+        const works = shownWorks(req);
+        if (!works.length) {
+          const total = shown.filter((id) => q.quotes.some((quote) => ids.get(quote.paper) === id)).map((id, i) => ({
+            source: i + 1,
+            count: Number(sizes[q.quotes.findIndex((quote) => ids.get(quote.paper) === id)]),
+          }));
+          assert.equal(total.length, 2);
+          return JSON.stringify({ sentences: [{ text: "The combined total was 999.", sources: [1, 2] }], total });
+        }
+        assert.equal(works.length, 1, "a model request contains passages of one paper");
+        const id = works[0]!;
+        shown.push(id);
+        const i = q.quotes.findIndex((quote) => ids.get(quote.paper) === id);
+        if (i < 0) return JSON.stringify({ answered: false, sentences: [] });
+        const quote = q.quotes[i]!.quote;
+        assert.ok(req.user.includes(quote));
+        return JSON.stringify({ answered: true, sentences: [{ sentence: `${sizes[i]} students were randomised.`, workId: id, passage: "", quote }] });
+      },
+    };
+    const result = await askLibrary(lib, q.question, { model });
+    assert.equal(result.found, true);
+    assert.match(result.answer, /combined total is 552/);
+    assert.doesNotMatch(result.answer, /999/);
+    assert.deepEqual(result.sentences[0]!.cites, [1, 2]);
+    assert.deepEqual(new Set(result.citations.map((c) => c.quote)), new Set(q.quotes.map((quote) => quote.quote)));
+    assert.match(answerMarkdown(result).split(").")[1] ?? "", /\[@[^\]]+\] \[@[^\]]+\]/);
+    assert.equal(readRuns(lib).filter((r) => r.tool === "ask-library").length, 1);
+  } finally {
+    lib.close();
+  }
+});
+
+test("wave-2 q24 keeps both papers even though their funding quotes are identical", async () => {
+  const { lib, ids } = await trialPapers();
+  try {
+    const q = TRIAL_QUESTIONS.find((entry) => entry.id === "q24")!;
+    const model: ChatModel = {
+      provider: "fake", model: "wave2", remote: false,
+      async complete(req) {
+        const works = shownWorks(req);
+        if (!works.length) return JSON.stringify({
+          sentences: [{ text: "The Halvorn Fund for Test Research funded Paper 01 and Paper 06.", sources: [1, 2] }],
+        });
+        assert.equal(works.length, 1);
+        const workId = works[0]!;
+        const evidence = q.quotes.find((quote) => ids.get(quote.paper) === workId);
+        if (!evidence) return JSON.stringify({ answered: false, sentences: [] });
+        assert.ok(req.user.includes(evidence.quote));
+        return JSON.stringify({ answered: true, sentences: [{ workId, quote: evidence.quote, sentence: evidence.quote, passage: "" }] });
+      },
+    };
+    const result = await askLibrary(lib, q.question, { model });
+    assert.equal(result.found, true);
+    assert.equal(result.sentences.length, 1);
+    assert.match(result.answer, /Paper 01 and Paper 06/);
+    assert.deepEqual(result.sentences[0]!.cites, [1, 2]);
+    assert.deepEqual(new Set(result.citations.map((c) => c.workId)), new Set(q.quotes.map((quote) => ids.get(quote.paper))));
+    assert.equal(result.sentences[0]!.flag, undefined);
+
+    const one = await askLibrary(lib, q.question, { model, scope: { works: [ids.get("paper-01")!, ids.get("paper-04")!] } });
+    assert.equal(one.found, true);
+    assert.deepEqual(one.citations.map((c) => c.workId), [ids.get("paper-01")]);
+    assert.match(one.answer, /Halvorn Fund/);
+  } finally {
+    lib.close();
+  }
+});
+
+test("ask keeps an overclaim with a warning in the answer and export", async () => {
+  const c = await corpus();
+  try {
+    const sentence = "Sustained improvement transferred to unrelated clinical tasks across different populations.";
+    const model = fake({ answered: true, sentences: [{ sentence, workId: c.spaced, quote: SPACED_QUOTE, passage: "P3" }] });
+    const result = await askLibrary(c.lib, QUESTION, { model });
+    assert.equal(result.found, true);
+    assert.equal(result.sentences[0]!.text, sentence);
+    assert.equal(result.sentences[0]!.flag, OVERCLAIM_FLAG);
+    assert.ok(result.answer.includes(OVERCLAIM_FLAG));
+    assert.ok(answerMarkdown(result).includes(OVERCLAIM_FLAG));
+  } finally {
+    c.lib.close();
+  }
 });

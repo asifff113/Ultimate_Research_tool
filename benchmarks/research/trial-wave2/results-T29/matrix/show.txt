@@ -1,0 +1,247 @@
+Wave 2 trial
+
+A Short Nap Before Exams: A Randomised Trial in Medical Students (work 3)
+  Study design: randomised trial
+    "design: "randomised trial" (Introduction, P2)
+  Population: 180 second-year medical students at Ferncombe Medical School
+    "We randomised 180 second-year medical students at Ferncombe Medical School" (Abstract, P1)
+  Sample size: 180
+    "We randomised 180 second-year medical students" (Abstract, P1)
+  Intervention: a 20-minute nap in a quiet room
+    "Students in the nap arm lay down for a 20-minute nap in a quiet room before the test." (Methods, P5)
+  Comparator: a quiet rest without sleep
+    "Students in the control arm sat in the same room and had a quiet rest without sleep." (Methods, P5)
+  Main outcome: recall accuracy on a 40-item test
+    "Our primary outcome was recall accuracy on a 40-item test, taken immediately after the rest period." (Methods, P7)
+  Effect size with CI: mean difference of 1.1 percentage points, with a confidence interval that crosses zero (95% CI -0.9 to 3.1; p = 0.27)
+    "The adjusted analysis gave a mean difference of 1.1 percentage points, with a confidence interval that crosses zero (95% CI -0.9 to 3.1; p = 0.27)." (Results, P8)
+  Follow-up: 2 weeks
+    "A delayed retest after two weeks was also planned, to see whether any gain lasted." (Methods, P7)
+  Funding: Oakhaven Education Grant scheme
+    "This study received a grant from the Oakhaven Education Grant scheme." (Limitations, P14)
+  Limitations stated by the authors: The trial took place at one medical school; the test was a single session of recall; the nap was supervised.
+    "The trial took place at one medical school, and the students were all in their second year. The test was a single session of recall, which may not match a written exam. The nap was supervised, so students could not choose when to wake" (Limitations, P13)
+
+A Simulated Model of Sleep Hours and Exam Scores (work 12)
+  Study design: not found (dropped: The quote is shorter than 20 characters, which is too little to show anything.)  [dropped]
+  Population: not found  [not found]
+  Sample size: 10,000
+    "We generated 10,000 synthetic students across the 1,000 replications." (Results, P8)
+  Intervention: each extra hour of sleep
+    "The intervention in the model is each extra hour of sleep" (Methods, P7)
+  Comparator: baseline of six hours of sleep
+    "We compared each run against a baseline of six hours of sleep" (Methods, P7)
+  Main outcome: exam score out of 100
+    "The outcome in every run was the exam score out of 100." (Methods, P7)
+  Effect size with CI: b = 0.42 points per hour (95% CI 0.39 to 0.45)
+    "The average slope across runs was b = 0.42 points per hour (95% CI 0.39 to 0.45)." (Results, P8)
+  Follow-up: not found  [not found]
+  Funding: not found  [not found]
+  Limitations stated by the authors: no measurement error, no dropout and no differences between schools; noise term is simple; results depend on the assumptions built into the generator; covers one simulated academic year only
+    "It has no measurement error, no dropout and no differences between schools. The noise term is simple, and the results depend on the assumptions built into the generator. The model covers one simulated academic year only." (Limitations, P12)
+
+Bedtime Regularity and Exam Results: A Cohort Study (work 4)
+  Study design: cohort study
+    "design: "cohort study" (Introduction, P2)
+  Population: sixth-form students
+    "We ran a prospective cohort study of sixth-form students" (Abstract, P1)
+  Sample size: 1,184
+    "We followed 1,184 students from enrolment to their final exams." (Abstract, P1)
+  Intervention: bedtime regularity
+    "we calculated bedtime regularity, measured as the standard deviation of bedtimes across a week." (Methods, P5)
+  Comparator: most irregular quarter with students in the most regular quarter
+    "We compared students in the most irregular quarter with students in the most regular quarter" (Methods, P6)
+  Main outcome: final exam grade average
+    "Our main outcome was the final exam grade average, converted to a 100-point scale." (Methods, P6)
+  Effect size with CI: 2.6 grade points lower (95% CI -3.9 to -1.3; p < 0.001)
+    "The most irregular quarter scored 2.6 grade points lower (95% CI -3.9 to -1.3; p < 0.001)" (Results, P8)
+  Follow-up: not found (dropped: "a full term each year" is not a number with a unit, which this column asks for.)  [dropped]
+  Funding: grant from the Penhallow Trust
+    "The study was supported by a grant from the Penhallow Trust." (Limitations, P14)
+  Limitations stated by the authors: Bedtime was recorded by the students themselves, and some may have forgotten to log it. The cohort came from four colleges in one region. The study was observational, so the associations should not be read as effects. Colleges differed in how they recorded attendance, so attendance could not be used as a control.
+    "Bedtime was recorded by the students themselves, and some may have forgotten to log it. The cohort came from four colleges in one region. The study was observational, so the associations should not be read as effects. Colleges differed in how they recorded attendance, so attendance could not be used as a control." (Limitations, P13)
+
+Bedtime Regularity and Exam Results: A Follow-Up Cohort (work 6)
+  Study design: cohort study
+    "design: "cohort study" (Introduction, P2)
+  Population: first-year students at three university campuses
+    "Our sample was made up of first-year students at three campuses." (Methods, P5)
+  Sample size: 658
+    "We enrolled 658 first-year students at three university campuses" (Abstract, P1)
+  Intervention: bedtime regularity
+    "measured how regular their bedtimes were over the autumn term." (Abstract, P1)
+  Comparator: students in the most regular quarter
+    "We compared students in the most irregular quarter with students in the most regular quarter." (Methods, P6)
+  Main outcome: first-year module grade
+    "Our main outcome was the first-year module grade, averaged across the modules each student took." (Methods, P6)
+  Effect size with CI: 1.4 grade points (95% CI 0.2 to 2.6; p = 0.02)
+    "The adjusted gap was 1.4 grade points (95% CI 0.2 to 2.6; p = 0.02)" (Results, P8)
+  Follow-up: not found  [not found]
+  Funding: Halvorn Fund for Test Research
+    "Funded by the Halvorn Fund for Test Research." (Limitations, P14)
+  Limitations stated by the authors: Bedtimes were recorded by students, which may lead to missed entries. The sample came from three campuses of one university group. The study followed students over one academic year, and it cannot show whether the gap persists into later years. Some students left the study early, and their bedtimes in the final weeks are missing.
+    "Bedtimes were recorded by students, which may lead to missed entries. The sample came from three campuses of one university group. The study followed students over one academic year, and it cannot show whether the gap persists into later years. Some students left the study early, and their bedtimes in the final weeks are missing." (Limitations, P13)
+
+Late Bedtimes and Exam Scores in a Regional Sample (work 5)
+  Study design: cohort study
+    "This study is a retrospective cohort study of pupils in a regional sample." (Abstract, P1)
+  Population: pupils in a regional sample
+    "This study is a retrospective cohort study of pupils in a regional sample." (Abstract, P1)
+  Sample size: 2,006
+    "Of the 2,006 students in the sample, those who went to bed after midnight had lower combined scores at the end of the year." (Abstract, P1)
+  Intervention: bedtime after midnight
+    "Students were grouped by whether they went to bed after midnight" (Methods, P5)
+  Comparator: Bedtime before 11 pm (reference)
+    "Bedtime before 11 pm (reference)" (Results, P9)
+  Main outcome: combined end-of-year maths and English score
+    "The outcome was the combined end-of-year maths and English score" (Methods, P6)
+  Effect size with CI: -3.6 (-5.1 to -2.1)
+    "Bedtime after midnight | 412 | -3.6 | -5.1 to -2.1 | <0.001 |" (Results, P9)
+  Follow-up: 1 academic year
+    "Year 10 pupils in the regional sample were followed through one academic year." (Methods, P5)
+  Funding: not found  [not found]
+  Limitations stated by the authors: Bedtime was reported by parents once... sample came from one region. ...cannot show cause.
+    "Bedtime was reported by parents once, at the start of the year, and may not reflect the whole year. The sample came from one region. The study is a cohort analysis of records, so it cannot show cause." (Limitations, P15)
+
+Later Bedtimes and Exam Scores: A Cross-Sectional Survey (work 8)
+  Study design: cross-sectional study
+    "design: "cross-sectional study" (Introduction, P2)
+  Population: undergraduates at Cresswell University
+    "We invited undergraduates at Cresswell University to complete an online survey in March." (Methods, P5)
+  Sample size: 1,021
+    "We received 1,021 complete responses." (Results, P8)
+  Intervention: later bedtime
+    "Students who reported a later bedtime also reported lower scores in their most recent assessment." (Abstract, P1)
+  Comparator: not found  [not found]
+  Main outcome: score in the most recent assessment
+    "The outcome was the exam score in the most recent assessment, expressed as a percentage." (Methods, P6)
+  Effect size with CI: r = -0.22 (95% CI -0.27 to -0.17)
+    "The correlation between later bedtime and lower score was r = -0.22 (95% CI -0.27 to -0.17; p < 0.001)." (Results, P8)
+  Follow-up: not found  [not found]
+  Funding: not found  [not found]
+  Limitations stated by the authors: results may not generalise to other campuses; Response was voluntary; could not tell whether late nights reflect choice or timetable; survey was anonymous
+    "The survey covered one university, so the results may not generalise to other campuses. Response was voluntary, and students who were doing well may have been more likely to reply. We also could not tell whether late nights reflect choice or timetable, since the survey did not ask about work or lectures. The survey was anonymous" (Limitations, P13)
+
+Later School Start Times and Exam Scores: A Randomised Trial (work 2)
+  Study design: randomised trial
+    "design: "randomised trial" (Introduction, P2)
+  Population: 312 students at Tamsin Valley College
+    "We randomised 312 students at Tamsin Valley College to a later start time or to the existing start time." (Abstract, P1)
+  Sample size: 312
+    "Of the 312 students, 298 sat all four exams." (Results, P8)
+  Intervention: later start time
+    "randomised 312 students at Tamsin Valley College to a later start time" (Abstract, P1)
+  Comparator: existing start time
+    "randomised 312 students at Tamsin Valley College to a later start time or to the existing start time." (Abstract, P1)
+  Main outcome: mean exam score across four subjects
+    "Our main outcome was the mean exam score across four subjects, each marked out of 100." (Methods, P7)
+  Effect size with CI: 0.3 points (95% CI -1.8 to 2.4; p = 0.78)
+    "The adjusted difference was 0.3 points (95% CI -1.8 to 2.4; p = 0.78)." (Results, P8)
+  Follow-up: 12 weeks
+    "We measured exam scores after 12 weeks of term" (Results, P9)
+  Funding: not found  [not found]
+  Limitations stated by the authors: The trial covered one college; students were in Year 12 only; the timetable change lasted one term; teachers knew which arm each class was in.
+    "The trial covered one college, and the students were in Year 12 only. The timetable change lasted one term, so we cannot say whether a longer change would make a difference. Teachers knew which arm each class was in, which may have influenced marking." (Limitations, P13)
+
+Screen Use After 9 pm and Sleep Duration in Secondary Schools (work 9)
+  Study design: cross-sectional study
+    "design: "cross-sectional study" (Introduction, P2)
+  Population: pupils aged 14 to 16 in the Vale district
+    "This cross-sectional study asked pupils aged 14 to 16 in the Vale district" (Abstract, P1)
+  Sample size: 3,142
+    "We received complete answers from 3,142 pupils." (Results, P8)
+  Intervention: screen use after 9 pm
+    "The exposure was screen use after 9 pm, grouped into three bands." (Methods, P6)
+  Comparator: Fewer than 1 hour after 9 pm (reference)
+    "Fewer than 1 hour after 9 pm (reference)" (Results, P9)
+  Main outcome: sleep shorter than eight hours on school nights
+    "The outcome was sleep shorter than eight hours on school nights." (Methods, P6)
+  Effect size with CI: 2 or more hours after 9 pm | 1.8 | 1.3 to 2.5
+    "2 or more hours after 9 pm | 1.8 | 1.3 to 2.5" (Results, P9)
+  Follow-up: not found  [not found]
+  Funding: not found  [not found]
+  Limitations stated by the authors: some may have estimated screen time roughly; sample came from one district; survey cannot show which came first
+    "some may have estimated screen time roughly. The sample came from one district, and the survey cannot show which came first" (Limitations, P14)
+
+Sleep Extension and Exam Scores: A Randomised Trial (work 1)
+  Study design: randomised trial
+    "design: "randomised trial" (Introduction, P2)
+  Population: first-year undergraduates at Brackenmoor Polytechnic
+    "We randomised 240 first-year undergraduates at Brackenmoor Polytechnic" (Abstract, P1)
+  Sample size: 240
+    "We randomised 240 first-year undergraduates at Brackenmoor Polytechnic" (Abstract, P1)
+  Intervention: sleep-extension programme
+    "the sleep-extension programme" (Methods, P6)
+  Comparator: usual sleep schedule
+    "to their usual sleep schedule." (Methods, P6)
+  Main outcome: score on the end-of-term exam
+    "Our primary outcome was the score on the end-of-term exam, out of 100." (Methods, P7)
+  Effect size with CI: 4.2 points out of 100 (95% CI 1.9 to 6.5)
+    "The adjusted difference was 4.2 points out of 100 in favour of the programme (95% CI 1.9 to 6.5; p = 0.001)." (Results, P10)
+  Follow-up: 6 weeks
+    "The programme asked students to add 45 minutes to their nightly time in bed for six weeks, with a weekly check-in by text message." (Methods, P6)
+  Funding: Halvorn Fund for Test Research
+    "Funded by the Halvorn Fund for Test Research." (Limitations, P14)
+  Limitations stated by the authors: All students came from one polytechnic; trial ran for one term only; sleep measured by diary.
+    "All students came from one polytechnic, so the results may not carry over to other colleges or to older students. The trial ran for one term only. Sleep was measured by diary, which relies on the student's own report." (Limitations, P13)
+
+Sleep Interventions and Exam Performance: A Systematic Review (work 11)
+  Study design: systematic review
+    "design: "systematic review" (Introduction, P2)
+  Population: students aged 16 to 25
+    "included randomised trials and cohort studies of students aged 16 to 25" (Methods, P5)
+  Sample size: 3,286
+    "The review includes 14 studies with 3,286 participants." (Abstract, P1)
+  Intervention: sleep-extension or sleep-hygiene interventions
+    "The 14 studies included sleep-extension or sleep-hygiene interventions." (Results, P8)
+  Comparator: usual care or no intervention
+    "Comparators were usual care or no intervention." (Results, P8)
+  Main outcome: exam scores or course grades
+    "The outcome in every study was exam scores or course grades" (Results, P8)
+  Effect size with CI: 0.31 (95% CI 0.12 to 0.50)
+    "standardised mean difference of 0.31 was in favour of the sleep interventions (95% CI 0.12 to 0.50; p = 0.002)" (Results, P9)
+  Follow-up: 2 to 12 weeks
+    "the outcome in every study was exam scores or course grades, and follow-up ranged from 2 to 12 weeks." (Results, P8)
+  Funding: no funding
+    "This review received no funding." (Limitations, P14)
+  Limitations stated by the authors: not found (dropped: The quote is not in the text of "Sleep Interventions and Exam Performance: A Systematic Review".)  [dropped]
+
+Stress, Sleep Habits and Final Results in a First-Year Intake (work 7)
+  Study design: cohort study
+    "This is a cohort study of students who joined the first-year intake" (Abstract, P1)
+  Population: students who joined the first-year intake of Marrow Hill College in 2019
+    "This is a cohort study of students who joined the first-year intake of Marrow Hill College in 2019." (Abstract, P1)
+  Sample size: not found  [not found]
+  Intervention: short sleep and high reported stress
+    "We looked at whether short sleep and high reported stress went with failing final examinations." (Abstract, P1)
+  Comparator: students who slept six hours or more on most nights
+    "The comparison group was students who slept six hours or more on most nights." (Methods, P6)
+  Main outcome: pass or fail in the final examinations
+    "The main outcome was pass or fail in the final examinations, taken from the registry." (Methods, P6)
+  Effect size with CI: 1.6 (95% CI 1.2 to 2.1; p = 0.003)
+    "The relative risk of failing was 1.6 (95% CI 1.2 to 2.1; p = 0.003)." (Results, P7)
+  Follow-up: not found  [not found]
+  Funding: Ashdown Research Fellowship
+    "The project was funded by the Ashdown Research Fellowship." (Limitations, P13)
+  Limitations stated by the authors: Sleep and stress were both self-reported; results from a single college may not generalise; second-term survey was the only measure of sleep; results may be affected by students who left before final examinations.
+    "Sleep and stress were both self-reported, and the questionnaire was not checked against any device. Results came from a single college, so they may not generalise to other intakes. The second-term survey was the only measure of sleep during the year. Results may also be affected by students who left the college before the final examinations" (Limitations, P12)
+
+Students Describing Sleep and Exam Stress: An Interview Study (work 10)
+  Study design: qualitative study
+    "design: "qualitative study" (Introduction, P2)
+  Population: final-year students at two sixth forms in the same town
+    "We recruited final-year students at two sixth forms in the same town." (Methods, P5)
+  Sample size: 18
+    "We interviewed 18 students and used thematic analysis to group what they said." (Abstract, P1)
+  Intervention: qualitative study
+    "design: "qualitative study" (Introduction, P2)
+  Comparator: not found  [not found]
+  Main outcome: how final-year students talk about sleep in the run-up to exams
+    "This qualitative study explored how final-year students talk about sleep in the run-up to exams." (Abstract, P1)
+  Effect size with CI: not found  [not found]
+  Follow-up: 4 weeks
+    "We used two interview rounds, four weeks apart, to see whether views changed as the exam date approached." (Method notes, P14)
+  Funding: Ferris Small Grants scheme
+    "The study was funded by the Ferris Small Grants scheme." (Limitations, P13)
+  Limitations stated by the authors: The sample came from two sixth forms in one town, and the students chose to take part. Interviews rely on memory and on what students chose to say to a researcher.
+    "The sample came from two sixth forms in one town, and the students chose to take part. Interviews rely on memory and on what students chose to say to a researcher." (Limitations, P12)

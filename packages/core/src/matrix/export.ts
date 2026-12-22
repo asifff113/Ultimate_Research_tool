@@ -2,7 +2,7 @@
 
 import { csvCell } from "../library/export.ts";
 import type { Library } from "../library/index.ts";
-import { cellOf, type ExtractedCell, type Matrix } from "./model.ts";
+import { cellOf, FLAG_TABLE, type ExtractedCell, type Matrix } from "./model.ts";
 
 /** What a reader should know about a cell besides its value: its status, where it is from, and what to check. */
 export function cellNote(c: ExtractedCell | undefined): string {
@@ -48,7 +48,7 @@ export function matrixMarkdown(lib: Library, m: Matrix): string {
     const label = w ? `${authorsOf(w.authors) || w.title}${w.year ? ` (${w.year})` : ""}` : `work ${id}`;
     out.push(`| ${pipe(label)} | ${m.columns.map((c) => pipe(markCell(cellOf(m, id, c.id)))).join(" | ")} |`);
   }
-  out.push("", "Cells marked [check] come from a table or figure and need a human look; (checked) and (edited) were set by you.", "", "## Quotes", "");
+  out.push("", "Cells marked [check] have a flag listed with their quote. (checked) and (edited) were set by you.", "", "## Quotes", "");
   for (const id of m.works) {
     const w = lib.getWork(id);
     out.push(`### ${w?.title ?? `Work ${id}`}`, "");
@@ -64,6 +64,6 @@ export function matrixMarkdown(lib: Library, m: Matrix): string {
 function markCell(c: ExtractedCell | undefined): string {
   if (!c) return "";
   const base = matrixCellText(c);
-  const tags = [c.flags.length ? "[check]" : "", c.status === "checked by you" ? "(checked)" : c.status === "edited by you" ? "(edited)" : ""].filter(Boolean);
+  const tags = [...c.flags.map((flag) => flag === FLAG_TABLE ? "[check]" : `[${flag}]`), c.status === "checked by you" ? "(checked)" : c.status === "edited by you" ? "(edited)" : ""].filter(Boolean);
   return [base, ...tags].join(" ");
 }
