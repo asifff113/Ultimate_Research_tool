@@ -54,3 +54,19 @@ Wave 2 is merged (2026-12-19). None of the new tools has been tried with a real 
 | [T30](T30-flow-examples.md) | Bundled PRISMA and CONSORT examples and docs to the new labels | T27 (merged) | Antigravity light model (Hydrogen, Helium, Flash) | Puku AI 2.7 | diagram example files, `docs/DIAGRAMS.md` | merged (Antigravity Gemini Helium; footnote moved into the generator) |
 
 Wave 3 is fully merged (2026-12-22); 761 tests pass. All wave-3 tools add their own names to the shared test lists in `packages/cli/test/layout.test.ts` and `mcp.test.ts`; the coordinator resolves the conflicts at merge. The graph view is decided: no dependency, layout in core (`core/src/graph/`, T21), plain SVG on screen.
+
+## Wave 4: prove it on real data
+
+| Task | What | Needs | Suggested tool | Fallback | Files it owns | Status |
+|---|---|---|---|---|---|---|
+| [T31](T31-trial-fixes-2.md) | Second round of trial fixes: questions over several papers, follow-up periods, symbols | Ollama for the re-run | Codex (ChatGPT) | Claude Sonnet | `ask-library/`, `matrix/`, `reader-explain.ts`, `grounding/` numbers and quotes | ready |
+| [T32](T32-heldout-corpus.md) | A second fictional corpus, used only to check finished work | nothing; not the agent of T31 | Antigravity light model | Puku DeepSeek Flash, Claude Haiku | `core/test/fixtures/corpus-heldout/` | ready |
+| [T33](T33-meaning-search.md) | Search by meaning: turn on the local embeddings, use them in Ask and the matrix, measure | T31; the owner pulls `embeddinggemma` | Claude Sonnet | Codex | `library/search.ts`, `grounding/embed.ts`, `library` files in `cli/` | waiting |
+| [T34](T34-screening-benchmark.md) | Screening measured on SYNERGY+, and the stopping test's promise checked | the owner's yes to the download | Codex (ChatGPT) | Claude Sonnet | `benchmarks/research/screening/`, screening `rank.ts` and `simulate.ts` | ready |
+| [T35](T35-live-openalex.md) | Citation map and bibliometrics against the real OpenAlex | network | Claude Sonnet | Codex, Puku AI 2.8 | `citation-map/`, `bibliometrics/`, their files in `cli/` | ready |
+| [T36](T36-evidence-benchmark.md) | Evidence answer measured on MedEvidence; are the weights worth it? | Ollama; the owner's yes to the download | Codex (ChatGPT) | Claude Sonnet | `evidence/`, `benchmarks/research/evidence/` | ready |
+| [T37](T37-new-user-walkthrough.md) | Walk through every screen as a new user; report, change no code | browser; Ollama | Antigravity (browser) | Claude Sonnet with a browser | `docs/walkthrough/` | ready |
+| [T38](T38-statistics-additions.md) | Wilcoxon signed-rank, comparisons after ANOVA, corrections for many tests | nothing | Codex (ChatGPT) | Claude Sonnet | `statistics/`, `statistics` files in `cli/` | ready |
+| [T39](T39-real-review.md) | One real review from question to draft, compared with a published one | T31, T35, T37; the owner's topic and decisions | Claude Sonnet with the owner | Codex | `docs/first-review/`, small fixes in `review-workflow/` | waiting |
+
+The ready tasks own different files and can run at the same time, but T31, T36 and T37 share one graphics card through Ollama: run their model parts one after another. Before merging T31 the coordinator runs it on the T32 corpus. T07 (wave 1) is still ready and needs the owner to sign in.
