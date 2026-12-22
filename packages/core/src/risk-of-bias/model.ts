@@ -154,7 +154,16 @@ export type StoredAnswer = z.infer<typeof StoredAnswer>;
 export const RobOverride = z.object({ level: z.string(), reason: z.string() });
 export type RobOverride = z.infer<typeof RobOverride>;
 
+const AssessmentChange = z.object({
+  time: z.string(),
+  field: z.string(),
+  key: z.string(),
+  before: z.json(),
+  after: z.json(),
+});
+
 export const Assessment = z.object({
+  history: z.array(AssessmentChange).optional(),
   version: z.literal(1).default(1),
   id: z.string(),
   workId: z.number(),

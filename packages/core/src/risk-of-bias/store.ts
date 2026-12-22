@@ -25,7 +25,21 @@ export function readAssessment(workspace: string, id: string): Assessment {
 export function saveAssessment(workspace: string, a: Assessment, now: Date = new Date()): Assessment {
   const file = fileOf(workspace, a.id);
   mkdirSync(robDir(workspace), { recursive: true });
-  const next = Assessment.parse({ ...a, updated: now.toISOString() });
+  const previous = existsSync(file) ? readAssessment(workspace, a.id) : undefined;
+  const next = Assessment.parse({ ...a, updated: now.toISOString(), history: previous?.history });
+  if (previous) {
+    const changes: NonNullable<Assessment["history"]> = [];
+    for (const field of ["answers", "overrides", "variants", "domainNotes", "note", "finished"] as const) {
+      const before = typeof previous[field] === "object" ? previous[field] : { "": previous[field] };
+      const after = typeof next[field] === "object" ? next[field] : { "": next[field] };
+      for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+        const from = (before as Record<string, (typeof changes)[number]["before"]>)[key] ?? null;
+        const to = (after as Record<string, (typeof changes)[number]["after"]>)[key] ?? null;
+        if (JSON.stringify(from) !== JSON.stringify(to)) changes.push({ time: next.updated, field, key, before: from, after: to });
+      }
+    }
+    if (changes.length) next.history = [...(previous.history ?? []), ...changes];
+  }
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, "utf8");
   renameSync(tmp, file);

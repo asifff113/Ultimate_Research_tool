@@ -90,8 +90,10 @@ test("the routes of each tool are reached by its id; other paths are not taken b
     for (const path of ["/api/reviewer/result", "/api/rebuttal/state", "/api/literature/state", "/api/reader/state"]) assert.equal((await get(port, path)).status, 200, path);
     assert.equal((await get(port, "/api/reviewer/nothing")).status, 404);
     assert.equal((await get(port, "/api/library/state")).status, 200);
-    // A planned tool has no routes yet, so its path falls through to the page's own routes.
-    assert.equal((await get(port, "/api/review-workflow/state")).status, 409);
+    assert.equal((await get(port, "/api/review-workflow/state")).status, 200);
+    const unknown = await get(port, "/api/made-up-tool/state");
+    assert.equal(unknown.status, 409);
+    assert.equal(JSON.parse(unknown.body).error, "No paper is open.");
   } finally {
     child.kill();
   }
@@ -99,7 +101,7 @@ test("the routes of each tool are reached by its id; other paths are not taken b
 
 test("the commands of the tools come from their own files and show in the help in a fixed order", async () => {
   const commands = await loadCommands();
-  assert.deepEqual(commands.flatMap((c) => c.names), ["review", "respond", "search", "read", "library", "ask", "matrix", "evidence", "screening", "citation-map", "citation-check", "bibliometrics", "risk-of-bias", "statistics", "stats", "gaps"]);
+  assert.deepEqual(commands.flatMap((c) => c.names), ["review", "respond", "search", "read", "library", "ask", "matrix", "evidence", "screening", "citation-map", "citation-check", "bibliometrics", "risk-of-bias", "statistics", "stats", "gaps", "review-workflow"]);
   for (const c of commands) assert.ok(c.help.startsWith(`  ${c.names[0]} `), c.names[0]);
 });
 
